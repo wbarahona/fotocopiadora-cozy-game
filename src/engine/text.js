@@ -34,7 +34,8 @@ export function textSprite(text, color, { bold = false, trim = false } = {}) {
   })
   if (trim) {
     const used = grid.map((r) => /[^.]/.test(r))
-    grid = grid.slice(used.indexOf(true), used.lastIndexOf(true) + 1)
+    // Blank text (e.g. a space) keeps one empty row instead of no rows.
+    grid = used.includes(true) ? grid.slice(used.indexOf(true), used.lastIndexOf(true) + 1) : grid.slice(0, 1)
   }
   return grid
 }

@@ -19,6 +19,8 @@ Cozy tap/swipe pixel-art game for mobile, in portrait, made for playing on the c
 - 16×16 tiles; character frames are 16×32 (feet on their tile, head overlaps the tiles above). The player is the clerk (male body for now; gender selection later).
 - Characters share one prefab (`src/entities/character.js`). Their sprites are layers (body, hair, top, bottom, shoes, extras) stacked and recolored per "look" (`src/art/characters/looks.js`, `randomLook()` for customers). Clothes are modern-day.
 - Controls: tap a tile to walk there (marker shows the target). No swipe.
+- Collision: walls, all furniture and other characters block (`world.isBlocked`). Paths use `src/world/pathfinding.js` (shortest, fewest turns, re-routes when blocked; unreachable → closest spot).
+- Objects in `shop.js` have `interactable` and `use` (sides they're used from). Tapping one walks to the nearest usable side, faces it and fires `onInteract(character, object)` in `game.js` (the hook for bubbles/actions).
 - Environment art is drawn in code: sprites are grids of palette characters (`src/art/palette.js`), built with `rows()` or `paint()` from `src/engine/sprite.js`.
 - Character art comes from the user's layer PNGs in `art-src/characters/` (key palette in `src/art/characters/key.js`), converted to code with `npm run sheet` (`scripts/sheet-to-code.mjs`). Never edit `src/art/characters/parts/` by hand; edit the PNG and re-run. How to draw them: `docs/drawing-guide.md`.
 - Rooms are data (`src/world/shop.js`): a tile map plus objects with footprints, drawn Y-sorted.

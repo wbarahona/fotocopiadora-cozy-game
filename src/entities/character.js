@@ -1,53 +1,105 @@
-// Character prefab: tile-by-tile movement along a path, facing, walk animation, drawing.
+// Character prefab: collision-aware movement along a path, facing, walk animation, drawing.
 // The clerk and customers are all built from this.
 import { drawSprite } from '../engine/sprite.js'
 import { TILE } from '../world/room.js'
+import { findPath, closestReachable } from '../world/pathfinding.js'
 import { buildCharacter, FEET_Y } from '../art/characters/index.js'
 
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
 
 const dirOf = (dx, dy) => (dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down')
 
-// L-shaped path: horizontal first, then vertical. (No collisions yet.)
-function pathTo(fromX, fromY, toX, toY) {
-  const steps = []
-  let x = fromX, y = fromY
-  while (x !== toX) steps.push({ x: (x += Math.sign(toX - x)), y })
-  while (y !== toY) steps.push({ x, y: (y += Math.sign(toY - y)) })
-  return steps
-}
-
-export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25 }) {
+// world.isBlocked(x, y, character) tells whether a tile can't be entered.
+export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, world }) {
   const { frames, palette } = buildCharacter(look)
   let move = null // current step: { tx, ty, t: 0..1 }
   let path = []
+  let goals = [] // where we're heading: [{ x, y, face? }]
+  let target = null // the goal the current path leads to
+  let onArrive = null
   let stride = 0 // alternates walk frames
 
+  const blocked = (tx, ty) => world.isBlocked(tx, ty, self)
+
+  function plan(from) {
+    const route = findPath(from, goals, blocked)
+    if (route) return route
+    // Can't reach any goal: walk to the closest reachable spot instead.
+    const near = closestReachable(from, goals[0], blocked)
+    return findPath(from, [{ x: near.x, y: near.y }], blocked)
+  }
+
+  function stop() {
+    path = []
+    goals = []
+    target = null
+    onArrive = null
+  }
+
+  function arrive() {
+    const goal = target
+    const callback = onArrive
+    stop()
+    if (goal?.face) facing = goal.face
+    callback?.(goal)
+  }
+
   function startNextStep() {
-    const next = path.shift()
+    let next = path[0]
     if (!next) return false
+    // Something moved into the way: find a new route.
+    if (blocked(next.x, next.y)) {
+      const route = plan({ x, y })
+      if (route && !goals.includes(route.goal)) onArrive = null // settling for a closer spot
+      target = route ? route.goal : null
+      path = route ? route.steps : []
+      if (!path.length) return false
+      next = path[0]
+    }
+    path.shift()
     facing = dirOf(next.x - x, next.y - y)
     move = { tx: next.x, ty: next.y, t: 0 }
     stride ^= 1
     return true
   }
 
-  return {
+  const self = {
     get tile() {
       return { x, y }
     },
-    get moving() {
-      return move !== null || path.length > 0
+    // True while walking or about to arrive somewhere.
+    get busy() {
+      return move !== null || target !== null
+    },
+    // Tiles this character takes up (its tile, plus the one it's stepping into).
+    occupies(tx, ty) {
+      return (tx === x && ty === y) || (move !== null && tx === move.tx && ty === move.ty)
     },
 
-    // Walk to a tile. If mid-step, the new path starts where that step ends.
-    walkTo(tx, ty) {
+    // Head to the cheapest reachable goal; onArrive(goal) runs on arrival.
+    // If none can be reached, walks to the closest spot (no callback).
+    goTo(newGoals, callback = null) {
+      goals = newGoals
       const from = move ? { x: move.tx, y: move.ty } : { x, y }
-      path = pathTo(from.x, from.y, tx, ty)
+      const route = plan(from)
+      if (!route) return stop()
+      const reached = goals.includes(route.goal)
+      path = route.steps
+      target = route.goal
+      onArrive = reached ? callback : null
+    },
+
+    walkTo(tx, ty) {
+      self.goTo([{ x: tx, y: ty }])
     },
 
     update(dt) {
-      if (!move && !startNextStep()) return
+      if (!move) {
+        if (!startNextStep()) {
+          if (target) arrive()
+          return
+        }
+      }
       move.t += dt / stepTime
       if (move.t < 1) return
       const leftover = move.t - 1
@@ -56,6 +108,7 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25 }
       move = null
       // Chain into the next step without a pause.
       if (startNextStep()) move.t = leftover
+      else if (target) arrive()
     },
 
     // Pixel position of the tile the character stands on.
@@ -65,11 +118,12 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25 }
     },
 
     draw(ctx, cam) {
-      const { px, py } = this.pixel()
+      const { px, py } = self.pixel()
       // Walk cycle per tile: step frame, then stand; alternate steps use frames 3 and 0.
       const cycle = frames[facing]
       const frame = !move ? cycle[0] : move.t < 0.5 ? cycle[stride ? 1 : 3] : cycle[stride ? 2 : 0]
       drawSprite(ctx, frame, cam.x + px, cam.y + py + TILE - FEET_Y, palette)
     },
   }
+  return self
 }

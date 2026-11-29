@@ -25,7 +25,7 @@ export function createRoom(def) {
   const solid = tiles.map((r) => [...r].map((ch) => ch !== '.'))
   const objectAtTile = new Map()
 
-  const objects = def.objects.map((o) => ({ w: 1, h: 1, solid: true, decor: [], ...o }))
+  const objects = def.objects.map((o) => ({ w: 1, h: 1, solid: true, interactable: false, use: [], decor: [], ...o }))
   for (const o of objects)
     for (let j = 0; j < o.h; j++)
       for (let i = 0; i < o.w; i++) {
@@ -41,8 +41,22 @@ export function createRoom(def) {
     pixelWidth: cols * TILE,
     pixelHeight: rowsCount * TILE,
     objects,
+    inBounds,
     isSolid: (x, y) => !inBounds(x, y) || solid[y][x],
     objectAt: (x, y) => objectAtTile.get(`${x},${y}`) ?? null,
+
+    // Free tiles next to an object on the sides it can be used from,
+    // each with the direction to face it: [{ x, y, face }].
+    accessTiles(o) {
+      const tiles = []
+      for (const side of o.use) {
+        if (side === 'down') for (let i = 0; i < o.w; i++) tiles.push({ x: o.x + i, y: o.y + o.h, face: 'up' })
+        if (side === 'up') for (let i = 0; i < o.w; i++) tiles.push({ x: o.x + i, y: o.y - 1, face: 'down' })
+        if (side === 'left') for (let j = 0; j < o.h; j++) tiles.push({ x: o.x - 1, y: o.y + j, face: 'right' })
+        if (side === 'right') for (let j = 0; j < o.h; j++) tiles.push({ x: o.x + o.w, y: o.y + j, face: 'left' })
+      }
+      return tiles.filter((t) => inBounds(t.x, t.y) && !solid[t.y][t.x])
+    },
 
     // Floor, walls and flat decorations (signs, mats) — drawn under everything.
     drawBase(ctx, cam) {
