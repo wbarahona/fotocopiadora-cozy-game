@@ -16,10 +16,11 @@ Cozy tap/swipe pixel-art game for mobile, in portrait, made for playing on the c
 
 ## Tech
 - Vite + vanilla JS, a single `<canvas>` with a fixed logical width of 192px (12 tiles) that scales up to the viewport with `image-rendering: pixelated`.
-- 16×16 tiles; characters are 16×24 (feet on their tile, head overlaps the tile above). The player is the clerk.
-- Characters share one prefab (`src/entities/character.js`) and one art template (`src/art/character.js`, recolored per character via a "look"). The clerk and customers are built from them.
+- 16×16 tiles; character frames are 16×32 (feet on their tile, head overlaps the tiles above). The player is the clerk (male body for now; gender selection later).
+- Characters share one prefab (`src/entities/character.js`). Their sprites are layers (body, hair, top, bottom, shoes, extras) stacked and recolored per "look" (`src/art/characters/looks.js`, `randomLook()` for customers). Clothes are modern-day.
 - Controls: tap a tile to walk there (marker shows the target). No swipe.
-- All art is drawn in code: sprites are grids of palette characters (`src/art/palette.js`), built with `rows()` or `paint()` from `src/engine/sprite.js`. No image files.
+- Environment art is drawn in code: sprites are grids of palette characters (`src/art/palette.js`), built with `rows()` or `paint()` from `src/engine/sprite.js`.
+- Character art comes from the user's layer PNGs in `art-src/characters/` (key palette in `src/art/characters/key.js`), converted to code with `npm run sheet` (`scripts/sheet-to-code.mjs`). Never edit `src/art/characters/parts/` by hand; edit the PNG and re-run. How to draw them: `docs/drawing-guide.md`.
 - Rooms are data (`src/world/shop.js`): a tile map plus objects with footprints, drawn Y-sorted.
 - 1rem = 10px (`html { font-size: 10px }`). Use rems in CSS.
 - Font: mac's Minecraft (`public/fonts/MacsMinecraft-{Regular,Bold}.ttf`, OFL), family `MacsMinecraft`. **All text (UI, signs, speech) uses this font**, never another font or a hand-made bitmap font. Native size is 8px (use multiples of 8). It covers ñ, accents, ¿ and ¡.

@@ -57,9 +57,12 @@ export function paint(w, h, draw) {
 
 export const flipX = (grid) => grid.map((r) => [...r].reverse().join(''))
 
-const cache = new WeakMap()
+// Cache per palette, then per grid.
+const caches = new WeakMap()
 
-function bake(grid) {
+function bake(grid, palette) {
+  let cache = caches.get(palette)
+  if (!cache) caches.set(palette, (cache = new WeakMap()))
   let canvas = cache.get(grid)
   if (canvas) return canvas
   canvas = document.createElement('canvas')
@@ -69,7 +72,7 @@ function bake(grid) {
   grid.forEach((r, y) =>
     [...r].forEach((ch, x) => {
       if (ch === '.') return
-      ctx.fillStyle = PALETTE[ch]
+      ctx.fillStyle = palette[ch]
       ctx.fillRect(x, y, 1, 1)
     }),
   )
@@ -77,6 +80,7 @@ function bake(grid) {
   return canvas
 }
 
-export function drawSprite(ctx, grid, x, y) {
-  ctx.drawImage(bake(grid), Math.round(x), Math.round(y))
+// palette: maps grid characters to colors (characters use a palette per look).
+export function drawSprite(ctx, grid, x, y, palette = PALETTE) {
+  ctx.drawImage(bake(grid, palette), Math.round(x), Math.round(y))
 }

@@ -2,6 +2,7 @@
 // The clerk and customers are all built from this.
 import { drawSprite } from '../engine/sprite.js'
 import { TILE } from '../world/room.js'
+import { buildCharacter, FEET_Y } from '../art/characters/index.js'
 
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
 
@@ -16,7 +17,8 @@ function pathTo(fromX, fromY, toX, toY) {
   return steps
 }
 
-export function createCharacter({ sprites, x, y, facing = 'down', stepTime = 0.25 }) {
+export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25 }) {
+  const { frames, palette } = buildCharacter(look)
   let move = null // current step: { tx, ty, t: 0..1 }
   let path = []
   let stride = 0 // alternates walk frames
@@ -64,10 +66,10 @@ export function createCharacter({ sprites, x, y, facing = 'down', stepTime = 0.2
 
     draw(ctx, cam) {
       const { px, py } = this.pixel()
-      const set = sprites[facing]
-      const sprite = move && move.t < 0.5 ? set.walk[stride] : set.stand
-      // Feet on the tile; taller sprites overlap the tile above.
-      drawSprite(ctx, sprite, cam.x + px, cam.y + py + TILE - sprite.length)
+      // Walk cycle per tile: step frame, then stand; alternate steps use frames 3 and 0.
+      const cycle = frames[facing]
+      const frame = !move ? cycle[0] : move.t < 0.5 ? cycle[stride ? 1 : 3] : cycle[stride ? 2 : 0]
+      drawSprite(ctx, frame, cam.x + px, cam.y + py + TILE - FEET_Y, palette)
     },
   }
 }

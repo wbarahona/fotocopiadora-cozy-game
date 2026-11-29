@@ -1,0 +1,25 @@
+GIMP Palette
+Name: Fotocopiadora character key
+Columns: 4
+#
+ 23  23  23	k outline / eyes
+248 248 248	w white (fixed)
+197  85  82	m mouth (fixed)
+238 226 156	y gold: buckle, name tag (fixed)
+232 212 178	s skin
+191 167 135	S skin shadow
+138  98  72	g hair highlight
+106  72  52	h hair
+ 85  58  44	j hair mid shadow
+ 67  46  39	H hair shadow
+196  60  60	t top
+136  46  46	T top shadow
+104  28  28	U top dark
+242 230 208	c top collar / trim
+ 85 134 185	b bottom light
+101 101 155	B bottom
+ 61  61 107	n bottom shadow
+148 105  57	l belt
+107  74  38	L belt shadow
+224 224 224	z shoes
+154 154 154	Z shoes shadow
