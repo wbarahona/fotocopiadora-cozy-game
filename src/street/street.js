@@ -299,10 +299,10 @@ export function createStreet(screen, { clock, shopOpen }) {
     lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light))
   }
 
-  // The supplier's delivery man walks to the copy shop carrying the order and goes in.
-  function deliver(look, onEntered) {
+  // Someone (delivery man, técnico) walks to the copy shop carrying something and goes in.
+  function deliver(look, onEntered, carrySprite) {
     const fromRight = Math.random() < 0.6
-    const man = withCarriedBox(createCharacter({ look, x: fromRight ? COLS : -1, y: ROWS.sidewalkTop, facing: fromRight ? 'left' : 'right', world, stepTime: 0.4 }))
+    const man = withCarriedBox(createCharacter({ look, x: fromRight ? COLS : -1, y: ROWS.sidewalkTop, facing: fromRight ? 'left' : 'right', world, stepTime: 0.4 }), carrySprite)
     people.push(man)
     man.goTo([{ ...SHOP_DOOR, face: 'up' }], () => {
       removePerson(man)

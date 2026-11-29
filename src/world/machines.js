@@ -37,7 +37,7 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
   }
 
   for (const { type, x, y } of shopDef.startMachines) {
-    const entry = { uid: nextUid++, type, x, y, paid: 0, status: 'idle' }
+    const entry = { uid: nextUid++, type, x, y, paid: 0, status: 'idle', wear: 0, strikes: 0 }
     shop.machines.push(entry)
     addToRoom(entry)
   }
@@ -82,6 +82,9 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     placed: () => shop.machines,
     ofKind: (kind) => shop.machines.filter((e) => MACHINES[e.type].kind === kind),
     entryOf: (object) => object?.machine ?? null,
+    objectOf: (entry) => objects.get(entry.uid),
+    // Placed machines of a kind that work (not broken).
+    working: (kind) => shop.machines.filter((e) => MACHINES[e.type].kind === kind && e.status !== 'broken'),
     // The machine on a tile: a table machine first (it's on top), then floor ones (wide ones too).
     at: (x, y) => tableItemAt(x, y) ?? shop.machines.find((e) => e.y === y && x >= e.x && x < e.x + widthOf(e.type)) ?? null,
     // A mueble with a machine on it can't be lifted.
@@ -96,12 +99,12 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
 
     // Buying puts it in the bodega.
     buy(type) {
-      shop.bodega.push({ uid: nextUid++, type, paid: MACHINES[type].price })
+      shop.bodega.push({ uid: nextUid++, type, paid: MACHINES[type].price, wear: 0, strikes: 0 })
     },
     // From the bodega onto the floor/counter.
     place(stored, x, y) {
       shop.bodega.splice(shop.bodega.indexOf(stored), 1)
-      const entry = { ...stored, x, y, status: 'idle' }
+      const entry = { wear: 0, strikes: 0, ...stored, x, y, status: 'idle' }
       shop.machines.push(entry)
       addToRoom(entry)
       return entry
@@ -119,7 +122,7 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
       addToRoom(entry)
     },
     store(entry) {
-      shop.bodega.push({ uid: entry.uid, type: entry.type, paid: entry.paid })
+      shop.bodega.push({ uid: entry.uid, type: entry.type, paid: entry.paid, wear: entry.wear, strikes: entry.strikes }) // wear stays with the machine
     },
     sell(stored) {
       shop.bodega.splice(shop.bodega.indexOf(stored), 1)

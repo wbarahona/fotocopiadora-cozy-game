@@ -4,6 +4,7 @@ import { panel, fill, button, buttonRect, buttonRectRight, contains, drawText, t
 import { wrapText } from '../engine/text.js'
 import { drawSprite } from '../engine/sprite.js'
 import { ICONS } from '../art/items.js'
+import { ITEM } from '../data/catalog.js'
 
 const MARGIN = 2
 const PAD = 4
@@ -123,7 +124,7 @@ export function createHelpCard(screen) {
 
       // Height of the content for this mode.
       // Sell list: what's in stock, plus what they asked for (so a 0 shows up in red).
-      const listed = inventory.filter((i) => i.stock > 0 || i.id === want.item)
+      const listed = inventory.filter((i) => !ITEM[i.id]?.forShop && (i.stock > 0 || i.id === want.item))
       const pages = Math.max(1, Math.ceil(listed.length / PER_PAGE))
       page = Math.min(Math.max(0, page), pages - 1)
       const pageItems = listed.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE)

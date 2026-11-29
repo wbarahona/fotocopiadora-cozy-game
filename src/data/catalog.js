@@ -65,6 +65,8 @@ export const ITEMS = [
   { id: 'sacapuntas', name: 'Sacapuntas', price: 8, icon: ['sharpener', 'b'], one: 'un sacapuntas', many: '{n} sacapuntas', max: 2 },
   { id: 'crayolas', name: 'Crayolas', price: 45, icon: ['crayons', 'y'], one: 'una caja de crayolas', many: '{n} cajas de crayolas', max: 2 },
   { id: 'calculadora', name: 'Calculadora', price: 180, icon: ['calculator', 'K'], one: 'una calculadora', many: '{n} calculadoras', max: 1 },
+  // For the shop itself (not for sale to customers): one per machine maintenance.
+  { id: 'kit', name: 'Kit mantenimiento', price: 220, icon: ['kit', 'r'], forShop: true },
 ]
 export const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]))
 
@@ -79,7 +81,10 @@ const UNSOLD = [
 ]
 
 // Goods customers ask for, as they'd say them. id: inventory item, or null if nobody sells it.
-export const GOODS = [...ITEMS.map(({ id, one, many, max }) => ({ id, one, many, max })), ...UNSOLD.map((g) => ({ id: null, ...g }))]
+export const GOODS = [
+  ...ITEMS.filter((i) => !i.forShop).map(({ id, one, many, max }) => ({ id, one, many, max })),
+  ...UNSOLD.map((g) => ({ id: null, ...g })),
+]
 
 // Suppliers (parodies of real Honduran stores). factor: buy price vs. selling price.
 // pack: units per pack (PrecioListo only sells in packs). color: delivery polo/cap (looks.js TOP_COLOR).
@@ -103,7 +108,7 @@ export const SUPPLIERS = [
   },
   {
     id: 'dispropa', name: 'Dispropa', color: 'verde', factor: 0.6, pack: 1,
-    items: ['resma', 'resma-oficio', 'folder', 'sobre', 'grapas', 'grapadora', 'clips', 'tape', 'masking', 'calculadora', 'corrector'],
+    items: ['kit', 'resma', 'resma-oficio', 'folder', 'sobre', 'grapas', 'grapadora', 'clips', 'tape', 'masking', 'calculadora', 'corrector'],
   },
 ]
 export const SUPPLIERS_CLOSE = 19 // 7:00 p. m.

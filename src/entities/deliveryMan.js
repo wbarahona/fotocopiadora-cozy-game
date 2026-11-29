@@ -20,18 +20,33 @@ export const deliveryLook = (supplier) => ({
   extras: ['gorra'],
 })
 
-// A character that can hold a box in front of him.
-export function withCarriedBox(character) {
+// A character that holds something in front of him (a box, a toolbox).
+export function withCarriedBox(character, sprite = CARRY_BOX) {
   character.carrying = true
   const draw = character.draw
   character.draw = (ctx, cam) => {
     draw(ctx, cam)
     if (!character.carrying) return
     const { px, py } = character.pixel()
-    drawSprite(ctx, CARRY_BOX, cam.x + px + 3, cam.y + py + TILE - 12)
+    drawSprite(ctx, sprite, cam.x + px + 3, cam.y + py + TILE - 12)
   }
   return character
 }
+
+// The técnico: dark polo and cap.
+export const tecnicoLook = () => ({
+  body: 'hombre',
+  skin: 'triguena',
+  hair: 'rapado',
+  hairColor: 'negro',
+  top: 'polo',
+  topColor: 'negro',
+  bottom: 'jeans',
+  bottomColor: 'jeansOscuro',
+  shoes: 'tenis',
+  shoesColor: 'negro',
+  extras: ['gorra'],
+})
 
 // start: door tile; drop: { box, stand } (see SHOP.deliveryDrops).
 // onDrop(boxTile) puts the boxes down; later(t, fn) schedules; onGone() when he's out.

@@ -4,26 +4,42 @@
 export const MACHINES = {
   'copiadora-basica': {
     name: 'Copiadora básica', kind: 'copier', place: 'floor', price: 0,
-    shake: 1, speed: 1, color: false, duplex: false, features: 'Blanco y negro',
+    shake: 1, speed: 1, color: false, duplex: false, wear: 8, features: 'Blanco y negro',
   },
   'copiadora-kanon': {
     name: 'Copiadora Kanon', kind: 'copier', place: 'floor', price: 3000,
-    shake: 0.4, speed: 1.6, color: true, duplex: false, features: 'A color, rápida',
+    shake: 0.4, speed: 1.6, color: true, duplex: false, wear: 5, features: 'A color, rápida',
   },
   'copiadora-rikoh': {
     name: 'Copiadora Rikoh', kind: 'copier', place: 'floor', price: 9000,
-    shake: 0, speed: 2.5, color: true, duplex: true, features: 'Color, dúplex',
+    shake: 0, speed: 2.5, color: true, duplex: true, wear: 3, features: 'Color, dúplex',
   },
   computadora: { name: 'Computadora Deyl', kind: 'pc', place: 'table', price: 3500, features: 'Para imprimir' },
-  impresora: { name: 'Impresora Epzon', kind: 'printer', place: 'table', price: 2500, features: 'Imprime a color' },
-  escaner: { name: 'Escáner Kanon', kind: 'scanner', place: 'table', price: 1500, features: 'Escanea a una USB' },
-  encuadernadora: { name: 'Encuadernadora', kind: 'binder', place: 'floor', price: 1200, features: 'Espiral' },
-  plotter: { name: 'Plotter Epzon', kind: 'plotter', place: 'floor', w: 2, price: 15000, features: 'Planos y lonas' },
+  impresora: { name: 'Impresora Epzon', kind: 'printer', place: 'table', price: 2500, wear: 5, features: 'Imprime a color' },
+  escaner: { name: 'Escáner Kanon', kind: 'scanner', place: 'table', price: 1500, wear: 4, features: 'Escanea a una USB' },
+  encuadernadora: { name: 'Encuadernadora', kind: 'binder', place: 'floor', price: 1200, wear: 4, features: 'Espiral' },
+  plotter: { name: 'Plotter Epzon', kind: 'plotter', place: 'floor', w: 2, price: 15000, wear: 6, features: 'Planos y lonas' },
   // A counter section: placed on the floor, it holds one table machine on top.
   mueble: { name: 'Mueble', kind: 'counter', place: 'floor', price: 500, features: 'Más espacio' },
 }
 
 export const SELL_BACK = 0.5 // selling from the bodega pays half of what you paid
+
+// Wear: each job adds the machine's `wear` (%). From WARN_AT it shows a wrench and smoke;
+// using it STRIKES_TO_BREAK times while warning breaks it (at the end of that job).
+export const WARN_AT = 70
+export const STRIKES_TO_BREAK = 3
+export const MIN_WEAR_TO_SERVICE = 20 // below this, maintenance isn't needed yet
+export const REPAIR_HOURS = 2 // game hours for the técnico to arrive
+export const repairCost = (type) => Math.max(300, Math.round(MACHINES[type].price * 0.25))
+// Maintenance tasks by kind of machine (see minigames/maintenance.js).
+export const MAINTENANCE_TASKS = {
+  copier: ['wipe', 'toner', 'jam'],
+  printer: ['jam', 'toner'],
+  plotter: ['jam', 'toner'],
+  scanner: ['wipe'],
+  binder: ['chad'],
+}
 export const PRINT_PRICE = { bn: 3, color: 8 } // per page
 export const PRINT_SECONDS_PER_PAGE = 0.4
 export const SCAN_PRICE = 5 // per page

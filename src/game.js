@@ -20,13 +20,19 @@ import { createDeliveryMan, deliveryLook } from './entities/deliveryMan.js'
 import { createMachines } from './world/machines.js'
 import { createBodega } from './ui/bodega.js'
 import { createPrintGame } from './minigames/printJob.js'
-import { MACHINES, PRINT_PRICE, PRINT_SECONDS_PER_PAGE, SCAN_PRICE, PLOT_PRICE, bindPrice } from './data/machines.js'
+import { MACHINES, PRINT_PRICE, PRINT_SECONDS_PER_PAGE, SCAN_PRICE, PLOT_PRICE, bindPrice, WARN_AT, STRIKES_TO_BREAK, MIN_WEAR_TO_SERVICE, REPAIR_HOURS, MAINTENANCE_TASKS, repairCost } from './data/machines.js'
 import { createScanGame } from './minigames/scanJob.js'
 import { createBindGame } from './minigames/bindJob.js'
 import { createPlotGame } from './minigames/plotJob.js'
+import { createMaintenanceGame } from './minigames/maintenance.js'
+import { createConfirm } from './ui/confirm.js'
+import { tecnicoLook, withCarriedBox } from './entities/deliveryMan.js'
+import { createCharacter } from './entities/character.js'
 import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING } from './data/dialogue.js'
 import { drawSprite } from './engine/sprite.js'
-import { caseClutter, CLUTTER_PER_CASE, BOX_STACK } from './art/items.js'
+import { caseClutter, CLUTTER_PER_CASE, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX } from './art/items.js'
+import { PALETTE } from './art/palette.js'
+import { drawText as drawLabel } from './ui/draw.js'
 
 const BACKGROUND = '#1a1420'
 const NEXT_CUSTOMER_DELAY = 3
@@ -65,6 +71,7 @@ export function createGame(screen, input, options = {}) {
   let view = 'shop' // 'shop' | 'street'
   let moneyAtOpen = shop.money
   const card = createHelpCard(screen)
+  const confirm = createConfirm(screen)
   const counters = room.objects.filter((o) => o.id.startsWith('vitrina'))
   const machines = createMachines({
     room,
@@ -189,8 +196,8 @@ export function createGame(screen, input, options = {}) {
   }
 
   // What the shop can do with the machines it has placed.
-  const hasColorCopier = () => machines.ofKind('copier').some((e) => MACHINES[e.type].color)
-  const has = (kind) => machines.ofKind(kind).length > 0
+  const hasColorCopier = () => machines.working('copier').some((e) => MACHINES[e.type].color)
+  const has = (kind) => machines.working(kind).length > 0 // broken machines don't count
   const hasPrinting = () => has('pc') && has('printer')
   // Services the shop can offer now (customers ask for those more often).
   const canDo = (type) =>
@@ -200,8 +207,16 @@ export function createGame(screen, input, options = {}) {
     want.type === 'escaneo' ? want.pages * SCAN_PRICE : want.type === 'empastado' ? bindPrice(want.pages) : want.qty * PLOT_PRICE[want.kind]
 
   // null if the shop can take the job, or why not (shown on the card).
+  // The kind of machine a request needs, and whether every one of those is broken.
+  const NEEDS = { copia: 'copier', impresion: 'printer', escaneo: 'scanner', empastado: 'binder', ploteo: 'plotter' }
+  const allBroken = (want) => {
+    const kind = NEEDS[want.type]
+    return kind && machines.ofKind(kind).length > 0 && !has(kind)
+  }
+
   function whyNot(want) {
     if (want.type === 'servicio') return 'Todavía no hago eso.'
+    if (allBroken(want)) return 'La máquina está arruinada.'
     if (want.type === 'copia' && !machines.ofKind('copier').length) return 'No hay fotocopiadora en la tienda.'
     if (want.type === 'copia' && want.color && !hasColorCopier()) return 'Ocupa una copiadora a color.'
     if (want.type === 'impresion' && !hasPrinting()) return 'Ocupa computadora e impresora.'
@@ -213,6 +228,7 @@ export function createGame(screen, input, options = {}) {
 
   function rejectReason(want) {
     if (want.type === 'servicio') return 'servicio'
+    if (allBroken(want)) return 'arruinada'
     if (want.type === 'impresion' && !hasPrinting()) return 'sinImpresora'
     if (want.type === 'escaneo' && !canDo('escaneo')) return 'sinEscaner'
     if (want.type === 'empastado' && !canDo('empastado')) return 'sinEncuadernadora'
@@ -240,7 +256,7 @@ export function createGame(screen, input, options = {}) {
     later(1.6, () => customer.leave())
   }
 
-  function startCopying(model) {
+  function startCopying(model, entry) {
     const { qty, color, twoSided, doc } = transaction.customer.request
     minigame = createCopierGame(screen, {
       qty,
@@ -248,10 +264,12 @@ export function createGame(screen, input, options = {}) {
       twoSided,
       doc,
       model,
+      worn: entry.wear >= WARN_AT, // streaky copies
       onDone: () => {
         minigame = null
         transaction.copiesDone = true
         card.setHint(`Entréguele las copias a ${transaction.customer.name}.`)
+        useMachine(entry)
       },
     })
   }
@@ -266,7 +284,7 @@ export function createGame(screen, input, options = {}) {
       onDone: () => {
         minigame = null
         transaction.sent = true
-        const printer = machines.ofKind('printer')[0]
+        const printer = machines.working('printer')[0]
         printer.status = 'printing'
         printer.timeLeft = pages * PRINT_SECONDS_PER_PAGE
         card.setHint('La impresora está imprimiendo...')
@@ -275,13 +293,14 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Scanner and binder: their minigame, then the job is ready to hand over.
-  function startMinigame(create, thing) {
+  function startMinigame(create, thing, entry) {
     minigame = create(screen, {
       pages: transaction.customer.request.pages,
       onDone: () => {
         minigame = null
         transaction.done = true
         card.setHint(`Entréguele ${thing} a ${transaction.customer.name}.`)
+        useMachine(entry)
       },
     })
   }
@@ -298,7 +317,7 @@ export function createGame(screen, input, options = {}) {
       onDone: () => {
         minigame = null
         transaction.sent = true
-        machines.ofKind('plotter')[0].status = 'queued'
+        machines.working('plotter')[0].status = 'queued'
         card.setHint('Vaya al plotter.')
       },
     })
@@ -313,6 +332,7 @@ export function createGame(screen, input, options = {}) {
         minigame = null
         plotter.status = 'idle'
         transaction.done = true
+        useMachine(plotter)
         card.setHint(`Entréguele ${kind === 'plano' ? 'los planos' : 'la lona'} a ${transaction.customer.name}.`)
       },
     })
@@ -341,21 +361,166 @@ export function createGame(screen, input, options = {}) {
     if (character !== clerk) return
     if (object === boxes) return unpack()
     const entry = machines.entryOf(object)
-    if (!entry || !transaction) return
+    if (!entry) return
+    if (entry.status === 'broken') return askRepair(entry)
+    if (transaction && jobStep(entry)) return
+    offerMaintenance(entry)
+  }
+
+  // The next step of the current job at this machine. Returns false if it's not part of the job.
+  function jobStep(entry) {
     const model = MACHINES[entry.type]
     const want = transaction.customer.request
     if (model.kind === 'copier' && transaction.stage === 'copy' && !transaction.copiesDone) {
       if (want.color && !model.color) clerk.say('Esta no saca a color.', 2)
-      else startCopying(model)
+      else startCopying(model, entry)
     } else if (model.kind === 'pc' && transaction.stage === 'print' && !transaction.sent) startPrinting()
     else if (model.kind === 'pc' && transaction.stage === 'plot' && !transaction.sent) sendToPlotter()
     else if (model.kind === 'plotter' && transaction.stage === 'plot' && entry.status === 'queued') startPlotting(entry)
-    else if (model.kind === 'scanner' && transaction.stage === 'scan' && !transaction.done && has('pc')) startMinigame(createScanGame, 'la memoria')
-    else if (model.kind === 'binder' && transaction.stage === 'bind' && !transaction.done) startMinigame(createBindGame, 'el trabajo')
+    else if (model.kind === 'scanner' && transaction.stage === 'scan' && !transaction.done && has('pc')) startMinigame(createScanGame, 'la memoria', entry)
+    else if (model.kind === 'binder' && transaction.stage === 'bind' && !transaction.done) startMinigame(createBindGame, 'el trabajo', entry)
     else if (model.kind === 'printer' && transaction.stage === 'print' && entry.status === 'ready') {
       entry.status = 'idle'
       transaction.printed = true
       card.setHint(`Entréguele las hojas a ${transaction.customer.name}.`)
+      useMachine(entry) // the job is over for the printer
+    } else return false
+    return true
+  }
+
+  // ---- Wear, maintenance, repairs --------------------------------------------
+  const effects = [] // { kind: 'boom' | 'sparks', entry, t }
+
+  // A job finished on this machine: it wears. Used while warning: a strike; enough strikes: it breaks.
+  function useMachine(entry) {
+    const rate = MACHINES[entry.type].wear
+    if (!rate) return
+    if (entry.wear >= WARN_AT) entry.strikes++
+    entry.wear = Math.min(100, entry.wear + rate)
+    if (entry.strikes >= STRIKES_TO_BREAK) {
+      entry.status = 'broken'
+      effects.push({ kind: 'boom', entry, t: 1.4 })
+      later(0.4, () => clerk.say('¡Púchica, se arruinó la máquina!', 2.5))
+    }
+  }
+
+  function offerMaintenance(entry) {
+    const tasks = MAINTENANCE_TASKS[MACHINES[entry.type].kind]
+    if (!tasks) return
+    if (entry.wear < MIN_WEAR_TO_SERVICE) return clerk.say('Todavía está bien.', 1.6)
+    const kit = shop.inventory.find((i) => i.id === 'kit')
+    if (!kit.stock) return clerk.say('Ocupo un kit de mantenimiento.', 2.2)
+    kit.stock--
+    minigame = createMaintenanceGame(screen, {
+      tasks,
+      name: MACHINES[entry.type].name,
+      onDone: () => {
+        minigame = null
+        entry.wear = 0
+        entry.strikes = 0
+        clerk.say('¡Quedó como nueva!', 2)
+      },
+    })
+  }
+
+  // Broken: call the técnico (paid now, one call per machine, one técnico at a time).
+  function askRepair(entry) {
+    if (shop.repair) return clerk.say(shop.repair.uid === entry.uid ? 'Ya viene el técnico.' : 'El técnico ya viene por otra.', 2)
+    const cost = repairCost(entry.type)
+    confirm.show(MACHINES[entry.type].name, `¿Llamar al técnico? L${cost}`, () => {
+      if (shop.money < cost) return clerk.say('No me alcanza para el técnico.', 2)
+      shop.money -= cost
+      hud.spend(cost)
+      shop.repair = { uid: entry.uid, hoursLeft: REPAIR_HOURS, state: 'onTheWay' }
+      clerk.say('Ya llamé al técnico.', 2)
+    })
+  }
+
+  function updateRepair(dt) {
+    const r = shop.repair
+    if (!r || clock.over) return
+    if (r.state === 'onTheWay') {
+      r.hoursLeft -= (dt * clock.speed) / 60 // keeps counting in street view, like deliveries
+      if (r.hoursLeft > 0) return
+      if (view === 'street') {
+        r.state = 'onStreet'
+        street.deliver(tecnicoLook(), () => (r.state = 'entering'), TOOLBOX)
+      } else tecnicoInShop()
+    }
+    if (r.state === 'entering' && view === 'shop') tecnicoInShop()
+  }
+
+  // The técnico walks to the machine, works a moment with sparks, fixes it and leaves.
+  function tecnicoInShop() {
+    const r = shop.repair
+    r.state = 'inShop'
+    const entry = shop.machines.find((e) => e.uid === r.uid)
+    const obj = machines.objectOf(entry)
+    const tech = withCarriedBox(createCharacter({ look: tecnicoLook(), ...SHOP.entrance, facing: 'up', world }), TOOLBOX)
+    tech.canUseDoor = true
+    characters.push(tech)
+    tech.goTo(room.accessTiles(obj), () => {
+      tech.carrying = false
+      tech.say('A ver, ¿qué tiene la máquina?', 2)
+      effects.push({ kind: 'sparks', entry, t: 3 })
+      later(3, () => {
+        entry.status = 'idle'
+        entry.wear = 0
+        entry.strikes = 0
+        tech.carrying = true
+        tech.say('¡Listo, ya quedó!', 2.5)
+        later(1.2, () => clerk.say('¡Muchas gracias!', 2))
+        later(1.8, () => tech.goTo([SHOP.entrance], () => characters.splice(characters.indexOf(tech), 1)))
+        shop.repair = null
+      })
+    })
+  }
+
+  // Wrench and smoke on worn machines, a sign on broken ones, the boom and the técnico's sparks.
+  function drawMachineStatus(ctx, cam) {
+    for (const entry of shop.machines) {
+      const obj = machines.objectOf(entry)
+      if (!obj || !MACHINES[entry.type].wear) continue
+      const { x, y } = room.objectPixel(obj, cam)
+      const w = 16 * (MACHINES[entry.type].w ?? 1)
+      const smoke = (n) => {
+        ctx.fillStyle = PALETTE.g
+        for (let i = 0; i < n; i++) {
+          const k = (time * 0.8 + i / n) % 1
+          ctx.globalAlpha = 0.7 * (1 - k)
+          ctx.fillRect(Math.round(x + w / 2 - 2 + Math.sin(k * 6 + i) * 3), Math.round(y - 2 - k * 12), 3, 3)
+        }
+        ctx.globalAlpha = 1
+      }
+      if (entry.status === 'broken') {
+        smoke(3)
+        drawSprite(ctx, OUT_OF_ORDER, x + Math.floor((w - 12) / 2), y + 4)
+      } else if (entry.wear >= WARN_AT) {
+        // Wrench on a yellow badge that bobs, so a worn machine is easy to spot.
+        smoke(2)
+        const bx = x + w - 7, by = y - 8 - (Math.floor(time * 2) % 2)
+        ctx.fillStyle = PALETTE.k
+        ctx.fillRect(bx - 1, by - 1, 11, 11)
+        ctx.fillStyle = PALETTE.y
+        ctx.fillRect(bx, by, 9, 9)
+        drawSprite(ctx, WRENCH_ICON, bx + 1, by + 1)
+      }
+    }
+    for (const f of effects) {
+      const obj = machines.objectOf(f.entry)
+      if (!obj) continue
+      const { x, y } = room.objectPixel(obj, cam)
+      const w = 16 * (MACHINES[f.entry.type].w ?? 1)
+      if (f.kind === 'boom') {
+        if (f.t > 1.1) {
+          ctx.fillStyle = PALETTE.t
+          ctx.fillRect(x - 6, y - 6, w + 12, 30)
+        }
+        drawLabel(ctx, '¡PUM!', x + w / 2 - 12, y - 14 - Math.round((1.4 - f.t) * 8), 'r', { bold: true })
+      } else if (f.kind === 'sparks') {
+        ctx.fillStyle = PALETTE.y
+        for (let i = 0; i < 4; i++) if (Math.floor(time * 12 + i * 3) % 3 === 0) ctx.fillRect(x + ((i * 5 + Math.floor(time * 20)) % w), y + 6 + ((i * 7) % 12), 2, 2)
+      }
     }
   }
 
@@ -397,7 +562,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !minigame && !card.visible && !supplyCard.visible && !bodega.visible
+  const canSwitchView = () => !minigame && !card.visible && !supplyCard.visible && !bodega.visible && !confirm.visible
 
   function handlePointer(e) {
     // Dev cheat: F adds money (only in `npm run dev`, never in a build).
@@ -409,6 +574,10 @@ export function createGame(screen, input, options = {}) {
       return
     }
     if (minigame) return minigame.pointer(e)
+    if (confirm.visible) {
+      if (e.type === 'down') confirm.tap(e.x, e.y)
+      return
+    }
     if (e.type === 'down' && canSwitchView() && viewButton.hit(e.x, e.y)) {
       view = view === 'shop' ? 'street' : 'shop'
       return
@@ -445,7 +614,7 @@ export function createGame(screen, input, options = {}) {
   function drawCaseGoods(ctx, o, x, y) {
     const index = counters.indexOf(o)
     if (index < 0) return
-    const total = shop.inventory.reduce((sum, item) => sum + item.stock, 0)
+    const total = shop.inventory.reduce((sum, item) => sum + (item.id === 'kit' ? 0 : item.stock), 0)
     const count = Math.round(Math.min(1, total / FULL_STOCK) * CLUTTER_PER_CASE) - (index % 2)
     for (const [sprite, dx, dy] of caseClutter(index, Math.max(0, count))) drawSprite(ctx, sprite, x + dx, y + dy)
   }
@@ -527,6 +696,7 @@ export function createGame(screen, input, options = {}) {
     // Ordering supplies or arranging the bodega stops time: clock, customers and deliveries wait.
     if (supplyCard.visible || bodega.visible) return
     updateDelivery(dt)
+    updateRepair(dt)
     if (view === 'street') {
       street.update(dt) // shop and clock are paused
       return
@@ -546,6 +716,7 @@ export function createGame(screen, input, options = {}) {
     }
 
     updatePrinters(dt)
+    for (let i = effects.length - 1; i >= 0; i--) if ((effects[i].t -= dt) <= 0) effects.splice(i, 1)
     for (const c of [...characters]) c.update(dt)
     marker.update(dt)
     if (marker.tile && !clerk.busy) marker.hide()
@@ -632,6 +803,7 @@ export function createGame(screen, input, options = {}) {
     // Lighting covers the world only; UI below stays readable.
     lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light))
 
+    drawMachineStatus(ctx, cam)
     marker.draw(ctx, cam)
     for (const c of characters) c.drawBubble(ctx, cam, width)
     card.draw(ctx, cam.y + CARD_BELOW_ROW * TILE + 6)
@@ -639,6 +811,7 @@ export function createGame(screen, input, options = {}) {
     supplyCard.draw(ctx)
     bodega.draw(ctx)
     closedCard.draw(ctx)
+    confirm.draw(ctx)
     if (canSwitchView()) {
       viewButton.draw(ctx, 'Calle')
       bodegaButton.draw(ctx, 'Bodega', 'O')
@@ -651,7 +824,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ shop, characters, clerk, transaction, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ shop, characters, clerk, transaction, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   return { update, render, inspect }
 }

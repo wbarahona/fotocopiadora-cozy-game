@@ -25,7 +25,8 @@ const HINTS = {
 }
 
 // model: the copier's specs (data/machines.js): shake (0 = silent), speed, duplex (both sides, no flipping).
-export function createCopierGame(screen, { qty, color, twoSided = false, doc = 'carta', model = { shake: 1, speed: 1, duplex: false }, onDone }) {
+// worn: the copier needs maintenance (copies come out streaky).
+export function createCopierGame(screen, { qty, color, twoSided = false, doc = 'carta', model = { shake: 1, speed: 1, duplex: false }, worn = false, onDone }) {
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const body = { x: 12, y: oy + 24, w: 168, h: 170 }
   const glass = { x: 28, y: oy + 40, w: 136, h: 92 }
@@ -288,6 +289,10 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
       panel(ctx, sx, sy, 30, sheetH, 'w')
       fill(ctx, sx + 4, sy + 3, 8, 4, color ? 'r' : 'g')
       for (let ly = sy + 9; ly < sy + sheetH - 3; ly += 4) fill(ctx, sx + 4, ly, 20, 1, 'G')
+      if (worn) {
+        fill(ctx, sx + 9, sy + 1, 1, sheetH - 2, 'g') // streaks from a dirty, worn copier
+        fill(ctx, sx + 21, sy + 1, 2, sheetH - 2, 'G')
+      }
     }
     if (copies) drawText(ctx, `x${copies}`, tray.x + 6, tray.y + 9, 'w', { bold: true })
 

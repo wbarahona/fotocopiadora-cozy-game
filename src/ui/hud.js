@@ -2,7 +2,7 @@
 import { drawText, textWidth, fill } from './draw.js'
 import { formatTime } from '../world/clock.js'
 import { drawSprite } from '../engine/sprite.js'
-import { BOX_ICON } from '../art/items.js'
+import { BOX_ICON, WRENCH_ICON } from '../art/items.js'
 
 const FLOAT_TIME = 1.2
 export const BAR_H = 14
@@ -35,12 +35,20 @@ export function createHud(screen, shop, clock) {
       drawText(ctx, dayText, dayX, 1, 'G')
 
       // Delivery: box icon with the minutes left, then "Llegó" once the boxes are by the door.
+      let ix = dayX + textWidth(dayText) + 6
       const d = shop.delivery
       if (d) {
-        const ix = dayX + textWidth(dayText) + 6
         const here = d.state !== 'onTheWay'
         drawSprite(ctx, BOX_ICON, ix, 3) // always shown, so it's clear the text is about the order
-        drawText(ctx, here ? 'Llegó' : `${Math.max(1, Math.ceil(d.hoursLeft * 60))} min`, ix + 10, 1, here ? 'y' : 'w')
+        const label = here ? 'Llegó' : `${Math.max(1, Math.ceil(d.hoursLeft * 60))} min`
+        drawText(ctx, label, ix + 10, 1, here ? 'y' : 'w')
+        ix += 10 + textWidth(label) + 5
+      }
+      // Técnico: wrench with the minutes left, "Aquí" once he's in the shop.
+      const r = shop.repair
+      if (r) {
+        drawSprite(ctx, WRENCH_ICON, ix, 4)
+        drawText(ctx, r.state === 'onTheWay' ? `${Math.max(1, Math.ceil(r.hoursLeft * 60))}m` : 'Aquí', ix + 9, 1, 'w')
       }
 
       const money = `L ${shop.money}`

@@ -94,6 +94,14 @@ const ICON_PAINTERS = {
     g.box(0, 3, 8, 5, 'y')
     for (const [x, c] of [[1, 'r'], [3, 'b'], [5, 'v']]) g.rect(x, 0, 2, 4, c)
   },
+  kit: (g, c) => {
+    // toolbox
+    g.box(0, 3, 8, 5, c)
+    g.hline(1, 5, 6, 'R')
+    g.box(2, 1, 4, 3, 'g')
+    g.px(3, 2, '.')
+    g.px(4, 2, '.')
+  },
   calculator: (g) => {
     g.box(1, 0, 6, 8, 'K')
     g.rect(2, 1, 4, 2, 'c')
@@ -212,4 +220,26 @@ export const ANGRY_MARK = paint(7, 7, (g) => {
   g.rect(1, 4, 2, 1, 'r')
   g.rect(4, 4, 1, 2, 'r')
   g.rect(4, 4, 2, 1, 'r')
+})
+
+// ---- Machine status: wear warning, broken sign, técnico's toolbox ---------------------
+export const WRENCH_ICON = paint(7, 7, (g) => {
+  g.line(1, 5, 4, 2, 'K')
+  g.line(2, 5, 5, 2, 'K')
+  g.px(0, 6, 'k')
+  g.rect(4, 0, 3, 2, 'K')
+  g.px(5, 1, '.')
+  g.px(6, 2, 'K')
+})
+export const OUT_OF_ORDER = paint(12, 9, (g) => {
+  g.box(0, 0, 12, 9, 'w')
+  g.line(3, 2, 8, 6, 'r')
+  g.line(8, 2, 3, 6, 'r')
+})
+export const TOOLBOX = paint(10, 8, (g) => {
+  g.box(0, 2, 10, 6, 'r')
+  g.hline(1, 4, 8, 'R')
+  g.box(3, 0, 4, 3, 'g')
+  g.px(4, 1, '.')
+  g.px(5, 1, '.')
 })

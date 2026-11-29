@@ -111,6 +111,10 @@ export const CLERK_SORRY = {
     "Disculpe, no tengo plotter.",
     "Fíjese que planos no imprimo, disculpe.",
   ],
+  arruinada: [
+    "Disculpe, se me arruinó la máquina.",
+    "Fíjese que la máquina está arruinada, disculpe.",
+  ],
   otro: ["Disculpe, ahorita no le puedo ayudar."],
 };
 export const IMPATIENT = [
