@@ -52,14 +52,40 @@ function addBands(ctx, color, power, bands, rowWidth, rows, bounds) {
   ctx.globalCompositeOperation = 'source-over'
 }
 
-// A cone of light from (cx, cy) spreading toward dir ('up' | 'down').
+// A cone of light from (cx, cy) spreading toward dir ('up' | 'down' | 'left' | 'right').
 export function lightCone(ctx, { cx, cy, w0, w1, length, dir }, color, power, bounds) {
-  const rows = length
-  const rowWidth = (r) => {
-    const w = Math.round(w0 + ((w1 - w0) * r) / rows)
-    return { x: Math.round(cx - w / 2), w, y: dir === 'up' ? cy - r : cy + r }
+  const bands = [{ upTo: 1, k: 0.35 }, { upTo: 0.66, k: 0.35 }, { upTo: 0.33, k: 0.3 }]
+  const widthAt = (r) => Math.round(w0 + ((w1 - w0) * r) / length)
+  if (dir === 'up' || dir === 'down') {
+    const rowWidth = (r) => ({ x: Math.round(cx - widthAt(r) / 2), w: widthAt(r), y: dir === 'up' ? cy - r : cy + r })
+    addBands(ctx, color, power, bands, rowWidth, length, bounds)
+    return
   }
-  addBands(ctx, color, power, [{ upTo: 1, k: 0.35 }, { upTo: 0.66, k: 0.35 }, { upTo: 0.33, k: 0.3 }], rowWidth, rows, bounds)
+  // Sideways (headlights): one column per step.
+  ctx.globalCompositeOperation = 'lighter'
+  for (const band of bands) {
+    ctx.fillStyle = rgb(scale(color, power * band.k))
+    for (let r = 0; r < length * band.upTo; r++) {
+      const h = widthAt(r), x = dir === 'right' ? cx + r : cx - r
+      if (bounds && (x < bounds.x0 || x >= bounds.x1)) continue
+      ctx.fillRect(x, Math.round(cy - h / 2), 1, h)
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over'
+}
+
+// An oval pool of light (street lamps on the ground, windows, taillights).
+export function lightPool(ctx, cx, cy, rx, ry, color, power, bounds) {
+  ctx.globalCompositeOperation = 'lighter'
+  for (const [k, part] of [[0.4, 1], [0.35, 0.66], [0.3, 0.33]]) {
+    ctx.fillStyle = rgb(scale(color, power * k))
+    const a = rx * part, b = ry * part
+    for (let dy = -Math.floor(b); dy <= b; dy++) {
+      const half = Math.floor(a * Math.sqrt(Math.max(0, 1 - (dy * dy) / (b * b))))
+      row(ctx, Math.round(cx - half), Math.round(cy + dy), half * 2, bounds)
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over'
 }
 
 // Light map: ambient everywhere, lights added, then multiplied over the scene.

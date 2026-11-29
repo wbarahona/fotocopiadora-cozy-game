@@ -6,6 +6,10 @@ import { createCustomer } from './entities/customer.js'
 import { createShopState } from './state.js'
 import { createHud } from './ui/hud.js'
 import { createClosedCard } from './ui/closedCard.js'
+import { createCornerButton } from './ui/viewButton.js'
+import { drawText, textWidth } from './ui/draw.js'
+import { createStreet } from './street/street.js'
+import { BAR_H } from './ui/hud.js'
 import { createClock, LAST_CUSTOMER } from './world/clock.js'
 import { sampleLighting, createLightMap, lightCone, rgb } from './world/lighting.js'
 import { TUBE, WINDOW_GLASS } from './art/props.js'
@@ -43,6 +47,12 @@ export function createGame(screen, input, options = {}) {
   const hud = createHud(screen, shop, clock)
   const closedCard = createClosedCard(screen)
   const lightMap = createLightMap(screen)
+  const viewButton = createCornerButton(screen, 'left')
+  const supplyButton = createCornerButton(screen, 'right') // re-supply: mechanic coming next
+  let supplyNote = 0 // seconds left showing "Próximamente"
+  // Street view: the shop pauses and the clock stops while you look around the block.
+  const street = createStreet(screen, { clock, shopOpen: () => !clock.over })
+  let view = 'shop' // 'shop' | 'street'
   let moneyAtOpen = shop.money
   const card = createHelpCard(screen)
   const counters = room.objects.filter((o) => o.id.startsWith('vitrina'))
@@ -215,8 +225,20 @@ export function createGame(screen, input, options = {}) {
     }
   }
 
+  // The view button shows unless you're in the middle of serving someone.
+  const canSwitchView = () => !minigame && !card.visible
+
   function handlePointer(e) {
     if (minigame) return minigame.pointer(e)
+    if (e.type === 'down' && canSwitchView() && viewButton.hit(e.x, e.y)) {
+      view = view === 'shop' ? 'street' : 'shop'
+      return
+    }
+    if (e.type === 'down' && view === 'shop' && canSwitchView() && supplyButton.hit(e.x, e.y)) {
+      supplyNote = 1.5
+      return
+    }
+    if (view === 'street') return street.pointer(e)
     if (e.type !== 'down') return
     const closed = closedCard.tap(e.x, e.y)
     if (closed === 'next') return openNextDay()
@@ -248,6 +270,12 @@ export function createGame(screen, input, options = {}) {
   function update(dt) {
     time += dt
     for (const e of input.consumeEvents()) handlePointer(e)
+    hud.update(dt)
+    if (supplyNote > 0) supplyNote -= dt
+    if (view === 'street') {
+      street.update(dt) // shop and clock are paused
+      return
+    }
 
     clock.update(dt)
     if (customerTimer !== null && (customerTimer -= dt) <= 0) {
@@ -265,7 +293,6 @@ export function createGame(screen, input, options = {}) {
     for (const c of [...characters]) c.update(dt)
     marker.update(dt)
     if (marker.tile && !clerk.busy) marker.hide()
-    hud.update(dt)
     card.update(dt)
     minigame?.update(dt)
   }
@@ -291,7 +318,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Light map: ambient + daylight from the door and window; at night the ceiling lights
-  // light the whole shop evenly (the doorway still shows the night outside).
+  // light the whole shop evenly (the door and front windows still show the night outside).
   function drawLights(lctx, cam, light) {
     const L = SHOP.lights
     const win = SHOP.decals.find((d) => d.window)
@@ -302,11 +329,11 @@ export function createGame(screen, input, options = {}) {
       lctx.fillStyle = rgb(INDOOR_LIGHT)
       lctx.fillRect(cam.x, cam.y, room.pixelWidth, room.pixelHeight)
       lctx.fillStyle = rgb(light.ambient)
-      const d = L.doorway
-      lctx.fillRect(cam.x + d.x, cam.y + d.y, d.w, d.h)
+      for (const o of L.outside) lctx.fillRect(cam.x + o.x, cam.y + o.y, o.w, o.h)
     }
     if (light.sunPower > 0) {
       lightCone(lctx, at(L.door), light.sun, light.sunPower, bounds)
+      for (const w of L.frontWindows) lightCone(lctx, at(w), light.sun, light.sunPower * 0.7, bounds)
       lightCone(lctx, at(L.window), light.sun, light.sunPower * 0.6, bounds)
     }
     // Emissive: the sky keeps its own colors; lit tubes stay bright.
@@ -318,6 +345,13 @@ export function createGame(screen, input, options = {}) {
   function render() {
     const { ctx, width, height } = screen
     if (minigame) return minigame.draw(ctx)
+    if (view === 'street') {
+      street.draw(ctx, { topMin: BAR_H + 1 })
+      hud.draw(ctx)
+      viewButton.draw(ctx, 'Tienda')
+      supplyButton.hide()
+      return
+    }
     const cam = camera()
     const light = sampleLighting(clock.hours)
 
@@ -346,10 +380,22 @@ export function createGame(screen, input, options = {}) {
     card.draw(ctx, cam.y + CARD_BELOW_ROW * TILE + 6)
     hud.draw(ctx)
     closedCard.draw(ctx)
+    if (canSwitchView()) {
+      viewButton.draw(ctx, 'Calle')
+      supplyButton.draw(ctx, 'Surtir', 'v')
+      if (supplyNote > 0) {
+        const note = 'Próximamente'
+        const r = supplyButton.rect
+        drawText(ctx, note, Math.min(r.x, width - textWidth(note, { bold: true }) - 4), r.y - 11, 'w', { bold: true })
+      }
+    } else {
+      viewButton.hide()
+      supplyButton.hide()
+    }
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ shop, characters, clerk, transaction, card, minigame, clock, closedCard, camera: camera() })
+  const inspect = () => ({ shop, characters, clerk, transaction, card, minigame, clock, closedCard, street, view, camera: camera() })
 
   return { update, render, inspect }
 }

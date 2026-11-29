@@ -43,11 +43,23 @@ export const WALL_BOTTOM = paint(16, 16, (g) => {
   g.rect(0, 1, 16, 15, 'K')
 })
 
-// Doorway with sunlight coming in.
-export const DOOR_L = paint(16, 16, (g) => {
+// Single doorway with sunlight coming in.
+export const DOOR = paint(16, 16, (g) => {
   g.rect(0, 0, 16, 16, 't')
   g.rect(0, 9, 16, 7, 'w')
   g.vline(0, 0, 16, 'k')
+  g.vline(15, 0, 16, 'k')
   g.rect(1, 0, 2, 16, 'O')
+  g.rect(13, 0, 2, 16, 'O')
 })
-export const DOOR_R = flipX(DOOR_L)
+
+// Front-wall window (2 tiles wide), seen from above: glass with bars in the wall.
+export const FRONT_WINDOW_L = paint(16, 16, (g) => {
+  g.hline(0, 0, 16, 'k')
+  g.rect(0, 1, 16, 15, 'K')
+  g.box(2, 4, 14, 8, 'c', 'w')
+  g.rect(3, 5, 13, 6, 'c')
+  for (let x = 5; x < 16; x += 3) g.vline(x, 5, 6, 'k')
+  g.hline(2, 12, 14, 'G')
+})
+export const FRONT_WINDOW_R = flipX(FRONT_WINDOW_L)

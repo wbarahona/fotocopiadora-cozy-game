@@ -4,7 +4,7 @@ import * as T from '../art/tiles.js'
 export const TILE = 16
 
 // Tile legend: '.' floor, T/W back wall (upper/lower), L/R side walls,
-// B bottom wall, D doorway. Everything except floor is solid.
+// B bottom wall, D doorway (1 tile), V front window (2 tiles). Everything except floor is solid.
 function tileSprite(rows, x, y) {
   switch (rows[y][x]) {
     case '.': return (x + y) % 2 ? T.FLOOR_B : T.FLOOR_A
@@ -13,7 +13,8 @@ function tileSprite(rows, x, y) {
     case 'L': return T.WALL_SIDE_L
     case 'R': return T.WALL_SIDE_R
     case 'B': return T.WALL_BOTTOM
-    case 'D': return rows[y][x - 1] === 'D' ? T.DOOR_R : T.DOOR_L
+    case 'D': return T.DOOR
+    case 'V': return rows[y][x - 1] === 'V' ? T.FRONT_WINDOW_R : T.FRONT_WINDOW_L
   }
   throw new Error(`room: unknown tile "${rows[y][x]}" at ${x},${y}`)
 }

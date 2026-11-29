@@ -28,7 +28,7 @@ export const SHOP = {
     'L..........R',
     'L..........R',
     'L..........R',
-    'LBBBBDDBBBBR',
+    'LBVVBDBVVBBR',
   ],
 
   start: { x: 3, y: 3, facing: 'down' },
@@ -41,7 +41,7 @@ export const SHOP = {
   decals: [
     { sprite: P.SIGN, x: 44, y: 3 },
     { sprite: P.WINDOW, x: 128, y: 4, window: true },
-    { sprite: P.MAT, x: 80, y: 12 * 16 + 1 },
+    { sprite: P.MAT, x: 72, y: 12 * 16 + 1 }, // centered on the door
   ],
 
   // Furniture, in tiles (x, y = top-left of the footprint). All furniture blocks movement.
@@ -71,14 +71,23 @@ export const SHOP = {
   ],
 
   // Light sources, in room pixels.
-  //   door: daylight cone from the doorway into the room; window: daylight patch on the floor below it.
+  //   door / frontWindows: daylight cones from the front door and the windows beside it.
+  //   window: daylight patch on the floor below the back window.
   //   tubes: ceiling fluorescent lights (on at night, lighting the whole shop evenly).
-  //   doorway: the open door, which keeps the outside light at night.
+  //   outside: the door and front windows, which keep the outside light at night.
   lights: {
-    door: { cx: 96, cy: 207, w0: 32, w1: 64, length: 72, dir: 'up' },
+    door: { cx: 88, cy: 207, w0: 16, w1: 44, length: 70, dir: 'up' },
+    frontWindows: [
+      { cx: 48, cy: 207, w0: 30, w1: 50, length: 50, dir: 'up' },
+      { cx: 128, cy: 207, w0: 30, w1: 50, length: 50, dir: 'up' },
+    ],
     window: { cx: 144, cy: 32, w0: 28, w1: 40, length: 26, dir: 'down' },
     tubes: [{ x: 96, y: 58 }, { x: 44, y: 150 }, { x: 148, y: 150 }],
-    doorway: { x: 80, y: 208, w: 32, h: 16 },
+    outside: [
+      { x: 80, y: 208, w: 16, h: 16 },
+      { x: 34, y: 212, w: 28, h: 8 },
+      { x: 114, y: 212, w: 28, h: 8 },
+    ],
   },
 
   // Drawn above characters. x, y = center in pixels.

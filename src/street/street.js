@@ -1,0 +1,302 @@
+// Street view: the shop's block on "27 Calle", seen from above like the shop.
+// Lots on top (shop, three vacant lots, Baleadas Tita), the street in the middle, houses below.
+// Drag sideways to look around. Taxis, cars, pickups and the bus drive by; people walk and take the bus.
+import { drawSprite } from '../engine/sprite.js'
+import { PALETTE } from '../art/palette.js'
+import { createCharacter } from '../entities/character.js'
+import { randomLook } from '../art/characters/looks.js'
+import { sampleLighting, createLightMap, lightCone, lightPool } from '../world/lighting.js'
+import * as A from './art.js'
+
+const T = 16
+const COLS = 22 // 1 margin + 5 lots × 4 + 1 margin
+const MAP_W = COLS * T
+const MAP_H = 17 * T
+const ROWS = { sidewalkTop: 6, road: 7, sidewalkBottom: 10, houses: 11 }
+const ROAD_Y = ROWS.road * T // 112
+const LANE_GROUND = { top: ROAD_Y + 20, bottom: ROAD_Y + 44 } // where wheels touch, per lane
+const TUMULO_X = 14 * T
+const STOP_X = 11 * T // where the bus stops, on the top sidewalk
+const BUS_SIGN_X = 9 * T + 2 // the queue forms to its right
+// Street lamps right beside the copy shop and Baleadas Tita; the right one points left
+// so it doesn't cover the comedor's sign. pole: x of the pole's center, bulb: x of the light.
+const LAMPS = [
+  { x: 81, flip: false, pole: 84, bulb: 92 },
+  { x: 259, flip: true, pole: 269, bulb: 261 },
+]
+const SODIUM = [255, 176, 96]
+const WARM = [255, 226, 170]
+const ROAD_PATCHES = [[3, 8], [9, 7], [17, 9], [12, 9]]
+
+const LOTS = [
+  { x: 1 * T, art: 'shop' },
+  { x: 5 * T, art: A.LOT_MANGO },
+  { x: 9 * T, art: A.LOT_SALE },
+  { x: 13 * T, art: A.LOT_BUSHES },
+  { x: 17 * T, art: 'restaurant' },
+]
+
+const pick = (list) => list[Math.floor(Math.random() * list.length)]
+const between = (a, b) => a + Math.random() * (b - a)
+
+// shopOpen(): whether the copier shop has its cortina up.
+export function createStreet(screen, { clock, shopOpen }) {
+  const lightMap = createLightMap(screen)
+  let scroll = 0
+  let drag = null
+  let time = 0
+
+  // ---- Pedestrians ------------------------------------------------------------
+  const people = []
+  const waitingAtStop = []
+  const walkable = (x, y) => (y === ROWS.sidewalkTop || y === ROWS.sidewalkBottom) && x >= -1 && x <= COLS
+  const world = { isBlocked: (x, y) => !walkable(x, y) }
+  let personTimer = 1
+
+  function spawnPerson(at, goal, then) {
+    const p = createCharacter({ look: randomLook(), ...at, facing: goal.x < at.x ? 'left' : 'right', world, stepTime: 0.4 })
+    people.push(p)
+    p.goTo([goal], () => then(p))
+    return p
+  }
+  const removePerson = (p) => people.splice(people.indexOf(p), 1)
+
+  function spawnWalker() {
+    const top = Math.random() < 0.5
+    const y = top ? ROWS.sidewalkTop : ROWS.sidewalkBottom
+    const fromLeft = Math.random() < 0.5
+    const start = { x: fromLeft ? -1 : COLS, y }
+    // Some people on the shop side walk to the bus stop and wait.
+    if (top && waitingAtStop.length < 3 && Math.random() < 0.35) {
+      const spot = { x: STOP_X / T - 1 + waitingAtStop.length, y, face: 'down' }
+      spawnPerson(start, spot, (p) => waitingAtStop.push(p))
+    } else spawnPerson(start, { x: fromLeft ? COLS : -1, y }, removePerson)
+  }
+
+  // ---- Vehicles ---------------------------------------------------------------
+  const vehicles = [] // { kind, lane, dir, x, w, h, speed, max, state, waitT }
+  let carTimer = 1
+  let busTimer = between(8, 16)
+
+  function spawnVehicle(kind, lane) {
+    const dir = lane === 'top' ? -1 : 1 // keep to the right: westbound on the shop side
+    const sprite = A.VEHICLES[kind]
+    const w = sprite[0].length, h = sprite.length
+    const x = dir > 0 ? -w - 4 : MAP_W + 4
+    // Don't spawn on top of another vehicle at the edge.
+    if (vehicles.some((v) => v.lane === lane && Math.abs(v.x - x) < w + 20)) return
+    const max = kind === 'bus' ? 36 : between(42, 56)
+    vehicles.push({ kind, lane, dir, x, w, h, speed: max, max, state: 'driving', waitT: 0 })
+  }
+
+  function updateVehicles(dt) {
+    for (const v of vehicles) {
+      let target = v.max
+      const front = v.dir > 0 ? v.x + v.w : v.x
+      if (Math.abs(front - TUMULO_X) < 26 || Math.abs(v.x + v.w / 2 - TUMULO_X) < v.w / 2) target = v.max * 0.35 // túmulo
+      // Keep a gap to the vehicle ahead.
+      const ahead = vehicles
+        .filter((o) => o !== v && o.lane === v.lane && (v.dir > 0 ? o.x > v.x : o.x < v.x))
+        .sort((a, b) => Math.abs(a.x - v.x) - Math.abs(b.x - v.x))[0]
+      if (ahead) {
+        const gap = v.dir > 0 ? ahead.x - (v.x + v.w) : v.x - (ahead.x + ahead.w)
+        if (gap < 10) target = 0
+        else if (gap < 30) target = Math.min(target, ahead.speed)
+      }
+      // The bus stops at the parada.
+      if (v.kind === 'bus') {
+        const center = v.x + v.w / 2
+        if (v.state === 'driving' && Math.abs(center - STOP_X) < 30) target = Math.min(target, Math.abs(center - STOP_X) * 1.2 + 4)
+        if (v.state === 'driving' && Math.abs(center - STOP_X) < 1.5) {
+          v.state = 'stopped'
+          v.waitT = 4
+          busStop()
+        }
+        if (v.state === 'stopped') {
+          target = 0
+          if ((v.waitT -= dt) <= 0) v.state = 'leaving'
+        }
+      }
+      const accel = target > v.speed ? 30 : 90
+      v.speed += Math.sign(target - v.speed) * Math.min(Math.abs(target - v.speed), accel * dt)
+      v.x += v.dir * v.speed * dt
+    }
+    for (let i = vehicles.length - 1; i >= 0; i--) {
+      const v = vehicles[i]
+      if (v.x < -v.w - 40 || v.x > MAP_W + 40) vehicles.splice(i, 1)
+    }
+  }
+
+  // People waiting get on; one or two get off and walk away.
+  function busStop() {
+    for (const p of waitingAtStop.splice(0)) removePerson(p)
+    const off = Math.floor(Math.random() * 3)
+    for (let i = 0; i < off; i++) {
+      const x = STOP_X / T - 1 + i
+      const goal = { x: Math.random() < 0.5 ? -1 : COLS, y: ROWS.sidewalkTop }
+      spawnPerson({ x, y: ROWS.sidewalkTop }, goal, removePerson)
+    }
+  }
+
+  // ---- Loop -------------------------------------------------------------------
+  function update(dt) {
+    time += dt
+    if ((personTimer -= dt) <= 0) {
+      personTimer = between(2, 5)
+      if (people.length < 7) spawnWalker()
+    }
+    if ((carTimer -= dt) <= 0) {
+      carTimer = between(1.5, 4.5)
+      const kind = pick(['taxi', 'taxi', 'carRed', 'carBlue', 'pickup'])
+      spawnVehicle(kind, Math.random() < 0.5 ? 'top' : 'bottom')
+    }
+    if ((busTimer -= dt) <= 0) {
+      busTimer = between(25, 45)
+      spawnVehicle('bus', 'top')
+    }
+    updateVehicles(dt)
+    for (const p of [...people]) p.update(dt)
+  }
+
+  const maxScroll = () => Math.max(0, MAP_W - screen.width)
+
+  // Drag sideways to look around the block.
+  function pointer(e) {
+    if (e.type === 'down') drag = { x: e.x, scroll }
+    else if (e.type === 'move' && drag) scroll = Math.min(maxScroll(), Math.max(0, drag.scroll - (e.x - drag.x)))
+    else if (e.type === 'up') drag = null
+  }
+
+  // ---- Drawing ----------------------------------------------------------------
+  function camera(topMin) {
+    return { x: -Math.round(scroll), y: Math.max(topMin, Math.floor((screen.height - MAP_H) / 2)) }
+  }
+
+  function drawGround(ctx, cam) {
+    for (let c = 0; c < COLS; c++) {
+      const x = cam.x + c * T
+      if (x < -T || x > screen.width) continue
+      for (let r = 0; r < 17; r++) {
+        let tile = A.GRASS
+        if (r === ROWS.sidewalkTop || r === ROWS.sidewalkBottom) tile = A.SIDEWALK
+        else if (r >= ROWS.road && r < ROWS.sidewalkBottom) tile = ROAD_PATCHES.some(([pc, pr]) => pc === c && pr === r) ? A.ROAD_PATCH : A.ROAD
+        drawSprite(ctx, tile, x, cam.y + r * T)
+      }
+      drawSprite(ctx, A.CURB_TOP, x, cam.y + ROAD_Y - 2)
+      drawSprite(ctx, A.CURB_BOTTOM, x, cam.y + ROWS.sidewalkBottom * T - 1)
+    }
+    // Faded center line.
+    ctx.fillStyle = PALETTE.y
+    for (let x = 0; x < MAP_W; x += 12) if (x % 36 !== 0) ctx.fillRect(cam.x + x, cam.y + ROAD_Y + 23, 6, 1)
+    drawSprite(ctx, A.TUMULO, cam.x + TUMULO_X - 4, cam.y + ROAD_Y)
+  }
+
+  function drawLots(ctx, cam, light) {
+    for (const lot of LOTS) {
+      let art = lot.art
+      if (art === 'shop') art = !shopOpen() ? A.SHOP.closed : light.lampsOn ? A.SHOP.night : A.SHOP.day
+      if (art === 'restaurant') art = light.lampsOn ? A.RESTAURANT.night : A.RESTAURANT.day
+      drawSprite(ctx, art, cam.x + lot.x, cam.y)
+    }
+    A.HOUSES.forEach((h, i) => drawSprite(ctx, light.lampsOn ? h.night : h.day, cam.x + LOTS[i].x, cam.y + ROWS.houses * T))
+  }
+
+  function drawCables(ctx, cam) {
+    ctx.fillStyle = PALETTE.k
+    const line = (x0, y0, x1, y1, sag) => {
+      const steps = Math.abs(x1 - x0) + Math.abs(y1 - y0)
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps
+        const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t + Math.sin(t * Math.PI) * sag
+        ctx.fillRect(Math.round(cam.x + x), Math.round(cam.y + y), 1, 1)
+      }
+    }
+    // Continuous lines from one edge of the world to the other, hanging on both poles.
+    const top = ROAD_Y - 38
+    const points = [-12, ...LAMPS.map((l) => l.pole), MAP_W + 12]
+    for (let i = 0; i < points.length - 1; i++) {
+      line(points[i], top, points[i + 1], top, 6)
+      line(points[i], top + 2, points[i + 1], top + 2, 9)
+    }
+    // Service drops across the street to the houses.
+    for (const [x, hx] of [[LAMPS[0].pole, 40], [LAMPS[0].pole, 120], [LAMPS[1].pole, 184], [LAMPS[1].pole, 248], [LAMPS[1].pole, 312]])
+      line(x, top, hx, ROWS.houses * T + 2, 4)
+  }
+
+  function drawLights(lctx, cam, light) {
+    const bounds = { x0: 0, y0: cam.y, x1: screen.width, y1: cam.y + MAP_H }
+    if (!light.lampsOn) return
+    for (const l of LAMPS) {
+      lightCone(lctx, { cx: cam.x + l.bulb, cy: cam.y + ROAD_Y - 40, w0: 4, w1: 40, length: 52, dir: 'down' }, SODIUM, 0.8, bounds)
+      lightPool(lctx, cam.x + l.bulb, cam.y + ROAD_Y + 14, 30, 14, SODIUM, 0.7, bounds)
+      lctx.fillStyle = '#ffffff'
+      lctx.fillRect(cam.x + l.bulb - 2, cam.y + ROAD_Y - 42, 4, 2)
+    }
+    // Lit windows, the comedor and the shop's open door.
+    A.HOUSES.forEach((_, i) => {
+      for (const wx of [8, 40]) {
+        const x = cam.x + LOTS[i].x + wx, y = cam.y + ROWS.houses * T + 83
+        lightPool(lctx, x + 8, y + 12, 12, 5, WARM, 0.5, bounds)
+        lctx.fillStyle = '#ffffff'
+        lctx.fillRect(x + 1, y + 1, 14, 7)
+      }
+    })
+    // Light spilling onto the sidewalk from a lit opening, and the opening itself staying bright.
+    const lit = (x, y, w, h) => {
+      lightPool(lctx, x + w / 2, cam.y + ROAD_Y - 6, w * 0.9, 8, WARM, 0.75, bounds)
+      lctx.fillStyle = '#ffffff'
+      lctx.fillRect(x, y, w, h)
+    }
+    const rest = cam.x + LOTS[4].x
+    lit(rest + 5, cam.y + 83, 26, 9) // serving window
+    lctx.fillRect(rest + 8, cam.y + 61, 48, 18) // sign
+    if (shopOpen()) {
+      const s = cam.x + LOTS[0].x
+      lit(s + 26, cam.y + 77, 12, 18) // door
+      lit(s + 5, cam.y + 77, 12, 10) // windows
+      lit(s + 47, cam.y + 77, 12, 10)
+      lctx.fillRect(s + 4, cam.y + 61, 56, 10) // sign
+    }
+    // Headlights ahead, taillights behind.
+    for (const v of vehicles) {
+      const gy = cam.y + LANE_GROUND[v.lane]
+      const frontX = cam.x + (v.dir > 0 ? v.x + v.w : v.x)
+      const backX = cam.x + (v.dir > 0 ? v.x : v.x + v.w)
+      const ly = gy - Math.round(v.h * 0.55)
+      lightCone(lctx, { cx: frontX, cy: ly, w0: 4, w1: 18, length: 34, dir: v.dir > 0 ? 'right' : 'left' }, [255, 248, 220], 0.9, bounds)
+      lightPool(lctx, backX, ly, 5, 3, [255, 60, 50], 0.9, bounds)
+    }
+  }
+
+  function draw(ctx, { topMin = 0 } = {}) {
+    const light = sampleLighting(clock.hours)
+    const cam = camera(topMin)
+    ctx.fillStyle = '#1a1420'
+    ctx.fillRect(0, 0, screen.width, screen.height)
+    drawGround(ctx, cam)
+    drawLots(ctx, cam, light)
+
+    // Everything standing on the ground, sorted by where it touches it.
+    const items = []
+    for (const p of people) items.push({ y: p.pixel().py + T, draw: () => p.draw(ctx, cam) })
+    for (const v of vehicles) {
+      const sprite = v.dir > 0 ? A.VEHICLES[v.kind] : A.VEHICLES_LEFT[v.kind]
+      const gy = LANE_GROUND[v.lane]
+      const bob = v.speed > 1 && Math.floor(time * 8 + v.x) % 2 ? 1 : 0
+      items.push({ y: gy, draw: () => drawSprite(ctx, sprite, cam.x + v.x, cam.y + gy - v.h + 2 - bob) })
+    }
+    for (const l of LAMPS) {
+      const sprite = (light.lampsOn ? A.STREET_LAMP_LIT : A.STREET_LAMP_UNLIT)[l.flip ? 'left' : 'right']
+      items.push({ y: ROAD_Y, draw: () => drawSprite(ctx, sprite, cam.x + l.x, cam.y + ROAD_Y - 44) })
+    }
+    items.push({ y: ROAD_Y - 1, draw: () => drawSprite(ctx, A.BUS_SIGN, cam.x + BUS_SIGN_X, cam.y + ROAD_Y - 27) })
+    items.sort((a, b) => a.y - b.y)
+    for (const it of items) it.draw()
+
+    drawCables(ctx, cam)
+    lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light))
+  }
+
+  return { update, draw, pointer, inspect: () => ({ people, vehicles, scroll, waitingAtStop }) }
+}
+

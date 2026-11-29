@@ -32,4 +32,25 @@ export const PALETTE = {
   v: '#6aa84f', // leaf
   V: '#467a37', // leaf shadow
   P: '#f2b4c0', // pink paper
+  // Street
+  a: '#58555e', // asphalt
+  A: '#46434b', // asphalt shadow
+  q: '#d2ccc2', // concrete
+  Q: '#aca69c', // concrete shadow
+  d: '#9a7650', // dirt
+  D: '#7a5a3a', // dirt shadow
+  N: '#2e2f36', // tires, deep shadow
+  W: '#ffe9a8', // lit window
+  z: '#b9bcc6', // zinc roof
+  Z: '#8d909c', // zinc shadow
+  i: '#ee9ab4', // pink paint
+  I: '#c8708e', // pink paint shadow
+  j: '#f4d77a', // yellow paint
+  J: '#d0b050', // yellow paint shadow
+  T: '#6cc9c0', // turquoise paint
+  U: '#48a39a', // turquoise paint shadow
+  E: '#f0b48a', // peach paint
+  L: '#cc8f68', // peach paint shadow
+  x: '#a6d870', // light green paint
+  X: '#7fb24e', // light green paint shadow
 }
