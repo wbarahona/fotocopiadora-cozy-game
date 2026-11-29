@@ -1,0 +1,49 @@
+// Crisp pixel text with the mac's Minecraft font (native size 8px).
+// Text is rasterized once at native size, then every pixel is snapped to
+// fully on or off, so it never looks blurry when the canvas is scaled up.
+import { paint, drawSprite } from './sprite.js'
+
+export const FONT_FAMILY = 'MacsMinecraft'
+export const FONT_SIZE = 8
+const ASCENT = 8 // font pixels above the baseline
+const HEIGHT = 11 // room for ascent + descent
+
+export function loadFont() {
+  return Promise.all([400, 700].map((w) => document.fonts.load(`${w} ${FONT_SIZE}px ${FONT_FAMILY}`)))
+}
+
+// Returns a sprite grid of the text in a palette color.
+// trim: remove empty rows above/below (for centering in signs).
+export function textSprite(text, color, { bold = false, trim = false } = {}) {
+  const font = `${bold ? 700 : 400} ${FONT_SIZE}px ${FONT_FAMILY}`
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  ctx.font = font
+  const width = Math.max(1, Math.ceil(ctx.measureText(text).width))
+  canvas.width = width
+  canvas.height = HEIGHT
+  ctx.font = font // resizing resets context state
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillStyle = '#000000'
+  ctx.fillText(text, 0, ASCENT + 1)
+  const { data } = ctx.getImageData(0, 0, width, HEIGHT)
+
+  let grid = paint(width, HEIGHT, (g) => {
+    for (let y = 0; y < HEIGHT; y++)
+      for (let x = 0; x < width; x++) if (data[(y * width + x) * 4 + 3] >= 128) g.px(x, y, color)
+  })
+  if (trim) {
+    const used = grid.map((r) => /[^.]/.test(r))
+    grid = grid.slice(used.indexOf(true), used.lastIndexOf(true) + 1)
+  }
+  return grid
+}
+
+const cache = new Map()
+
+export function drawText(ctx, text, x, y, color, opts = {}) {
+  const key = `${color}|${opts.bold ? 1 : 0}|${text}`
+  let grid = cache.get(key)
+  if (!grid) cache.set(key, (grid = textSprite(text, color, opts)))
+  drawSprite(ctx, grid, x, y)
+}

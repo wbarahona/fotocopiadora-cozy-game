@@ -1,0 +1,73 @@
+import { drawSprite } from '../engine/sprite.js'
+import * as T from '../art/tiles.js'
+
+export const TILE = 16
+
+// Tile legend: '.' floor, T/W back wall (upper/lower), L/R side walls,
+// B bottom wall, D doorway. Everything except floor is solid.
+function tileSprite(rows, x, y) {
+  switch (rows[y][x]) {
+    case '.': return (x + y) % 2 ? T.FLOOR_B : T.FLOOR_A
+    case 'T': return T.WALL_TOP
+    case 'W': return T.WALL_LOW
+    case 'L': return T.WALL_SIDE_L
+    case 'R': return T.WALL_SIDE_R
+    case 'B': return T.WALL_BOTTOM
+    case 'D': return rows[y][x - 1] === 'D' ? T.DOOR_R : T.DOOR_L
+  }
+  throw new Error(`room: unknown tile "${rows[y][x]}" at ${x},${y}`)
+}
+
+export function createRoom(def) {
+  const { tiles } = def
+  const cols = tiles[0].length
+  const rowsCount = tiles.length
+  const solid = tiles.map((r) => [...r].map((ch) => ch !== '.'))
+  const objectAtTile = new Map()
+
+  const objects = def.objects.map((o) => ({ w: 1, h: 1, solid: true, decor: [], ...o }))
+  for (const o of objects)
+    for (let j = 0; j < o.h; j++)
+      for (let i = 0; i < o.w; i++) {
+        if (o.solid) solid[o.y + j][o.x + i] = true
+        objectAtTile.set(`${o.x + i},${o.y + j}`, o)
+      }
+
+  const inBounds = (x, y) => x >= 0 && y >= 0 && x < cols && y < rowsCount
+
+  return {
+    cols,
+    rows: rowsCount,
+    pixelWidth: cols * TILE,
+    pixelHeight: rowsCount * TILE,
+    objects,
+    isSolid: (x, y) => !inBounds(x, y) || solid[y][x],
+    objectAt: (x, y) => objectAtTile.get(`${x},${y}`) ?? null,
+
+    // Floor, walls and flat decorations (signs, mats) — drawn under everything.
+    drawBase(ctx, cam) {
+      for (let y = 0; y < rowsCount; y++)
+        for (let x = 0; x < cols; x++) drawSprite(ctx, tileSprite(tiles, x, y), cam.x + x * TILE, cam.y + y * TILE)
+      for (const d of def.decals) drawSprite(ctx, d.sprite, cam.x + d.x, cam.y + d.y)
+    },
+
+    // Objects are bottom-aligned to their footprint, so tall ones overlap the row above.
+    sortY: (o) => (o.y + o.h) * TILE,
+    drawObject(ctx, o, cam) {
+      const x = cam.x + o.x * TILE
+      const y = cam.y + (o.y + o.h) * TILE - o.sprite.length
+      drawSprite(ctx, o.sprite, x, y)
+      for (const d of o.decor) drawSprite(ctx, d.sprite, x + d.dx, y + d.dy)
+    },
+
+    // Things above the characters (ceiling fan).
+    drawCeiling(ctx, cam, time) {
+      for (const c of def.ceiling) {
+        const frame = c.frames[Math.floor(time / c.frameTime) % c.frames.length]
+        ctx.globalAlpha = c.alpha
+        drawSprite(ctx, frame, cam.x + c.x - frame[0].length / 2, cam.y + c.y - frame.length / 2)
+        ctx.globalAlpha = 1
+      }
+    },
+  }
+}

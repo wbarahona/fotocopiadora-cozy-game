@@ -1,0 +1,82 @@
+// Sprites are grids of palette characters (array of equal-length strings).
+// They are baked into canvases on first draw and cached.
+import { PALETTE } from '../art/palette.js'
+
+// Validates a hand-written sprite.
+export function rows(name, grid) {
+  const w = grid[0].length
+  grid.forEach((r, i) => {
+    if (r.length !== w) throw new Error(`sprite "${name}" row ${i}: ${r.length} != ${w}`)
+    for (const ch of r) if (ch !== '.' && !PALETTE[ch]) throw new Error(`sprite "${name}" unknown color "${ch}"`)
+  })
+  return grid
+}
+
+// Builds a sprite with drawing commands.
+export function paint(w, h, draw) {
+  const px = Array.from({ length: h }, () => Array(w).fill('.'))
+  const set = (x, y, c) => {
+    if (x >= 0 && y >= 0 && x < w && y < h) px[y][x] = c
+  }
+  const g = {
+    px: set,
+    rect(x, y, rw, rh, c) {
+      for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) set(x + i, y + j, c)
+    },
+    hline: (x, y, len, c) => g.rect(x, y, len, 1, c),
+    vline: (x, y, len, c) => g.rect(x, y, 1, len, c),
+    // Filled rectangle with an outline.
+    box(x, y, rw, rh, fill, line = 'k') {
+      g.rect(x, y, rw, rh, line)
+      g.rect(x + 1, y + 1, rw - 2, rh - 2, fill)
+    },
+    line(x0, y0, x1, y1, c) {
+      const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0)
+      const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1
+      let err = dx + dy
+      for (;;) {
+        set(x0, y0, c)
+        if (x0 === x1 && y0 === y1) break
+        const e2 = 2 * err
+        if (e2 >= dy) { err += dy; x0 += sx }
+        if (e2 <= dx) { err += dx; y0 += sy }
+      }
+    },
+    disc(cx, cy, r, c) {
+      for (let j = -r; j <= r; j++)
+        for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r + r * 0.8) set(cx + i, cy + j, c)
+    },
+    // Copies another sprite in, skipping transparent pixels.
+    stamp(grid, x, y) {
+      grid.forEach((r, j) => [...r].forEach((ch, i) => ch !== '.' && set(x + i, y + j, ch)))
+    },
+  }
+  draw(g)
+  return px.map((r) => r.join(''))
+}
+
+export const flipX = (grid) => grid.map((r) => [...r].reverse().join(''))
+
+const cache = new WeakMap()
+
+function bake(grid) {
+  let canvas = cache.get(grid)
+  if (canvas) return canvas
+  canvas = document.createElement('canvas')
+  canvas.width = grid[0].length
+  canvas.height = grid.length
+  const ctx = canvas.getContext('2d')
+  grid.forEach((r, y) =>
+    [...r].forEach((ch, x) => {
+      if (ch === '.') return
+      ctx.fillStyle = PALETTE[ch]
+      ctx.fillRect(x, y, 1, 1)
+    }),
+  )
+  cache.set(grid, canvas)
+  return canvas
+}
+
+export function drawSprite(ctx, grid, x, y) {
+  ctx.drawImage(bake(grid), Math.round(x), Math.round(y))
+}

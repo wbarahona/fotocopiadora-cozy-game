@@ -1,6 +1,14 @@
 @font-face {
-  font-family: 'PixelPurl';
-  src: url('/fonts/PixelPurl.ttf') format('truetype');
+  font-family: 'MacsMinecraft';
+  src: url('/fonts/MacsMinecraft-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'MacsMinecraft';
+  src: url('/fonts/MacsMinecraft-Bold.ttf') format('truetype');
+  font-weight: 700;
   font-display: block;
 }
 
@@ -14,7 +22,7 @@ body {
   min-height: 100%;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font: normal 500 1.5rem/1.3 'PixelPurl', sans-serif;
+  font: normal 400 1.6rem/1.3 'MacsMinecraft', sans-serif;
   background: white;
 
   * {
@@ -35,4 +43,32 @@ body {
       color: #fff;
     }
   }
+}
+
+/* --- Game shell ---------------------------------------------------------- */
+
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #2b2133;
+}
+
+body {
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#game {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
