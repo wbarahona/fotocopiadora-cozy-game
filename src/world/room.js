@@ -24,7 +24,7 @@ export function createRoom(def) {
   const cols = tiles[0].length
   const rowsCount = tiles.length
   const solid = tiles.map((r) => [...r].map((ch) => ch !== '.'))
-  const objectAtTile = new Map()
+  const objectAtTile = new Map() // tile -> objects on it (last one wins: e.g. a PC on a counter)
 
   const withDefaults = (o) => ({ w: 1, h: 1, solid: true, interactable: false, use: [], decor: [], ...o })
   const place = (o, on) => {
@@ -32,8 +32,8 @@ export function createRoom(def) {
       for (let i = 0; i < o.w; i++) {
         const key = `${o.x + i},${o.y + j}`
         if (o.solid) solid[o.y + j][o.x + i] = on
-        if (on) objectAtTile.set(key, o)
-        else objectAtTile.delete(key)
+        const list = objectAtTile.get(key) ?? []
+        objectAtTile.set(key, on ? [...list, o] : list.filter((other) => other !== o))
       }
   }
   const objects = def.objects.map(withDefaults)
@@ -61,7 +61,7 @@ export function createRoom(def) {
     },
     isSolid: (x, y) => !inBounds(x, y) || solid[y][x],
     isDoor: (x, y) => inBounds(x, y) && tiles[y][x] === 'D',
-    objectAt: (x, y) => objectAtTile.get(`${x},${y}`) ?? null,
+    objectAt: (x, y) => objectAtTile.get(`${x},${y}`)?.at(-1) ?? null,
 
     // Free tiles next to an object on the sides it can be used from,
     // each with the direction to face it: [{ x, y, face }].
@@ -88,11 +88,15 @@ export function createRoom(def) {
     // Objects are bottom-aligned to their footprint, so tall ones overlap the row above.
     sortY: (o) => (o.y + o.h) * TILE,
     // Top-left screen pixel of an object's sprite.
-    objectPixel: (o, cam) => ({ x: cam.x + o.x * TILE, y: cam.y + (o.y + o.h) * TILE - o.sprite.length }),
+    // sprite: fixed, or o.getSprite() for objects that change (a printer printing). dy lifts things onto a counter.
+    spriteOf: (o) => o.getSprite?.() ?? o.sprite,
+    objectPixel(o, cam) {
+      return { x: cam.x + o.x * TILE, y: cam.y + (o.y + o.h) * TILE - this.spriteOf(o).length + (o.dy ?? 0) }
+    },
     // drawContents(ctx, o, x, y): optional extra drawing on top (e.g. goods in a display case).
     drawObject(ctx, o, cam, drawContents) {
       const { x, y } = this.objectPixel(o, cam)
-      drawSprite(ctx, o.sprite, x, y)
+      drawSprite(ctx, this.spriteOf(o), x, y)
       for (const d of o.decor) drawSprite(ctx, d.sprite, x + d.dx, y + d.dy)
       drawContents?.(ctx, o, x, y)
     },

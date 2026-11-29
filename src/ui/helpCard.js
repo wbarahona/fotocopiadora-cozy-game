@@ -29,7 +29,9 @@ export function createHelpCard(screen) {
   const innerW = () => width() - PAD * 2
 
   const shakeIt = (id) => (shake = { id, t: SHAKE_TIME })
-  const canAccept = () => customer.request.type !== 'servicio'
+  // whyNot(request): null if the shop can do it, or the reason it can't (shown when Aceptar is tapped).
+  let whyNot = () => null
+  const canAccept = () => !whyNot(customer.request)
 
   return {
     get visible() {
@@ -50,7 +52,8 @@ export function createHelpCard(screen) {
       return mode
     },
 
-    open(c, inv) {
+    open(c, inv, check = () => null) {
+      whyNot = check
       customer = c
       inventory = inv
       mode = 'offer'
@@ -87,7 +90,7 @@ export function createHelpCard(screen) {
         if (!contains(b, px, py)) continue
         if (b.id === 'accept' && !canAccept()) {
           shakeIt('accept')
-          hint = 'La fotocopiadora no hace eso todavía.'
+          hint = whyNot(customer.request)
           return 'consumed'
         }
         if (b.id === 'sell') return { type: 'sell', item: selected }

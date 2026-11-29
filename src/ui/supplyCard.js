@@ -4,6 +4,8 @@ import { panel, fill, button, buttonRect, contains, drawText, textWidth, BUTTON_
 import { drawSprite } from '../engine/sprite.js'
 import { ICONS, LOGOS } from '../art/items.js'
 import { ITEM, SUPPLIERS, SUPPLIERS_CLOSE, unitCost, packSize, packCost } from '../data/catalog.js'
+import { MACHINES } from '../data/machines.js'
+import { machineSprite } from '../art/machines.js'
 import { BAR_H } from './hud.js'
 
 const ROW = 14
@@ -17,6 +19,7 @@ export function createSupplyCard(screen, { shop, clock }) {
   let cart = {} // itemId -> packs
   let shake = null // { id, t }
   let hits = [] // { rect, action }
+  let bought = 0 // seconds left showing "¡En la bodega!"
 
   const closed = () => clock.hours >= SUPPLIERS_CLOSE
   const pending = () => shop.delivery !== null
@@ -44,6 +47,10 @@ export function createSupplyCard(screen, { shop, clock }) {
       }
       if (total() + packCost(supplier, arg) > shop.money) return shakeIt(arg) // can't afford it
       cart[arg] = n + 1
+    } else if (kind === 'machine') {
+      if (MACHINES[arg].price > shop.money) return shakeIt(arg)
+      bought = 1.6
+      return { type: 'buyMachine', machine: arg }
     } else if (kind === 'buy') {
       if (closed() || pending() || total() === 0) return shakeIt('buy')
       return { type: 'order', supplier, items: Object.fromEntries(Object.entries(cart).filter(([, n]) => n > 0).map(([id, n]) => [id, n * packSize(supplier, id)])), cost: total() }
@@ -71,6 +78,7 @@ export function createSupplyCard(screen, { shop, clock }) {
     },
     update(dt) {
       if (shake && (shake.t -= dt) <= 0) shake = null
+      if (bought > 0) bought -= dt
     },
 
     // Returns an order { type: 'order', supplier, items, cost } or null; every tap is consumed while open.
@@ -78,7 +86,7 @@ export function createSupplyCard(screen, { shop, clock }) {
       if (!open) return null
       const hit = hits.find((h) => contains(h.rect, px, py))
       const result = hit ? act(hit.action) : null
-      return result?.type === 'order' ? result : null // only orders leave the card
+      return result?.type === 'order' || result?.type === 'buyMachine' ? result : null // only purchases leave the card
     },
 
     draw(ctx) {
@@ -105,8 +113,24 @@ export function createSupplyCard(screen, { shop, clock }) {
       fill(ctx, x + 1, y + 21, w - 2, 1, 'G')
 
       if (tab === 'mejoras') {
-        const t = 'Próximamente'
-        drawText(ctx, t, x + Math.floor((w - textWidth(t, { bold: true })) / 2), y + h / 2 - 4, 'g', { bold: true })
+        // Machines: picture, name, features, price, Comprar. They go to the bodega.
+        let my = y + 26
+        for (const [type, m] of Object.entries(MACHINES)) {
+          if (!m.price) continue
+          const ox = dx(type)
+          const sprite = machineSprite(type)
+          fill(ctx, x + 4, my, w - 8, 30, 'e')
+          drawSprite(ctx, sprite, x + 7 + ox, my + 28 - sprite.length)
+          drawText(ctx, m.name, x + 27 + ox, my + 2, 'k', { bold: true })
+          drawText(ctx, m.features, x + 27 + ox, my + 13, 'g')
+          const buy = buttonRect(`L${m.price}`, 0, my + 14)
+          buy.x = x + w - buy.w - 8
+          button(ctx, buy, m.price > shop.money ? 'g' : 'v', { dx: ox })
+          hit(buy, ['machine', type])
+          my += 33
+        }
+        drawText(ctx, `Caja: L${shop.money}`, x + 5, y + h - 14, 'g')
+        if (bought > 0) drawText(ctx, '¡Está en la bodega!', x + 5, y + h - 26, 'V', { bold: true })
         return
       }
 

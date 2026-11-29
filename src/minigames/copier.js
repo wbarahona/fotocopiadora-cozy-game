@@ -24,7 +24,8 @@ const HINTS = {
   remove: '¡Listo!',
 }
 
-export function createCopierGame(screen, { qty, color, twoSided = false, doc = 'carta', onDone }) {
+// model: the copier's specs (data/machines.js): shake (0 = silent), speed, duplex (both sides, no flipping).
+export function createCopierGame(screen, { qty, color, twoSided = false, doc = 'carta', model = { shake: 1, speed: 1, duplex: false }, onDone }) {
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const body = { x: 12, y: oy + 24, w: 168, h: 170 }
   const glass = { x: 28, y: oy + 40, w: 136, h: 92 }
@@ -50,7 +51,7 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
   let flipT = 0
   let move = null // paper sliding { from, to, t, then }
 
-  const scanTime = twoSided ? SCAN_TIME.side : color ? SCAN_TIME.color : SCAN_TIME.bn
+  const scanTime = (twoSided ? SCAN_TIME.side : color ? SCAN_TIME.color : SCAN_TIME.bn) / model.speed
   const lidHandle = () => ({ x: 72, y: hingeY + Math.round(LID_MAX * lid) - 8, w: 48, h: 16 })
   const slide = (to, then) => (move = { from: { ...paper }, to, t: 0, then })
 
@@ -60,12 +61,12 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
 
   function lidOpened() {
     if (step !== 'open') return
-    if (twoSided && side === 'front') {
+    if (twoSided && !model.duplex && side === 'front') {
       step = 'flip'
       return
     }
-    // A copy (or all of them, one-sided) is done: the original comes off the glass.
-    if (twoSided) copies++
+    // A copy (or all of them, one-sided or dúplex) is done: the original comes off the glass.
+    if (twoSided && !model.duplex) copies++
     if (copies >= qty) {
       step = 'remove'
       slide({ x: screen.width + 10, y: paper.y })
@@ -126,7 +127,14 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
       scanT += dt
       if (scanT >= scanTime) {
         scanT -= scanTime
-        if (twoSided) step = 'open'
+        if (twoSided && model.duplex) {
+          // Dúplex: the machine does the back by itself, one full copy per pass of both sides.
+          if (side === 'front') side = 'back'
+          else {
+            side = 'front'
+            if (++copies >= qty) step = 'open'
+          }
+        } else if (twoSided) step = 'open'
         else if (++copies >= qty) step = 'open'
       }
     }
@@ -201,7 +209,7 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
 
     // Machine (shakes a little while scanning).
     const scanning = step === 'scan'
-    const shake = scanning ? Math.round(Math.sin(time * 70)) : 0
+    const shake = scanning ? Math.round(Math.sin(time * 70) * model.shake) : 0
     const bx = body.x + shake
     panel(ctx, bx, body.y, body.w, body.h, 'G')
     fill(ctx, bx + 1, body.y + body.h - 4, body.w - 2, 3, 'g')

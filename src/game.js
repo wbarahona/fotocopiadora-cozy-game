@@ -17,12 +17,16 @@ import { createCopierGame } from './minigames/copier.js'
 import { copyJobPrice } from './data/catalog.js'
 import { createSupplyCard } from './ui/supplyCard.js'
 import { createDeliveryMan, deliveryLook } from './entities/deliveryMan.js'
+import { createMachines } from './world/machines.js'
+import { createBodega } from './ui/bodega.js'
+import { createPrintGame } from './minigames/printJob.js'
+import { MACHINES, PRINT_PRICE, PRINT_SECONDS_PER_PAGE } from './data/machines.js'
 import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING } from './data/dialogue.js'
 import { drawSprite } from './engine/sprite.js'
 import { caseClutter, CLUTTER_PER_CASE, BOX_STACK } from './art/items.js'
 
 const BACKGROUND = '#1a1420'
-const NEXT_CUSTOMER_DELAY = 5
+const NEXT_CUSTOMER_DELAY = 3
 const CARD_BELOW_ROW = 7 // the card sits below this room row, so the characters stay visible
 const TUBE_ALPHA = 0.5
 const INDOOR_LIGHT = [222, 216, 200] // the shop's ceiling lights at night: one even, warm light
@@ -58,10 +62,34 @@ export function createGame(screen, input, options = {}) {
   let moneyAtOpen = shop.money
   const card = createHelpCard(screen)
   const counters = room.objects.filter((o) => o.id.startsWith('vitrina'))
-  const copier = room.objects.find((o) => o.id === 'fotocopiadora')
+  const machines = createMachines({
+    room,
+    shop,
+    shopDef: SHOP,
+    isOccupied: (x, y) => characters.some((c) => c.occupies(x, y)),
+    clerkTile: () => clerk.tile,
+  })
+  const bodegaButton = createCornerButton(screen, 'center')
+  const bodega = createBodega(screen, {
+    shop,
+    api: {
+      machines,
+      // Screen point → room tile (and its screen position), or null outside the room.
+      toTile(x, y) {
+        const cam = camera()
+        const tx = Math.floor((x - cam.x) / TILE), ty = Math.floor((y - cam.y) / TILE)
+        return room.inBounds(tx, ty) ? { tx, ty, sx: cam.x + tx * TILE, sy: cam.y + ty * TILE } : null
+      },
+      canLift: (entry) => entry.status === 'idle', // not while printing or holding prints
+      onSold(amount) {
+        shop.money += amount
+        if (amount) hud.gain(amount)
+      },
+    },
+  })
 
   let time = 0
-  let transaction = null // { customer, stage: 'offer' | 'sell' | 'copy', copiesDone }
+  let transaction = null // { customer, stage: 'offer' | 'sell' | 'copy' | 'print', copiesDone, sent, printed }
   let minigame = null
   let customerTimer = SHOP.firstCustomerDelay
   const timers = [] // { t, fn }
@@ -100,10 +128,14 @@ export function createGame(screen, input, options = {}) {
   function onHelp(helper, customer) {
     if (!transaction) {
       transaction = { customer, stage: 'offer', copiesDone: false }
-      card.open(customer, shop.inventory)
+      card.open(customer, shop.inventory, whyNot)
       clerk.say(randomLine(CLERK_OFFER), 2)
     } else if (transaction.customer === customer && transaction.stage === 'copy') {
       if (transaction.copiesDone) finish(copyJobPrice(customer.request))
+      else customer.say(randomLine(STILL_WAITING), 2)
+    } else if (transaction.customer === customer && transaction.stage === 'print') {
+      const { pages, color } = customer.request
+      if (transaction.printed) finish(pages * PRINT_PRICE[color ? 'color' : 'bn'])
       else customer.say(randomLine(STILL_WAITING), 2)
     }
   }
@@ -117,6 +149,9 @@ export function createGame(screen, input, options = {}) {
       if (want.type === 'compra') {
         transaction.stage = 'sell'
         card.setMode('sell')
+      } else if (want.type === 'impresion') {
+        transaction.stage = 'print'
+        card.setMode('copy', 'Vaya a la computadora.')
       } else {
         transaction.stage = 'copy'
         card.setMode('copy', 'Vaya a la fotocopiadora.')
@@ -136,8 +171,23 @@ export function createGame(screen, input, options = {}) {
     }
   }
 
+  // What the shop can do with the machines it has placed.
+  const hasColorCopier = () => machines.ofKind('copier').some((e) => MACHINES[e.type].color)
+  const hasPrinting = () => machines.ofKind('pc').length > 0 && machines.ofKind('printer').length > 0
+
+  // null if the shop can take the job, or why not (shown on the card).
+  function whyNot(want) {
+    if (want.type === 'servicio') return 'Todavía no hago eso.'
+    if (want.type === 'copia' && !machines.ofKind('copier').length) return 'No hay fotocopiadora en la tienda.'
+    if (want.type === 'copia' && want.color && !hasColorCopier()) return 'Ocupa una copiadora a color.'
+    if (want.type === 'impresion' && !hasPrinting()) return 'Ocupa computadora e impresora.'
+    return null
+  }
+
   function rejectReason(want) {
     if (want.type === 'servicio') return 'servicio'
+    if (want.type === 'impresion' && !hasPrinting()) return 'sinImpresora'
+    if (want.type === 'copia' && want.color && !hasColorCopier()) return 'sinColor'
     if (want.type !== 'compra') return 'otro'
     const item = shop.inventory.find((i) => i.id === want.item)
     if (!item) return 'noVende'
@@ -160,19 +210,46 @@ export function createGame(screen, input, options = {}) {
     later(1.6, () => customer.leave())
   }
 
-  function startCopying() {
+  function startCopying(model) {
     const { qty, color, twoSided, doc } = transaction.customer.request
     minigame = createCopierGame(screen, {
       qty,
       color,
       twoSided,
       doc,
+      model,
       onDone: () => {
         minigame = null
         transaction.copiesDone = true
         card.setHint(`Entréguele las copias a ${transaction.customer.name}.`)
       },
     })
+  }
+
+  // PC minigame; then the printer prints by itself and the prints wait in its tray.
+  function startPrinting() {
+    const { pages, color, file } = transaction.customer.request
+    minigame = createPrintGame(screen, {
+      file,
+      pages,
+      color,
+      onDone: () => {
+        minigame = null
+        transaction.sent = true
+        const printer = machines.ofKind('printer')[0]
+        printer.status = 'printing'
+        printer.timeLeft = pages * PRINT_SECONDS_PER_PAGE
+        card.setHint('La impresora está imprimiendo...')
+      },
+    })
+  }
+
+  function updatePrinters(dt) {
+    for (const p of machines.ofKind('printer')) {
+      if (p.status !== 'printing' || (p.timeLeft -= dt) > 0) continue
+      p.status = 'ready'
+      if (transaction?.stage === 'print') card.setHint('Recoja las hojas en la impresora.')
+    }
   }
 
   function openNextDay() {
@@ -187,8 +264,21 @@ export function createGame(screen, input, options = {}) {
   // Interaction trigger: a character reached an object and is facing it.
   function onInteract(character, object) {
     console.info('[interact]', character === clerk ? 'clerk' : 'character', '→', object.id)
-    if (character === clerk && object === copier && transaction?.stage === 'copy' && !transaction.copiesDone) startCopying()
-    if (character === clerk && object === boxes) unpack()
+    if (character !== clerk) return
+    if (object === boxes) return unpack()
+    const entry = machines.entryOf(object)
+    if (!entry || !transaction) return
+    const model = MACHINES[entry.type]
+    const want = transaction.customer.request
+    if (model.kind === 'copier' && transaction.stage === 'copy' && !transaction.copiesDone) {
+      if (want.color && !model.color) clerk.say('Esta no saca a color.', 2)
+      else startCopying(model)
+    } else if (model.kind === 'pc' && transaction.stage === 'print' && !transaction.sent) startPrinting()
+    else if (model.kind === 'printer' && transaction.stage === 'print' && entry.status === 'ready') {
+      entry.status = 'idle'
+      transaction.printed = true
+      card.setHint(`Entréguele las hojas a ${transaction.customer.name}.`)
+    }
   }
 
   function helpCustomer(customer) {
@@ -229,7 +319,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !minigame && !card.visible && !supplyCard.visible
+  const canSwitchView = () => !minigame && !card.visible && !supplyCard.visible && !bodega.visible
 
   function handlePointer(e) {
     if (minigame) return minigame.pointer(e)
@@ -237,10 +327,16 @@ export function createGame(screen, input, options = {}) {
       view = view === 'shop' ? 'street' : 'shop'
       return
     }
+    if (bodega.visible) return bodega.pointer(e)
     if (supplyCard.visible) {
       if (e.type !== 'down') return
-      const order = supplyCard.tap(e.x, e.y)
-      if (order) placeOrder(order)
+      const result = supplyCard.tap(e.x, e.y)
+      if (result?.type === 'order') placeOrder(result)
+      if (result?.type === 'buyMachine') buyMachine(result.machine)
+      return
+    }
+    if (e.type === 'down' && view === 'shop' && canSwitchView() && bodegaButton.hit(e.x, e.y)) {
+      bodega.open()
       return
     }
     if (e.type === 'down' && view === 'shop' && canSwitchView() && supplyButton.hit(e.x, e.y)) {
@@ -270,6 +366,13 @@ export function createGame(screen, input, options = {}) {
 
   // ---- Supplies ---------------------------------------------------------------
   let boxes = null // the delivered boxes, waiting by the door
+
+  // Machines go to the bodega; the player places them.
+  function buyMachine(type) {
+    shop.money -= MACHINES[type].price
+    hud.spend(MACHINES[type].price)
+    machines.buy(type)
+  }
 
   function placeOrder(order) {
     shop.money -= order.cost
@@ -334,7 +437,9 @@ export function createGame(screen, input, options = {}) {
     for (const e of input.consumeEvents()) handlePointer(e)
     hud.update(dt)
     supplyCard.update(dt)
-    if (supplyCard.visible) return // ordering supplies stops time: clock, customers and deliveries wait
+    bodega.update(dt)
+    // Ordering supplies or arranging the bodega stops time: clock, customers and deliveries wait.
+    if (supplyCard.visible || bodega.visible) return
     updateDelivery(dt)
     if (view === 'street') {
       street.update(dt) // shop and clock are paused
@@ -354,6 +459,7 @@ export function createGame(screen, input, options = {}) {
       if ((timers[i].t -= dt) <= 0) timers.splice(i, 1)[0].fn()
     }
 
+    updatePrinters(dt)
     for (const c of [...characters]) c.update(dt)
     marker.update(dt)
     if (marker.tile && !clerk.busy) marker.hide()
@@ -414,6 +520,7 @@ export function createGame(screen, input, options = {}) {
       hud.draw(ctx)
       viewButton.draw(ctx, 'Tienda')
       supplyButton.hide()
+      bodegaButton.hide()
       return
     }
     const cam = camera()
@@ -444,18 +551,21 @@ export function createGame(screen, input, options = {}) {
     card.draw(ctx, cam.y + CARD_BELOW_ROW * TILE + 6)
     hud.draw(ctx)
     supplyCard.draw(ctx)
+    bodega.draw(ctx)
     closedCard.draw(ctx)
     if (canSwitchView()) {
       viewButton.draw(ctx, 'Calle')
+      bodegaButton.draw(ctx, 'Bodega', 'O')
       supplyButton.draw(ctx, 'Surtir', 'v')
     } else {
       viewButton.hide()
+      bodegaButton.hide()
       supplyButton.hide()
     }
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ shop, characters, clerk, transaction, card, minigame, clock, closedCard, street, view, supplyCard, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ shop, characters, clerk, transaction, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, boxes: () => boxes, camera: camera() })
 
   return { update, render, inspect }
 }

@@ -34,6 +34,12 @@ export const SHOP = {
 
   // Customers come in and leave through this doorway tile; the first one arrives after this many seconds.
   entrance: { x: 5, y: 13 },
+
+  // Behind the counter, where machines can go (inclusive), and the back counter's tiles.
+  backArea: { x0: 1, y0: 2, x1: 10, y1: 4 },
+  tableTiles: [{ x: 3, y: 2 }, { x: 4, y: 2 }],
+  // Machines on day one.
+  startMachines: [{ type: 'copiadora-basica', x: 5, y: 2 }],
   // Where the delivery man leaves the boxes (first free spot), standing next to them.
   deliveryDrops: [{ box: { x: 3, y: 12 }, stand: { x: 4, y: 12, face: 'left' } }, { box: { x: 8, y: 12 }, stand: { x: 7, y: 12, face: 'right' } }],
   firstCustomerDelay: 2,
@@ -49,7 +55,8 @@ export const SHOP = {
   // interactable: can be used; use: sides it can be used from (up/down/left/right).
   objects: [
     { id: 'estante', sprite: P.SHELF, x: 1, y: 2, w: 2, interactable: true, use: ['down'] },
-    { id: 'fotocopiadora', sprite: P.COPIER, x: 4, y: 2, interactable: true, use: ['down'] },
+    // Back counter for the PC and printer (they sit on top of it). Machines are placed by the player.
+    { id: 'mesa', sprite: P.REGISTER_COUNTER, x: 3, y: 2, w: 2 },
     { id: 'maceta', sprite: P.PLANT, x: 10, y: 2 },
     {
       id: 'caja',

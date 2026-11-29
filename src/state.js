@@ -6,5 +6,7 @@ export function createShopState() {
     money: STARTING_MONEY,
     inventory: INVENTORY.map((item) => ({ ...item })),
     delivery: null, // pending order: { supplier, items: { id: qty }, hoursLeft, state }
+    machines: [], // placed: { uid, type, x, y, paid, status }
+    bodega: [], // stored: { uid, type, paid }
   }
 }

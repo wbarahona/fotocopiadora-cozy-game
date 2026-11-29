@@ -91,6 +91,14 @@ export const CLERK_SORRY = {
     "Disculpe, mi fotocopiadora no hace eso.",
     "Fíjese que todavía no hago eso, disculpe.",
   ],
+  sinColor: [
+    "Disculpe, mi copiadora no saca a color.",
+    "Fíjese que todavía no saco copias a color.",
+  ],
+  sinImpresora: [
+    "Disculpe, todavía no imprimo.",
+    "Fíjese que no tengo impresora, disculpe.",
+  ],
   otro: ["Disculpe, ahorita no le puedo ayudar."],
 };
 export const IMPATIENT = [
@@ -135,22 +143,35 @@ const COPY_TEMPLATES = {
   ],
 };
 const TWO_SIDED = [" de los dos lados", " por ambos lados", " a doble cara"];
-// Services the basic copier can't do yet (upgrades later).
+// Printing from the customer's USB (needs a PC and a printer). {pages} = "5 páginas".
+const PRINT_TEMPLATES = {
+  bn: [
+    "Ocupo imprimir un trabajo, son {pages}.",
+    "¿Me imprime esto? Son {pages}.",
+    "Traigo una memoria, ocupo imprimir {pages}.",
+  ],
+  color: [
+    "¿Me imprime unas fotos? Son {pages}.",
+    "Ocupo imprimir {pages} a color, porfa.",
+  ],
+};
+// Services the shop can't do yet (scanner, binder: next upgrades).
 const SERVICES = [
-  "Ocupo imprimir un trabajo, fíjese.",
   "¿Me escanea este papel, porfa?",
   "¿Me empasta este trabajo?",
-  "¿Me imprime unas fotos?",
 ];
 
 const copiesText = (n) => (n === 1 ? "una copia" : `${count(n)} copias`);
 
-// A request: { type: 'compra' | 'copia' | 'servicio', text, ... }
-//   compra:   { item: inventory id or null, qty }
-//   copia:    { doc, color, twoSided, qty }
+const pagesText = (n) => (n === 1 ? "una página" : `${count(n)} páginas`);
+
+// A request: { type: 'compra' | 'copia' | 'impresion' | 'servicio', text, ... }
+//   compra:    { item: inventory id or null, qty }
+//   copia:     { doc, color, twoSided, qty }
+//   impresion: { color, pages, file }
 export function randomRequest(rand = Math.random) {
   const roll = rand();
-  if (roll < 0.45) {
+  if (roll < 0.38) {
     // Mostly things the shop sells, sometimes things it doesn't.
     const sold = GOODS.filter((g) => g.id);
     const good =
@@ -169,18 +190,24 @@ export function randomRequest(rand = Math.random) {
       text: pick(ITEM_TEMPLATES, rand).replace("{item}", item),
     };
   }
-  if (roll < 0.85) {
+  if (roll < 0.72) {
     // IDs are copied front and back most of the time; other papers sometimes.
     const others = Object.keys(ORIGINALS).filter((d) => d !== "identidad");
     const doc = rand() < 0.3 ? "identidad" : pick(others, rand);
     const twoSided = rand() < (doc === "identidad" ? 0.8 : 0.2);
     const color = rand() < 0.3;
-    const qty = twoSided ? between(1, 3, rand) : between(1, 10, rand);
+    const qty = twoSided ? between(1, 3, rand) : between(1, 15, rand);
     const text = pick(COPY_TEMPLATES[color ? "color" : "bn"], rand)
       .replace("{copies}", copiesText(qty))
       .replace("{doc}", ORIGINALS[doc].label)
       .replace("{sides}", twoSided ? pick(TWO_SIDED, rand) : "");
     return { type: "copia", doc, color, twoSided, qty, text };
+  }
+  if (roll < 0.88) {
+    const color = rand() < 0.35;
+    const pages = between(1, 20, rand);
+    const text = pick(PRINT_TEMPLATES[color ? "color" : "bn"], rand).replace("{pages}", pagesText(pages));
+    return { type: "impresion", color, pages, file: color ? "FOTOS" : "TRABAJO", text };
   }
   return { type: "servicio", text: pick(SERVICES, rand) };
 }
