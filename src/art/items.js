@@ -243,3 +243,38 @@ export const TOOLBOX = paint(10, 8, (g) => {
   g.px(4, 1, '.')
   g.px(5, 1, '.')
 })
+
+// ---- Jobs: chip icons and the stack of finished work the clerk carries ------------------
+export const JOB_ICONS = {
+  copy: paint(8, 8, (g) => {
+    g.box(1, 0, 6, 8, 'w')
+    g.box(0, 1, 6, 7, 'w')
+    g.hline(1, 3, 3, 'G')
+    g.hline(1, 5, 3, 'G')
+  }),
+  print: paint(8, 8, (g) => {
+    g.box(2, 0, 4, 3, 'w')
+    g.box(0, 2, 8, 4, 'G')
+    g.box(1, 5, 6, 3, 'w')
+  }),
+  scan: paint(8, 8, (g) => {
+    g.box(0, 3, 8, 5, 'G')
+    g.hline(1, 4, 6, 'c')
+    g.box(2, 0, 4, 4, 'y') // USB
+  }),
+  bind: paint(8, 8, (g) => {
+    g.box(1, 0, 7, 8, 'w')
+    for (let y = 1; y < 8; y += 2) g.px(0, y, 'b')
+  }),
+  plot: paint(8, 8, (g) => {
+    g.box(0, 2, 8, 4, 'B')
+    g.disc(1, 4, 1, 'w')
+    g.disc(6, 4, 1, 'w')
+  }),
+}
+// Finished jobs in the clerk's hands: one sheet per job (up to 3).
+export const HELD_STACK = [1, 2, 3].map((n) =>
+  paint(10, 6 + n, (g) => {
+    for (let i = 0; i < n; i++) g.box(i % 2, n - 1 - i, 9, 6, i === n - 1 ? 'w' : 'G')
+  }),
+)

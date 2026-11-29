@@ -26,7 +26,9 @@ const HINTS = {
 
 // model: the copier's specs (data/machines.js): shake (0 = silent), speed, duplex (both sides, no flipping).
 // worn: the copier needs maintenance (copies come out streaky).
-export function createCopierGame(screen, { qty, color, twoSided = false, doc = 'carta', model = { shake: 1, speed: 1, duplex: false }, worn = false, onDone }) {
+// autoRun: you only set it up; once the green button is pressed the minigame ends and the copier
+// keeps copying by itself in the shop.
+export function createCopierGame(screen, { qty, color, twoSided = false, doc = 'carta', model = { shake: 1, speed: 1, duplex: false }, worn = false, autoRun = false, onDone }) {
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const body = { x: 12, y: oy + 24, w: 168, h: 170 }
   const glass = { x: 28, y: oy + 40, w: 136, h: 92 }
@@ -90,6 +92,10 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
       else if (step === 'press' && contains(button, e.x, e.y)) {
         pressed = 0.15
         step = 'scan'
+        if (autoRun) {
+          step = 'done'
+          onDone()
+        }
         scanT = 0
       }
     } else if (e.type === 'move' && drag) {

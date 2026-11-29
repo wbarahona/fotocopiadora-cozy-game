@@ -26,16 +26,22 @@ import { createBindGame } from './minigames/bindJob.js'
 import { createPlotGame } from './minigames/plotJob.js'
 import { createMaintenanceGame } from './minigames/maintenance.js'
 import { createConfirm } from './ui/confirm.js'
+import { createTickets } from './ui/tickets.js'
+import { createSpeech } from './entities/speech.js'
 import { tecnicoLook, withCarriedBox } from './entities/deliveryMan.js'
 import { createCharacter } from './entities/character.js'
 import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING } from './data/dialogue.js'
 import { drawSprite } from './engine/sprite.js'
-import { caseClutter, CLUTTER_PER_CASE, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX } from './art/items.js'
+import { caseClutter, CLUTTER_PER_CASE, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
 import { PALETTE } from './art/palette.js'
 import { drawText as drawLabel } from './ui/draw.js'
 
 const BACKGROUND = '#1a1420'
-const NEXT_CUSTOMER_DELAY = 3
+const NEXT_CUSTOMER_DELAY = 3 // seconds between customers coming in
+// How many customers can be in the shop at once. Early game is cozy: one at a time.
+// The rest of the game already supports more (tickets, parallel machines); raise this as the shop grows.
+const MAX_CUSTOMERS = 1
+const PLOT_SECONDS = { plano: 2.5, lona: 4 } // plotter printing by itself, each
 const CARD_BELOW_ROW = 7 // the card sits below this room row, so the characters stay visible
 const TUBE_ALPHA = 0.5
 const INDOOR_LIGHT = [222, 216, 200] // the shop's ceiling lights at night: one even, warm light
@@ -49,11 +55,16 @@ export function createGame(screen, input, options = {}) {
   const shop = createShopState()
   const characters = []
 
-  // Collision: walls, furniture and other characters. The door is walkable for customers.
+  // Collision: walls, furniture and other characters. The door is walkable for visitors
+  // (customers, delivery man, técnico). In the doorway area (door and mat) visitors pass
+  // through each other so the one-tile doorway can never jam; everywhere else (like the
+  // counter spots) they keep apart, and they always go around the clerk.
+  const e = SHOP.entrance
+  const inDoorway = (x, y) => Math.abs(x - e.x) <= 1 && y >= e.y - 1 && y <= e.y
   const world = {
     isBlocked: (x, y, self) =>
       (room.isSolid(x, y) && !(self?.canUseDoor && room.isDoor(x, y))) ||
-      characters.some((c) => c !== self && c.occupies(x, y)),
+      characters.some((c) => c !== self && c.occupies(x, y) && !(self?.canUseDoor && c.canUseDoor && inDoorway(x, y))),
   }
 
   const clerk = createClerk(SHOP.start, world)
@@ -101,7 +112,12 @@ export function createGame(screen, input, options = {}) {
   })
 
   let time = 0
-  let transaction = null // { customer, stage: 'offer' | 'sell' | 'copy' | 'print', copiesDone, sent, printed }
+  let transaction = null // the open card: { customer, stage: 'offer' | 'sell' }
+  // Accepted service jobs (tickets). status: todo → (queued) → working → ready → held (in the clerk's hands).
+  const jobs = [] // { customer, kind: 'copy' | 'print' | 'scan' | 'bind' | 'plot', status }
+  const tickets = createTickets()
+  const speech = createSpeech() // customers talk one at a time
+  const JOB_KIND = { copia: 'copy', impresion: 'print', escaneo: 'scan', empastado: 'bind', ploteo: 'plot' }
   let minigame = null
   let customerTimer = SHOP.firstCustomerDelay
   const timers = [] // { t, fn }
@@ -117,7 +133,7 @@ export function createGame(screen, input, options = {}) {
 
   function spawnCustomer() {
     characters.push(
-      createCustomer({ ...SHOP.entrance, world, room, counters, canDo, onReach: onInteract, onGiveUp, onGone: removeCustomer }),
+      createCustomer({ ...SHOP.entrance, world, room, counters, canDo, speak: speech.say, onReach: onInteract, onGiveUp, onGone: removeCustomer }),
     )
   }
 
@@ -130,29 +146,26 @@ export function createGame(screen, input, options = {}) {
   }
 
   function removeCustomer(customer) {
+    speech.forget(customer)
     characters.splice(characters.indexOf(customer), 1)
-    customerTimer = NEXT_CUSTOMER_DELAY
   }
+  const customers = () => characters.filter((c) => c.request)
 
   // ---- Transactions -----------------------------------------------------------
 
   // The clerk reached a customer across the counter.
   function onHelp(helper, customer) {
-    if (!transaction) {
-      transaction = { customer, stage: 'offer', copiesDone: false }
-      card.open(customer, shop.inventory, whyNot)
-      clerk.say(randomLine(CLERK_OFFER), 2)
-    } else if (transaction.customer === customer && transaction.stage === 'copy') {
-      if (transaction.copiesDone) finish(copyJobPrice(customer.request))
-      else customer.say(randomLine(STILL_WAITING), 2)
-    } else if (transaction.customer === customer && transaction.stage === 'print') {
-      const { pages, color } = customer.request
-      if (transaction.printed) finish(pages * PRINT_PRICE[color ? 'color' : 'bn'])
-      else customer.say(randomLine(STILL_WAITING), 2)
-    } else if (transaction.customer === customer && ['scan', 'bind', 'plot'].includes(transaction.stage)) {
-      if (transaction.done) finish(servicePrice(customer.request))
-      else customer.say(randomLine(STILL_WAITING), 2)
+    const job = jobs.find((j) => j.customer === customer)
+    if (job) {
+      // Their job: hand it over if the clerk has it, otherwise they ask how it's going.
+      if (job.status === 'held') deliver(job)
+      else speech.say(customer, randomLine(STILL_WAITING), 2)
+      return
     }
+    if (transaction || customer.state !== 'waiting') return
+    transaction = { customer, stage: 'offer' }
+    card.open(customer, shop.inventory, whyNot)
+    clerk.say(randomLine(CLERK_OFFER), 2)
   }
 
   function onCardAction(action) {
@@ -164,34 +177,28 @@ export function createGame(screen, input, options = {}) {
       if (want.type === 'compra') {
         transaction.stage = 'sell'
         card.setMode('sell')
-      } else if (want.type === 'impresion') {
-        transaction.stage = 'print'
-        card.setMode('copy', 'Vaya a la computadora.')
-      } else if (want.type === 'escaneo') {
-        transaction.stage = 'scan'
-        card.setMode('copy', 'Vaya al escáner.')
-      } else if (want.type === 'empastado') {
-        transaction.stage = 'bind'
-        card.setMode('copy', 'Vaya a la encuadernadora.')
-      } else if (want.type === 'ploteo') {
-        transaction.stage = 'plot'
-        card.setMode('copy', 'Vaya a la computadora.')
-      } else {
-        transaction.stage = 'copy'
-        card.setMode('copy', 'Vaya a la fotocopiadora.')
+        return
       }
+      // A service: it becomes a ticket; the clerk is free to help others meanwhile.
+      jobs.push({ customer, kind: JOB_KIND[want.type], status: 'todo' })
+      customer.state = 'ticket'
+      card.close()
+      transaction = null
+      clerk.say('¡Con gusto! Ya se lo hago.', 2)
     } else if (action.type === 'reject') {
       // Clerk apologizes for the reason, the customer answers and leaves.
       customer.state = 'served'
       customer.setEmote(null)
       card.close()
       clerk.say(randomLine(CLERK_SORRY[rejectReason(want)]), 2.2)
-      later(1.4, () => customer.say(randomLine(REJECTED), 2.5))
+      later(1.4, () => speech.say(customer, randomLine(REJECTED), 2.5))
       later(2.6, () => customer.leave())
       transaction = null
     } else if (action.type === 'sell') {
       action.item.stock -= want.qty
-      finish(want.qty * action.item.price)
+      transaction = null
+      card.close()
+      finish(customer, want.qty * action.item.price)
     }
   }
 
@@ -243,21 +250,39 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Customer pays, both say thanks, customer leaves.
-  function finish(amount) {
-    const { customer } = transaction
-    transaction = null
+  function finish(customer, amount) {
     customer.state = 'served'
     customer.setEmote(null)
     shop.money += amount
     hud.gain(amount)
-    card.close()
-    customer.say(randomLine(CUSTOMER_THANKS), 2)
+    speech.say(customer, randomLine(CUSTOMER_THANKS), 2)
     later(1, () => clerk.say(randomLine(CLERK_THANKS), 2))
     later(1.6, () => customer.leave())
   }
 
-  function startCopying(model, entry) {
-    const { qty, color, twoSided, doc } = transaction.customer.request
+  const jobPrice = (want) =>
+    want.type === 'copia' ? copyJobPrice(want) : want.type === 'impresion' ? want.pages * PRINT_PRICE[want.color ? 'color' : 'bn'] : servicePrice(want)
+
+  // Hand a finished job (in the clerk's hands) to its customer.
+  function deliver(job) {
+    jobs.splice(jobs.indexOf(job), 1)
+    finish(job.customer, jobPrice(job.customer.request))
+  }
+
+  // A finished job goes into the clerk's hands.
+  function hold(job, line = '¡Listo!') {
+    job.status = 'held'
+    clerk.say(`${line} Es de ${job.customer.name}.`, 2)
+  }
+
+  const nextJob = (kind, fits = () => true) => jobs.find((j) => j.kind === kind && j.status === 'todo' && fits(j))
+
+  // Copier: set it up (minigame). It then copies by itself; two-sided on a copier without
+  // dúplex stays hands-on (you flip each copy), so it ends with the copies in your hands.
+  function startCopying(job, entry) {
+    const model = MACHINES[entry.type]
+    const { qty, color, twoSided, doc } = job.customer.request
+    const handsOn = twoSided && !model.duplex
     minigame = createCopierGame(screen, {
       qty,
       color,
@@ -265,49 +290,61 @@ export function createGame(screen, input, options = {}) {
       doc,
       model,
       worn: entry.wear >= WARN_AT, // streaky copies
+      autoRun: !handsOn,
       onDone: () => {
         minigame = null
-        transaction.copiesDone = true
-        card.setHint(`Entréguele las copias a ${transaction.customer.name}.`)
-        useMachine(entry)
+        if (handsOn) {
+          hold(job)
+          useMachine(entry)
+          return
+        }
+        const perCopy = twoSided ? 1.6 : color ? 0.6 : 0.35
+        startMachine(entry, job, (qty * perCopy) / model.speed)
       },
     })
   }
 
-  // PC minigame; then the printer prints by itself and the prints wait in its tray.
-  function startPrinting() {
-    const { pages, color, file } = transaction.customer.request
+  // A machine working by itself on a job until it's ready to collect.
+  function startMachine(entry, job, seconds) {
+    entry.status = entry.type === 'impresora' ? 'printing' : 'working'
+    entry.job = job
+    entry.timeLeft = seconds
+    job.status = 'working'
+  }
+
+  // PC → printer: the printer prints by itself and the prints wait in its tray.
+  function startPrinting(job) {
+    const printer = machines.working('printer').find((p) => p.status === 'idle')
+    if (!printer) return clerk.say('La impresora está ocupada.', 2)
+    const { pages, color, file } = job.customer.request
     minigame = createPrintGame(screen, {
       file,
       pages,
       color,
       onDone: () => {
         minigame = null
-        transaction.sent = true
-        const printer = machines.working('printer')[0]
-        printer.status = 'printing'
-        printer.timeLeft = pages * PRINT_SECONDS_PER_PAGE
-        card.setHint('La impresora está imprimiendo...')
+        startMachine(printer, job, pages * PRINT_SECONDS_PER_PAGE)
       },
     })
   }
 
-  // Scanner and binder: their minigame, then the job is ready to hand over.
-  function startMinigame(create, thing, entry) {
+  // Scanner and binder: hands-on; the finished job ends in the clerk's hands.
+  function startMinigame(create, job, entry) {
     minigame = create(screen, {
-      pages: transaction.customer.request.pages,
+      pages: job.customer.request.pages,
       onDone: () => {
         minigame = null
-        transaction.done = true
-        card.setHint(`Entréguele ${thing} a ${transaction.customer.name}.`)
+        hold(job)
         useMachine(entry)
       },
     })
   }
 
-  // Plotter: send the file from the PC, then load and run the plotter, roll the sheet up.
-  function sendToPlotter() {
-    const { kind, qty, file } = transaction.customer.request
+  // PC → plotter: send the file; at the plotter load the roll and press Imprimir; it prints by itself.
+  function sendToPlotter(job) {
+    const plotter = machines.working('plotter').find((p) => p.status === 'idle')
+    if (!plotter) return clerk.say('El plotter está ocupado.', 2)
+    const { kind, qty, file } = job.customer.request
     minigame = createPrintGame(screen, {
       file,
       pages: qty,
@@ -316,33 +353,55 @@ export function createGame(screen, input, options = {}) {
       summary: kind === 'plano' ? `${qty} ${qty === 1 ? 'plano' : 'planos'}` : '1 lona',
       onDone: () => {
         minigame = null
-        transaction.sent = true
-        machines.working('plotter')[0].status = 'queued'
-        card.setHint('Vaya al plotter.')
+        plotter.status = 'queued'
+        plotter.job = job
+        job.status = 'queued'
       },
     })
   }
 
   function startPlotting(plotter) {
-    const { kind, qty } = transaction.customer.request
+    const job = plotter.job
+    const { kind, qty } = job.customer.request
     minigame = createPlotGame(screen, {
       kind,
       qty,
+      mode: 'load',
       onDone: () => {
         minigame = null
-        plotter.status = 'idle'
-        transaction.done = true
-        useMachine(plotter)
-        card.setHint(`Entréguele ${kind === 'plano' ? 'los planos' : 'la lona'} a ${transaction.customer.name}.`)
+        startMachine(plotter, job, PLOT_SECONDS[kind] * qty)
       },
     })
   }
 
-  function updatePrinters(dt) {
-    for (const p of machines.ofKind('printer')) {
-      if (p.status !== 'printing' || (p.timeLeft -= dt) > 0) continue
-      p.status = 'ready'
-      if (transaction?.stage === 'print') card.setHint('Recoja las hojas en la impresora.')
+  // Take a finished job out of a machine (the plotter's sheet is rolled up first).
+  function collect(entry) {
+    const job = entry.job
+    const done = () => {
+      entry.job = null
+      entry.status = 'idle'
+      hold(job)
+      useMachine(entry) // the job is over for this machine
+    }
+    if (MACHINES[entry.type].kind !== 'plotter') return done()
+    const { kind, qty } = job.customer.request
+    minigame = createPlotGame(screen, {
+      kind,
+      qty,
+      mode: 'roll',
+      onDone: () => {
+        minigame = null
+        done()
+      },
+    })
+  }
+
+  // Machines working by themselves count down; then the job waits to be collected.
+  function updateMachines(dt) {
+    for (const e of shop.machines) {
+      if ((e.status !== 'working' && e.status !== 'printing') || (e.timeLeft -= dt) > 0) continue
+      e.status = 'ready'
+      e.job.status = 'ready'
     }
   }
 
@@ -363,29 +422,49 @@ export function createGame(screen, input, options = {}) {
     const entry = machines.entryOf(object)
     if (!entry) return
     if (entry.status === 'broken') return askRepair(entry)
-    if (transaction && jobStep(entry)) return
+    if (jobStep(entry)) return
     offerMaintenance(entry)
   }
 
-  // The next step of the current job at this machine. Returns false if it's not part of the job.
+  // A job step at this machine: collect finished work, or start the next job it can do.
+  // Returns false when there's nothing for it (then it's about maintenance).
   function jobStep(entry) {
     const model = MACHINES[entry.type]
-    const want = transaction.customer.request
-    if (model.kind === 'copier' && transaction.stage === 'copy' && !transaction.copiesDone) {
-      if (want.color && !model.color) clerk.say('Esta no saca a color.', 2)
-      else startCopying(model, entry)
-    } else if (model.kind === 'pc' && transaction.stage === 'print' && !transaction.sent) startPrinting()
-    else if (model.kind === 'pc' && transaction.stage === 'plot' && !transaction.sent) sendToPlotter()
-    else if (model.kind === 'plotter' && transaction.stage === 'plot' && entry.status === 'queued') startPlotting(entry)
-    else if (model.kind === 'scanner' && transaction.stage === 'scan' && !transaction.done && has('pc')) startMinigame(createScanGame, 'la memoria', entry)
-    else if (model.kind === 'binder' && transaction.stage === 'bind' && !transaction.done) startMinigame(createBindGame, 'el trabajo', entry)
-    else if (model.kind === 'printer' && transaction.stage === 'print' && entry.status === 'ready') {
-      entry.status = 'idle'
-      transaction.printed = true
-      card.setHint(`Entréguele las hojas a ${transaction.customer.name}.`)
-      useMachine(entry) // the job is over for the printer
-    } else return false
+    if (entry.status === 'ready') {
+      collect(entry)
+      return true
+    }
+    if (entry.status === 'working' || entry.status === 'printing') {
+      clerk.say('Ya mero termina.', 1.6)
+      return true
+    }
+    if (model.kind === 'copier') {
+      const job = nextJob('copy', (j) => !j.customer.request.color || model.color)
+      if (job) startCopying(job, entry)
+      else if (nextJob('copy')) clerk.say('Esta no saca a color.', 2)
+      else return false
+    } else if (model.kind === 'pc') {
+      const job = nextJob('print') ?? nextJob('plot')
+      if (!job) return false
+      if (job.kind === 'print') startPrinting(job)
+      else sendToPlotter(job)
+    } else if (model.kind === 'plotter' && entry.status === 'queued') startPlotting(entry)
+    else if (model.kind === 'scanner' && has('pc') && nextJob('scan')) startMinigame(createScanGame, nextJob('scan'), entry)
+    else if (model.kind === 'binder' && nextJob('bind')) startMinigame(createBindGame, nextJob('bind'), entry)
+    else return false
     return true
+  }
+
+  // Tapping a chip: send the clerk where that job needs him next.
+  function goToJob(job) {
+    if (job.status === 'held') return helpCustomer(job.customer)
+    const at = (entry) => entry && clerk.goTo(room.accessTiles(machines.objectOf(entry)), () => onInteract(clerk, machines.objectOf(entry)))
+    if (job.status !== 'todo') return at(shop.machines.find((e) => e.job === job))
+    const want = job.customer.request
+    if (job.kind === 'copy') at(machines.working('copier').find((e) => e.status === 'idle' && (!want.color || MACHINES[e.type].color)))
+    else if (job.kind === 'print' || job.kind === 'plot') at(machines.working('pc')[0])
+    else if (job.kind === 'scan') at(machines.working('scanner')[0])
+    else if (job.kind === 'bind') at(machines.working('binder')[0])
   }
 
   // ---- Wear, maintenance, repairs --------------------------------------------
@@ -476,6 +555,15 @@ export function createGame(screen, input, options = {}) {
     })
   }
 
+  // The finished jobs the clerk is carrying, as a stack of sheets in his hands.
+  function drawHeld(ctx, cam) {
+    const n = jobs.filter((j) => j.status === 'held').length
+    if (!n) return
+    const { px, py } = clerk.pixel()
+    const stack = HELD_STACK[Math.min(n, 3) - 1]
+    drawSprite(ctx, stack, cam.x + px + 3, cam.y + py + TILE - 6 - stack.length)
+  }
+
   // Wrench and smoke on worn machines, a sign on broken ones, the boom and the técnico's sparks.
   function drawMachineStatus(ctx, cam) {
     for (const entry of shop.machines) {
@@ -491,6 +579,18 @@ export function createGame(screen, input, options = {}) {
           ctx.fillRect(Math.round(x + w / 2 - 2 + Math.sin(k * 6 + i) * 3), Math.round(y - 2 - k * 12), 3, 3)
         }
         ctx.globalAlpha = 1
+      }
+      // Job badge: blue while working (dots), green when there's work to collect, grey when loaded.
+      const badge = { working: 'c', printing: 'c', ready: 'v', queued: 'G' }[entry.status]
+      if (badge) {
+        const bx = x + 1, by = y - 9
+        ctx.fillStyle = PALETTE.k
+        ctx.fillRect(bx - 1, by - 1, 12, 9)
+        ctx.fillStyle = PALETTE[badge]
+        ctx.fillRect(bx, by, 10, 7)
+        ctx.fillStyle = PALETTE.w
+        if (entry.status === 'ready') ctx.fillRect(bx + 3, by + 1, 4, 5)
+        else for (let i = 0; i < 3; i++) if (Math.floor(time * 4) % 3 >= i) ctx.fillRect(bx + 2 + i * 3, by + 3, 2, 2)
       }
       if (entry.status === 'broken') {
         smoke(3)
@@ -526,7 +626,9 @@ export function createGame(screen, input, options = {}) {
 
   function helpCustomer(customer) {
     if (transaction && transaction.customer !== customer) return
+    if (customer.state === 'leaving' || customer.state === 'served') return
     customer.stopTalking()
+    speech.forget(customer) // tapped: their turn to talk ends
     const { x, y } = customer.tile
     marker.show(x, y)
     // Clerk side of the display cases, closest to the customer first.
@@ -540,7 +642,7 @@ export function createGame(screen, input, options = {}) {
   // Waiting customer under a tap (room pixels); the one in front wins.
   function customerAt(wx, wy) {
     return characters
-      .filter((c) => c.waiting && c.hitTest(wx, wy))
+      .filter((c) => (c.waiting || c.state === 'ticket') && c.hitTest(wx, wy))
       .sort((a, b) => b.pixel().py - a.pixel().py)[0]
   }
 
@@ -606,6 +708,8 @@ export function createGame(screen, input, options = {}) {
     const result = card.tap(e.x, e.y)
     if (result && result !== 'consumed') return onCardAction(result)
     if (result === 'consumed' || card.modal) return
+    const chip = tickets.tap(e.x, e.y)
+    if (chip) return goToJob(chip)
     const cam = camera()
     handleWorldTap(e.x - cam.x, e.y - cam.y)
   }
@@ -703,20 +807,23 @@ export function createGame(screen, input, options = {}) {
     }
 
     clock.update(dt)
-    if (customerTimer !== null && (customerTimer -= dt) <= 0) {
-      customerTimer = null
-      if (clock.hours < LAST_CUSTOMER) spawnCustomer()
+    // Customers keep coming, up to MAX_CUSTOMERS at once.
+    const doorFree = !characters.some((c) => c.occupies(SHOP.entrance.x, SHOP.entrance.y))
+    if ((customerTimer -= dt) <= 0 && doorFree && customers().length < MAX_CUSTOMERS && clock.hours < LAST_CUSTOMER) {
+      spawnCustomer()
+      customerTimer = NEXT_CUSTOMER_DELAY
     }
     // Closing time: once the last customer is gone, show the day's summary.
-    if (clock.over && !closedCard.visible && !transaction && characters.length === 1) {
+    if (clock.over && !closedCard.visible && !transaction && !jobs.length && characters.length === 1) {
       closedCard.show(clock.day, shop.money - moneyAtOpen)
     }
     for (let i = timers.length - 1; i >= 0; i--) {
       if ((timers[i].t -= dt) <= 0) timers.splice(i, 1)[0].fn()
     }
 
-    updatePrinters(dt)
+    updateMachines(dt)
     for (let i = effects.length - 1; i >= 0; i--) if ((effects[i].t -= dt) <= 0) effects.splice(i, 1)
+    speech.update(dt)
     for (const c of [...characters]) c.update(dt)
     marker.update(dt)
     if (marker.tile && !clerk.busy) marker.hide()
@@ -804,10 +911,12 @@ export function createGame(screen, input, options = {}) {
     lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light))
 
     drawMachineStatus(ctx, cam)
+    drawHeld(ctx, cam)
     marker.draw(ctx, cam)
     for (const c of characters) c.drawBubble(ctx, cam, width)
     card.draw(ctx, cam.y + CARD_BELOW_ROW * TILE + 6)
     hud.draw(ctx)
+    tickets.draw(ctx, jobs)
     supplyCard.draw(ctx)
     bodega.draw(ctx)
     closedCard.draw(ctx)
@@ -824,7 +933,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ shop, characters, clerk, transaction, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   return { update, render, inspect }
 }

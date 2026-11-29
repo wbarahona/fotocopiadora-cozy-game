@@ -13,7 +13,8 @@ const GIVE_UP_AFTER = 40
 // onReach(customer, counter) fires at the counter; onGiveUp(customer) when they run out of patience;
 // onGone(customer) once out the door.
 // canDo(type): which services the shop can offer (customers ask for those more).
-export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp, onGone, canDo, rand = Math.random }) {
+// speak(customer, text, seconds, { optional }): talk through the shared speech queue (one at a time).
+export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp, onGone, canDo, speak, rand = Math.random }) {
   const look = randomLook(rand)
   const customer = createCharacter({ look, x, y, facing: 'up', world })
   const entrance = { x, y }
@@ -24,21 +25,24 @@ export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp,
   customer.state = 'entering' // entering → waiting → leaving
   Object.defineProperty(customer, 'waiting', { get: () => customer.state === 'waiting' })
 
-  const counter = counters[Math.floor(rand() * counters.length)]
-  customer.counter = counter
+  // Any free spot in front of the display cases (the nearest one).
+  const spots = counters.flatMap((c) => room.accessTiles({ ...c, use: ['down'] }).map((t) => ({ ...t, counter: c })))
+  customer.counter = counters[0]
 
-  customer.say(randomGreeting(rand), GREETING_TIME)
+  const talk = speak ?? ((c, text, seconds) => c.say(text, seconds))
+  talk(customer, randomGreeting(rand), GREETING_TIME, { optional: true })
   // Customers stand on the front (customer) side of the display case.
-  customer.goTo(room.accessTiles({ ...counter, use: ['down'] }), () => {
+  customer.goTo(spots, (spot) => {
+    customer.counter = spot.counter
     customer.state = 'waiting'
-    customer.say(customer.request.text, REQUEST_TIME)
-    onReach?.(customer, counter)
+    talk(customer, customer.request.text, REQUEST_TIME)
+    onReach?.(customer, spot.counter)
   })
 
   customer.leave = () => {
     customer.state = 'leaving'
     customer.setEmote(null)
-    customer.goTo([entrance], () => onGone?.(customer))
+    customer.goTo([entrance]) // update() finishes the exit (and retries if blocked)
   }
 
   // Patience: counts while waiting at the counter, paused once the clerk accepts the job.
@@ -47,20 +51,34 @@ export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp,
   const timers = [] // { t, fn }, run by this customer's update
   const characterUpdate = customer.update
 
+  let gone = false
   customer.update = (dt) => {
     characterUpdate(dt)
     for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= dt) <= 0) timers.splice(i, 1)[0].fn()
+    // Leaving: the doorway is one tile, so others can be in the way. Keep trying until out.
+    if (customer.state === 'leaving' && !customer.busy && !gone) {
+      const { x, y } = customer.tile
+      if (x === entrance.x && y === entrance.y) {
+        gone = true
+        onGone?.(customer)
+      } else customer.goTo([entrance], () => {
+        if (!gone) {
+          gone = true
+          onGone?.(customer)
+        }
+      })
+    }
     if (customer.state !== 'waiting' || customer.patiencePaused) return
 
     const before = customer.patience
     customer.patience += dt
     if (before < IMPATIENT_AFTER && customer.patience >= IMPATIENT_AFTER) {
       customer.setEmote('angry')
-      customer.say(randomLine(IMPATIENT, rand), 3)
+      talk(customer, randomLine(IMPATIENT, rand), 3)
     }
     if (customer.patience >= GIVE_UP_AFTER) {
       customer.state = 'served'
-      customer.say(randomLine(ANGRY_LEAVING, rand), 2.5)
+      talk(customer, randomLine(ANGRY_LEAVING, rand), 2.5)
       onGiveUp?.(customer)
       timers.push({ t: 1.2, fn: () => customer.leave() })
     }

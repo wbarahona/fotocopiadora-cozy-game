@@ -14,7 +14,9 @@ const HINTS = {
 }
 
 // kind: 'plano' | 'lona'; qty: how many.
-export function createPlotGame(screen, { kind, qty, onDone }) {
+// mode: 'load' (roll in, Imprimir, then the plotter prints by itself), 'roll' (roll up the
+// finished sheet when collecting), or 'full' (everything).
+export function createPlotGame(screen, { kind, qty, mode = 'full', onDone }) {
   const W = screen.width
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const body = { x: 10, y: oy + 30, w: W - 20, h: 44 }
@@ -23,9 +25,9 @@ export function createPlotGame(screen, { kind, qty, onDone }) {
   const ROLL = { w: W - 60, h: 14 }
   const sheetX = 22, sheetW = W - 44, sheetTop = body.y + body.h - 4
 
-  let step = 'load'
+  let step = mode === 'roll' ? 'roll' : 'load'
   let roll = { ...rollHome }
-  let sheet = 0 // length out of the machine
+  let sheet = mode === 'roll' ? SHEET_MAX : 0 // length out of the machine
   let rolled = 0 // how much is rolled back up (0..1)
   let drag = null
   let t = 0
@@ -35,7 +37,13 @@ export function createPlotGame(screen, { kind, qty, onDone }) {
   function pointer(e) {
     if (e.type === 'down') {
       if (step === 'load' && contains({ ...roll, ...ROLL }, e.x, e.y)) drag = { what: 'roll', ox: e.x - roll.x, oy: e.y - roll.y }
-      else if (step === 'press' && printBtn && contains(printBtn, e.x, e.y)) step = 'printing'
+      else if (step === 'press' && printBtn && contains(printBtn, e.x, e.y)) {
+        step = 'printing'
+        if (mode === 'load') {
+          step = 'finished'
+          onDone()
+        }
+      }
       else if (step === 'roll' && contains({ x: sheetX, y: sheetTop, w: sheetW, h: sheet + 10 }, e.x, e.y)) drag = { what: 'sheet', y0: e.y, start: rolled }
     } else if (e.type === 'move' && drag) {
       if (drag.what === 'roll') roll = { x: e.x - drag.ox, y: e.y - drag.oy }

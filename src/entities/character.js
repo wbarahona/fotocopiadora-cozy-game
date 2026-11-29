@@ -109,6 +109,9 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
       return wx >= px + 1 && wx <= px + TILE - 2 && wy >= top && wy <= py + TILE - 1
     },
 
+    get talking() {
+      return bubble.visible
+    },
     // Speech bubble above the head; duration in seconds, or null to keep it up.
     say(text, duration = null) {
       bubble.say(text, duration)

@@ -40,7 +40,7 @@ export function createHelpCard(screen) {
     },
     // While offering or selling, taps outside the card do nothing.
     get modal() {
-      return customer !== null && (mode === 'offer' || mode === 'sell')
+      return customer !== null && !closing && (mode === 'offer' || mode === 'sell') // a closing card doesn't block
     },
     get customer() {
       return customer
