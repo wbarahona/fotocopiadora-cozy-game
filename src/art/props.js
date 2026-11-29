@@ -105,15 +105,42 @@ export const BENCH = paint(32, 16, (g) => {
   g.rect(27, 13, 3, 3, 'k')
 })
 
-// Counter ("mostrador"), 8 tiles wide.
-export const COUNTER = paint(128, 20, (g) => {
-  g.rect(0, 0, 128, 20, 'k')
-  g.rect(1, 1, 126, 9, 'l')
-  g.hline(1, 1, 126, 'u')
-  g.rect(1, 11, 126, 8, 'o')
-  g.hline(1, 17, 126, 'O')
-  for (let x = 16; x < 128; x += 16) g.vline(x, 12, 5, 'O')
+// Wooden counter section for the cash register, 2 tiles wide.
+export const REGISTER_COUNTER = paint(32, 20, (g) => {
+  g.rect(0, 0, 32, 20, 'k')
+  g.rect(1, 1, 30, 9, 'l')
+  g.hline(1, 1, 30, 'u')
+  g.rect(1, 11, 30, 8, 'o')
+  g.hline(1, 17, 30, 'O')
+  g.vline(16, 12, 5, 'O')
 })
+
+// Empty glass display case ("vitrina"), 2 tiles wide. Goods will go in later.
+export const DISPLAY_CASE = paint(32, 20, (g) => {
+  g.rect(0, 0, 32, 20, 'k')
+  // glass top, aluminum frame
+  g.rect(1, 1, 30, 9, 'G')
+  g.rect(2, 2, 28, 7, 'c')
+  g.line(5, 8, 10, 3, 'w')
+  g.line(8, 8, 13, 3, 'w')
+  g.line(21, 8, 24, 5, 'w')
+  g.hline(1, 10, 30, 'g')
+  // glass front with an empty shelf inside
+  g.rect(1, 11, 30, 6, 'C')
+  g.hline(2, 13, 28, 'G')
+  g.line(4, 16, 7, 11, 'c')
+  g.line(22, 16, 25, 11, 'c')
+  g.vline(1, 11, 6, 'G')
+  g.vline(30, 11, 6, 'G')
+  // wooden base
+  g.rect(1, 17, 30, 2, 'O')
+})
+
+// Where goods sit inside a display case, in sprite pixels (2 rows × 3 spots on the glass top).
+export const DISPLAY_SLOTS = [
+  { dx: 4, dy: 2 }, { dx: 13, dy: 2 }, { dx: 22, dy: 2 },
+  { dx: 4, dy: 6 }, { dx: 13, dy: 6 }, { dx: 22, dy: 6 },
+]
 
 export const CASH_BOX = paint(14, 10, (g) => {
   g.box(0, 2, 14, 8, 'g')

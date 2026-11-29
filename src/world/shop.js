@@ -1,6 +1,18 @@
 // The photocopy shop interior: 12×14 tiles.
 import * as P from '../art/props.js'
 
+// Empty glass display case on the counter row; slots hold goods later (item: null = empty).
+const vitrina = (id, x) => ({
+  id,
+  sprite: P.DISPLAY_CASE,
+  x,
+  y: 5,
+  w: 2,
+  interactable: true,
+  use: ['up', 'down'],
+  slots: P.DISPLAY_SLOTS.map((s) => ({ ...s, item: null })),
+})
+
 export const SHOP = {
   tiles: [
     'LTTTTTTTTTTR',
@@ -19,7 +31,7 @@ export const SHOP = {
     'LBBBBDDBBBBR',
   ],
 
-  start: { x: 3, y: 5, facing: 'down' },
+  start: { x: 3, y: 3, facing: 'down' },
 
   // Flat decorations, in pixels.
   decals: [
@@ -32,26 +44,28 @@ export const SHOP = {
   // interactable: can be used; use: sides it can be used from (up/down/left/right).
   objects: [
     { id: 'estante', sprite: P.SHELF, x: 1, y: 2, w: 2, interactable: true, use: ['down'] },
-    { id: 'fotocopiadora-1', sprite: P.COPIER, x: 4, y: 2, interactable: true, use: ['down'] },
-    { id: 'fotocopiadora-2', sprite: P.COPIER, x: 6, y: 2, interactable: true, use: ['down'] },
+    { id: 'fotocopiadora', sprite: P.COPIER, x: 4, y: 2, interactable: true, use: ['down'] },
     { id: 'maceta', sprite: P.PLANT, x: 10, y: 2 },
     {
-      id: 'mostrador',
-      sprite: P.COUNTER,
+      id: 'caja',
+      sprite: P.REGISTER_COUNTER,
       x: 1,
-      y: 8,
-      w: 8,
+      y: 5,
+      w: 2,
       interactable: true,
       use: ['up', 'down'],
       decor: [
-        { sprite: P.CASH_BOX, dx: 16, dy: -3 },
-        { sprite: P.PAPERS, dx: 92, dy: 2 },
+        { sprite: P.CASH_BOX, dx: 3, dy: -3 },
+        { sprite: P.PAPERS, dx: 18, dy: 2 },
       ],
     },
+    vitrina('vitrina-1', 3),
+    vitrina('vitrina-2', 5),
+    vitrina('vitrina-3', 7),
     { id: 'garrafon', sprite: P.COOLER, x: 10, y: 9 },
     { id: 'banca', sprite: P.BENCH, x: 1, y: 12, w: 2, interactable: true, use: ['up', 'down', 'left', 'right'] },
   ],
 
   // Drawn above characters. x, y = center in pixels.
-  ceiling: [{ frames: P.FAN, x: 96, y: 88, alpha: 0.5, frameTime: 0.06 }],
+  ceiling: [{ frames: P.FAN, x: 96, y: 152, alpha: 0.5, frameTime: 0.06 }],
 }

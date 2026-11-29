@@ -24,6 +24,7 @@ Cozy tap/swipe pixel-art game for mobile, in portrait, made for playing on the c
 - Environment art is drawn in code: sprites are grids of palette characters (`src/art/palette.js`), built with `rows()` or `paint()` from `src/engine/sprite.js`.
 - Character art comes from the user's layer PNGs in `art-src/characters/` (key palette in `src/art/characters/key.js`), converted to code with `npm run sheet` (`scripts/sheet-to-code.mjs`). Never edit `src/art/characters/parts/` by hand; edit the PNG and re-run. How to draw them: `docs/drawing-guide.md`.
 - Rooms are data (`src/world/shop.js`): a tile map plus objects with footprints, drawn Y-sorted.
+- Shop layout: clerk area rows 3–4, counter row 5 (wooden register `caja` + 3 glass display cases `vitrina-*`), customer area rows 6–12 (kept roomy for future upgrades). Display cases have `slots` (`item: null` = empty) for goods customers will buy.
 - 1rem = 10px (`html { font-size: 10px }`). Use rems in CSS.
 - Font: mac's Minecraft (`public/fonts/MacsMinecraft-{Regular,Bold}.ttf`, OFL), family `MacsMinecraft`. **All text (UI, signs, speech) uses this font**, never another font or a hand-made bitmap font. Native size is 8px (use multiples of 8). It covers ñ, accents, ¿ and ¡.
 - In the canvas, draw text with `textSprite()` / `drawText()` from `src/engine/text.js` (crisp, no anti-aliasing).
