@@ -9,6 +9,9 @@ import { sampleLighting, rgb } from '../world/lighting.js'
 import { createConfirm } from './confirm.js'
 import { hasSave } from '../save.js'
 
+// Set by vite.config.js at build time (missing when not built by Vite, e.g. in tests).
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev'
+
 // Clouds: [x, y relative to the title, width, pixels per second].
 const CLOUDS = [[10, -4, 34, 3], [120, 52, 26, 2], [60, 84, 40, 4], [170, 118, 22, 3]]
 
@@ -96,6 +99,8 @@ export function createSplash(screen, input, { onContinue, onNew }) {
       hits.push({ rect: n, id: 'new' })
       const credit = 'Hecho en Honduras'
       if (by + 30 < H) drawText(ctx, credit, Math.floor((W - textWidth(credit)) / 2), H - 12, 'g')
+      // Version of this build (from the deploy workflow; "dev" locally), top-right corner.
+      drawText(ctx, VERSION, W - textWidth(VERSION) - 3, 2, 'k')
       confirm.draw(ctx)
     },
     inspect: () => ({ hits, confirm }),
