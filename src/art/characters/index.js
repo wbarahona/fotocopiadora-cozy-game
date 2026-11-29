@@ -7,14 +7,18 @@ export const DIRS = ['down', 'right', 'up', 'left']
 export const FRAME_W = 16
 export const FRAME_H = 32
 export const FEET_Y = 28 // frame row that sits on the bottom edge of the tile
+const HATS = ['gorra'] // extras drawn over the hair
 
 function layersFor(look) {
   const names = ['body']
   if (look.body === 'mujer') names.push('face-mujer')
   if (look.bottom !== 'falda') names.push(`shoes-${look.shoes}`)
   names.push(`bottom-${look.bottom}`, `top-${look.top}`)
-  for (const extra of look.extras ?? []) names.push(`extra-${extra}`)
+  // Extras go over the clothes; hats go over the hair.
+  const hats = (look.extras ?? []).filter((e) => HATS.includes(e))
+  for (const extra of look.extras ?? []) if (!hats.includes(extra)) names.push(`extra-${extra}`)
   names.push(`hair-${look.hair}`)
+  for (const hat of hats) names.push(`extra-${hat}`)
   return names.map((n) => {
     if (!PARTS[n]) throw new Error(`character part "${n}" not found`)
     return PARTS[n]

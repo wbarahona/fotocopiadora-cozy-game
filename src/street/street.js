@@ -4,6 +4,7 @@
 import { drawSprite } from '../engine/sprite.js'
 import { PALETTE } from '../art/palette.js'
 import { createCharacter } from '../entities/character.js'
+import { withCarriedBox } from '../entities/deliveryMan.js'
 import { randomLook } from '../art/characters/looks.js'
 import { sampleLighting, createLightMap, lightCone, lightPool } from '../world/lighting.js'
 import * as A from './art.js'
@@ -18,6 +19,7 @@ const LANE_GROUND = { top: ROAD_Y + 20, bottom: ROAD_Y + 44 } // where wheels to
 const TUMULO_X = 14 * T
 const STOP_X = 11 * T // where the bus stops, on the top sidewalk
 const BUS_SIGN_X = 9 * T + 2 // the queue forms to its right
+const SHOP_DOOR = { x: 3, y: 6 } // sidewalk tile in front of the copy shop's door
 // Street lamps right beside the copy shop and Baleadas Tita; the right one points left
 // so it doesn't cover the comedor's sign. pole: x of the pole's center, bulb: x of the light.
 const LAMPS = [
@@ -297,6 +299,17 @@ export function createStreet(screen, { clock, shopOpen }) {
     lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light))
   }
 
-  return { update, draw, pointer, inspect: () => ({ people, vehicles, scroll, waitingAtStop }) }
+  // The supplier's delivery man walks to the copy shop carrying the order and goes in.
+  function deliver(look, onEntered) {
+    const fromRight = Math.random() < 0.6
+    const man = withCarriedBox(createCharacter({ look, x: fromRight ? COLS : -1, y: ROWS.sidewalkTop, facing: fromRight ? 'left' : 'right', world, stepTime: 0.4 }))
+    people.push(man)
+    man.goTo([{ ...SHOP_DOOR, face: 'up' }], () => {
+      removePerson(man)
+      onEntered()
+    })
+  }
+
+  return { update, draw, pointer, deliver, inspect: () => ({ people, vehicles, scroll, waitingAtStop }) }
 }
 

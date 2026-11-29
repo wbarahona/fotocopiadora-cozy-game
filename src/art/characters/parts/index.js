@@ -3,6 +3,7 @@ import body from './body.js'
 import bottomFalda from './bottom-falda.js'
 import bottomJeans from './bottom-jeans.js'
 import extraGafete from './extra-gafete.js'
+import extraGorra from './extra-gorra.js'
 import faceMujer from './face-mujer.js'
 import hairCola from './hair-cola.js'
 import hairCorto from './hair-corto.js'
@@ -18,6 +19,7 @@ export const PARTS = {
   'bottom-falda': bottomFalda,
   'bottom-jeans': bottomJeans,
   'extra-gafete': extraGafete,
+  'extra-gorra': extraGorra,
   'face-mujer': faceMujer,
   'hair-cola': hairCola,
   'hair-corto': hairCorto,

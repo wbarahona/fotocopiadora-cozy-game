@@ -15,6 +15,9 @@ export function createClock({ speed = 1, startHour = SHIFT_START } = {}) {
     get day() {
       return day
     },
+    get speed() {
+      return speed
+    },
     get over() {
       return hours >= SHIFT_END
     },

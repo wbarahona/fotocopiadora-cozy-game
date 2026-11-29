@@ -26,13 +26,18 @@ export function createRoom(def) {
   const solid = tiles.map((r) => [...r].map((ch) => ch !== '.'))
   const objectAtTile = new Map()
 
-  const objects = def.objects.map((o) => ({ w: 1, h: 1, solid: true, interactable: false, use: [], decor: [], ...o }))
-  for (const o of objects)
+  const withDefaults = (o) => ({ w: 1, h: 1, solid: true, interactable: false, use: [], decor: [], ...o })
+  const place = (o, on) => {
     for (let j = 0; j < o.h; j++)
       for (let i = 0; i < o.w; i++) {
-        if (o.solid) solid[o.y + j][o.x + i] = true
-        objectAtTile.set(`${o.x + i},${o.y + j}`, o)
+        const key = `${o.x + i},${o.y + j}`
+        if (o.solid) solid[o.y + j][o.x + i] = on
+        if (on) objectAtTile.set(key, o)
+        else objectAtTile.delete(key)
       }
+  }
+  const objects = def.objects.map(withDefaults)
+  for (const o of objects) place(o, true)
 
   const inBounds = (x, y) => x >= 0 && y >= 0 && x < cols && y < rowsCount
 
@@ -43,6 +48,17 @@ export function createRoom(def) {
     pixelHeight: rowsCount * TILE,
     objects,
     inBounds,
+    // Objects added while playing (e.g. delivery boxes).
+    addObject(o) {
+      const obj = withDefaults(o)
+      objects.push(obj)
+      place(obj, true)
+      return obj
+    },
+    removeObject(obj) {
+      objects.splice(objects.indexOf(obj), 1)
+      place(obj, false)
+    },
     isSolid: (x, y) => !inBounds(x, y) || solid[y][x],
     isDoor: (x, y) => inBounds(x, y) && tiles[y][x] === 'D',
     objectAt: (x, y) => objectAtTile.get(`${x},${y}`) ?? null,

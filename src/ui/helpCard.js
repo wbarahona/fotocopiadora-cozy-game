@@ -11,6 +11,7 @@ const LINE = 10
 const ROW = 12
 const SLIDE_TIME = 0.25
 const SHAKE_TIME = 0.4
+const PER_PAGE = 7 // sell list rows per page
 
 export function createHelpCard(screen) {
   let customer = null
@@ -18,6 +19,7 @@ export function createHelpCard(screen) {
   let mode = null // 'offer' | 'sell' | 'copy'
   let hint = null
   let selected = null // inventory item picked to sell
+  let page = 0 // sell list page
   let slide = 0 // 0 hidden … 1 shown
   let closing = false
   let shake = null // { id, t }
@@ -54,6 +56,7 @@ export function createHelpCard(screen) {
       mode = 'offer'
       hint = null
       selected = null
+      page = 0
       closing = false
       slide = 0
     },
@@ -61,6 +64,7 @@ export function createHelpCard(screen) {
       mode = m
       hint = h
       selected = null
+      page = 0
     },
     setHint(h) {
       hint = h
@@ -87,6 +91,10 @@ export function createHelpCard(screen) {
           return 'consumed'
         }
         if (b.id === 'sell') return { type: 'sell', item: selected }
+        if (b.id === 'prev' || b.id === 'next') {
+          page += b.id === 'next' ? 1 : -1
+          return 'consumed'
+        }
         return { type: b.id }
       }
       for (const r of layout.rows) {
@@ -111,8 +119,14 @@ export function createHelpCard(screen) {
       const hintLines = hint ? wrapText(hint, innerW()) : []
 
       // Height of the content for this mode.
+      // Sell list: what's in stock, plus what they asked for (so a 0 shows up in red).
+      const listed = inventory.filter((i) => i.stock > 0 || i.id === want.item)
+      const pages = Math.max(1, Math.ceil(listed.length / PER_PAGE))
+      page = Math.min(Math.max(0, page), pages - 1)
+      const pageItems = listed.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE)
+
       let h = PAD + LINE + lines.length * LINE + 4
-      if (mode === 'sell') h += inventory.length * ROW + 4
+      if (mode === 'sell') h += Math.min(listed.length, PER_PAGE) * ROW + 4 + (pages > 1 ? 16 : 0)
       h += hintLines.length * LINE + (hintLines.length ? 4 : 0)
       h += 14 + PAD
 
@@ -140,11 +154,11 @@ export function createHelpCard(screen) {
         // Laid out from the right so price and stock always clear the Vender button.
         const right = x + w - PAD + 2
         const sellW = buttonRect('Vender', 0, 0, 0, 3, false).w
-        const stockW = Math.max(...inventory.map((i) => textWidth(String(i.stock), { bold: true })))
-        const priceW = Math.max(...inventory.map((i) => textWidth(`L${i.price}`)))
+        const stockW = Math.max(0, ...listed.map((i) => textWidth(String(i.stock), { bold: true })))
+        const priceW = Math.max(0, ...listed.map((i) => textWidth(`L${i.price}`)))
         const stockX = right - sellW - 4 - stockW
         const priceX = stockX - 5 - priceW
-        for (const item of inventory) {
+        for (const item of pageItems) {
           const r = { x: x + PAD - 2, y, w: innerW() + 4, h: ROW, item }
           rows.push(r)
           const dx = dxFor(item.id)
@@ -158,6 +172,13 @@ export function createHelpCard(screen) {
           y += ROW
         }
         y += 4
+        if (pages > 1) {
+          if (page > 0) buttons.push({ ...buttonRect('<', x + PAD, y), id: 'prev' })
+          if (page < pages - 1) buttons.push({ ...buttonRectRight('>', x + w - PAD, y), id: 'next' })
+          const label = `${page + 1} de ${pages}`
+          drawText(ctx, label, x + Math.floor((w - textWidth(label)) / 2), y + 2, 'g')
+          y += 16
+        }
       }
 
       for (const l of hintLines) {
@@ -171,7 +192,7 @@ export function createHelpCard(screen) {
       buttons.push(reject)
 
       for (const b of buttons) {
-        const color = b.id === 'reject' ? 'r' : b.id === 'accept' && !canAccept() ? 'g' : 'v'
+        const color = b.id === 'reject' ? 'r' : b.id === 'accept' && !canAccept() ? 'g' : b.id === 'prev' || b.id === 'next' ? 'B' : 'v'
         button(ctx, b, color, { dx: dxFor(b.id) })
       }
       layout = { card: { x, y: top, w, h }, buttons, rows }

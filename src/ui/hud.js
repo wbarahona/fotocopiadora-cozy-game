@@ -1,18 +1,25 @@
 // Top bar: clock and day on the left, shop money on the right ("+L" gains float up).
 import { drawText, textWidth, fill } from './draw.js'
 import { formatTime } from '../world/clock.js'
+import { drawSprite } from '../engine/sprite.js'
+import { BOX_ICON } from '../art/items.js'
 
 const FLOAT_TIME = 1.2
 export const BAR_H = 14
 
 export function createHud(screen, shop, clock) {
-  const gains = [] // { text, t }
+  const gains = [] // { text, t, color }
+  let time = 0
 
   return {
     gain(amount) {
-      gains.push({ text: `+L${amount}`, t: FLOAT_TIME })
+      gains.push({ text: `+L${amount}`, t: FLOAT_TIME, color: 'v' })
+    },
+    spend(amount) {
+      gains.push({ text: `-L${amount}`, t: FLOAT_TIME, color: 'r' })
     },
     update(dt) {
+      time += dt
       for (const g of gains) g.t -= dt
       while (gains.length && gains[0].t <= 0) gains.shift()
     },
@@ -23,14 +30,25 @@ export function createHud(screen, shop, clock) {
 
       const time = formatTime(clock.hours)
       drawText(ctx, time, 5, 1, 'w', { bold: true })
-      drawText(ctx, `Día ${clock.day}`, 5 + textWidth(time, { bold: true }) + 8, 1, 'G')
+      const dayText = `Día ${clock.day}`
+      const dayX = 5 + textWidth(time, { bold: true }) + 6
+      drawText(ctx, dayText, dayX, 1, 'G')
+
+      // Delivery: box icon with the minutes left (blinks once it's here).
+      const d = shop.delivery
+      if (d) {
+        const ix = dayX + textWidth(dayText) + 6
+        const here = d.state !== 'onTheWay'
+        if (!here || Math.floor(time * 2.5) % 2) drawSprite(ctx, BOX_ICON, ix, 3)
+        drawText(ctx, here ? '¡Ya!' : `${Math.max(1, Math.ceil(d.hoursLeft * 60))} min`, ix + 10, 1, here ? 'y' : 'w')
+      }
 
       const money = `L ${shop.money}`
       const mx = W - textWidth(money, { bold: true }) - 5
       drawText(ctx, money, mx, 1, 'y', { bold: true })
       for (const g of gains) {
         const rise = Math.round((1 - g.t / FLOAT_TIME) * 6)
-        drawText(ctx, g.text, mx - textWidth(g.text, { bold: true }) - 6, BAR_H + 2 - rise, 'v', { bold: true })
+        drawText(ctx, g.text, mx - textWidth(g.text, { bold: true }) - 6, BAR_H + 2 - rise, g.color, { bold: true })
       }
     },
   }

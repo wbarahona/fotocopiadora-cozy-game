@@ -1,8 +1,8 @@
 // The photocopy shop interior: 12×14 tiles.
 import * as P from '../art/props.js'
 
-// Glass display case on the counter row. shows: inventory items displayed inside.
-const vitrina = (id, x, shows) => ({
+// Glass display case on the counter row; it shows a jumble of goods, fuller with more stock.
+const vitrina = (id, x) => ({
   id,
   sprite: P.DISPLAY_CASE,
   x,
@@ -10,7 +10,6 @@ const vitrina = (id, x, shows) => ({
   w: 2,
   interactable: true,
   use: ['up', 'down'],
-  shows,
 })
 
 export const SHOP = {
@@ -35,6 +34,8 @@ export const SHOP = {
 
   // Customers come in and leave through this doorway tile; the first one arrives after this many seconds.
   entrance: { x: 5, y: 13 },
+  // Where the delivery man leaves the boxes (first free spot), standing next to them.
+  deliveryDrops: [{ box: { x: 3, y: 12 }, stand: { x: 4, y: 12, face: 'left' } }, { box: { x: 8, y: 12 }, stand: { x: 7, y: 12, face: 'right' } }],
   firstCustomerDelay: 2,
 
   // Flat decorations, in pixels.
@@ -63,9 +64,9 @@ export const SHOP = {
         { sprite: P.PAPERS, dx: 18, dy: 2 },
       ],
     },
-    vitrina('vitrina-1', 3, ['resma']),
-    vitrina('vitrina-2', 5, ['cartulina-roja', 'cartulina-azul', 'cartulina-amarilla']),
-    vitrina('vitrina-3', 7, ['pluma-azul', 'pluma-roja', 'pluma-negra']),
+    vitrina('vitrina-1', 3),
+    vitrina('vitrina-2', 5),
+    vitrina('vitrina-3', 7),
     { id: 'garrafon', sprite: P.COOLER, x: 10, y: 9 },
     { id: 'banca', sprite: P.BENCH, x: 1, y: 12, w: 2, interactable: true, use: ['up', 'down', 'left', 'right'] },
   ],

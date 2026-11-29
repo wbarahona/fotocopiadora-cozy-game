@@ -24,34 +24,91 @@ export function copyJobPrice({ doc, color, twoSided, qty }) {
   return COPY_PRICE[ORIGINALS[doc].size][color ? 'color' : 'bn'] * (twoSided ? 2 : 1) * qty
 }
 
-export const INVENTORY = [
-  { id: 'resma', name: 'Resma bond', price: 150, stock: 3 },
-  { id: 'cartulina-roja', name: 'Cartulina roja', price: 10, stock: 5 },
-  { id: 'cartulina-azul', name: 'Cartulina azul', price: 10, stock: 5 },
-  { id: 'cartulina-amarilla', name: 'Cartulina amarilla', price: 10, stock: 5 },
-  { id: 'pluma-azul', name: 'Pluma azul', price: 8, stock: 3 },
-  { id: 'pluma-roja', name: 'Pluma roja', price: 8, stock: 3 },
-  { id: 'pluma-negra', name: 'Pluma negra', price: 8, stock: 3 },
+// Everything the shop can stock. price: selling price (L). start: stock on day one.
+// icon: how it's drawn (see art/items.js). one/many: how customers ask for it. max: most they ask for.
+export const ITEMS = [
+  // paper
+  { id: 'resma', name: 'Resma bond', price: 150, start: 3, icon: ['ream', 'r'], one: 'una resma de papel bond', many: '{n} resmas de papel bond', max: 2 },
+  { id: 'resma-oficio', name: 'Resma oficio', price: 170, icon: ['ream', 'b'], one: 'una resma tamaño oficio', many: '{n} resmas tamaño oficio', max: 2 },
+  { id: 'cartulina-roja', name: 'Cartulina roja', price: 10, start: 5, icon: ['sheet', 'r'], one: 'una cartulina roja', many: '{n} cartulinas rojas', max: 3 },
+  { id: 'cartulina-azul', name: 'Cartulina azul', price: 10, start: 5, icon: ['sheet', 'b'], one: 'una cartulina azul', many: '{n} cartulinas azules', max: 3 },
+  { id: 'cartulina-amarilla', name: 'Cartulina amarilla', price: 10, start: 5, icon: ['sheet', 'y'], one: 'una cartulina amarilla', many: '{n} cartulinas amarillas', max: 3 },
+  { id: 'cartulina-verde', name: 'Cartulina verde', price: 10, icon: ['sheet', 'v'], one: 'una cartulina verde', many: '{n} cartulinas verdes', max: 3 },
+  { id: 'cartulina-blanca', name: 'Cartulina blanca', price: 10, icon: ['sheet', 'w'], one: 'una cartulina blanca', many: '{n} cartulinas blancas', max: 3 },
+  { id: 'papel-lustre', name: 'Papel lustre', price: 3, icon: ['sheet', 'i'], one: 'un pliego de papel lustre', many: '{n} pliegos de papel lustre', max: 5 },
+  { id: 'foami', name: 'Foami', price: 15, icon: ['sheet', 'T'], one: 'un pliego de foami', many: '{n} pliegos de foami', max: 3 },
+  // writing
+  { id: 'pluma-azul', name: 'Pluma azul', price: 8, start: 3, icon: ['pen', 'b'], one: 'una pluma azul', many: '{n} plumas azules', max: 3 },
+  { id: 'pluma-roja', name: 'Pluma roja', price: 8, start: 3, icon: ['pen', 'r'], one: 'una pluma roja', many: '{n} plumas rojas', max: 3 },
+  { id: 'pluma-negra', name: 'Pluma negra', price: 8, start: 3, icon: ['pen', 'k'], one: 'una pluma negra', many: '{n} plumas negras', max: 3 },
+  { id: 'lapiz', name: 'Lápiz', price: 5, icon: ['pencil', 'y'], one: 'un lápiz', many: '{n} lápices', max: 4 },
+  { id: 'marcador', name: 'Marcador', price: 25, icon: ['marker', 'k'], one: 'un marcador', many: '{n} marcadores', max: 3 },
+  // Shown as "Fosforescente" in lists so it fits; customers say the full name.
+  { id: 'fosforescente', name: 'Fosforescente', price: 20, icon: ['marker', 'y'], one: 'un marcador fosforescente', many: '{n} marcadores fosforescentes', max: 3 },
+  { id: 'corrector', name: 'Corrector', price: 30, icon: ['bottle', 'w'], one: 'un corrector', many: '{n} correctores', max: 2 },
+  // notebooks
+  { id: 'cuaderno-espiral', name: 'Cuaderno espiral', price: 35, icon: ['notebook', 'B'], one: 'un cuaderno espiral', many: '{n} cuadernos espiral', max: 3 },
+  { id: 'cuaderno-cosido', name: 'Cuaderno cosido', price: 40, icon: ['notebook', 'r'], one: 'un cuaderno cosido', many: '{n} cuadernos cosidos', max: 3 },
+  // desk
+  { id: 'folder', name: 'Fólder manila', price: 4, icon: ['folder', 'l'], one: 'un fólder manila', many: '{n} fólderes manila', max: 5 },
+  { id: 'sobre', name: 'Sobre manila', price: 5, icon: ['envelope', 'l'], one: 'un sobre manila', many: '{n} sobres manila', max: 4 },
+  { id: 'grapas', name: 'Caja de grapas', price: 25, icon: ['box', 'g'], one: 'una caja de grapas', many: '{n} cajas de grapas', max: 2 },
+  { id: 'grapadora', name: 'Grapadora', price: 120, icon: ['stapler', 'k'], one: 'una grapadora', many: '{n} grapadoras', max: 1 },
+  { id: 'clips', name: 'Cajita de clips', price: 15, icon: ['box', 'b'], one: 'una cajita de clips', many: '{n} cajitas de clips', max: 2 },
+  { id: 'tape', name: 'Tape', price: 25, icon: ['tape', 'c'], one: 'un tape', many: '{n} tapes', max: 2 },
+  { id: 'masking', name: 'Masking tape', price: 30, icon: ['tape', 'l'], one: 'un masking tape', many: '{n} masking tapes', max: 2 },
+  { id: 'resistol', name: 'Resistol', price: 20, icon: ['bottle', 'y'], one: 'un resistol', many: '{n} resistoles', max: 2 },
+  { id: 'pega', name: 'Pega en barra', price: 25, icon: ['stick', 'P'], one: 'una pega en barra', many: '{n} pegas en barra', max: 2 },
+  { id: 'tijera', name: 'Tijera', price: 35, icon: ['scissors', 'r'], one: 'una tijera', many: '{n} tijeras', max: 2 },
+  { id: 'regla', name: 'Regla', price: 15, icon: ['ruler', 'c'], one: 'una regla', many: '{n} reglas', max: 2 },
+  { id: 'borrador', name: 'Borrador', price: 5, icon: ['eraser', 'P'], one: 'un borrador', many: '{n} borradores', max: 3 },
+  { id: 'sacapuntas', name: 'Sacapuntas', price: 8, icon: ['sharpener', 'b'], one: 'un sacapuntas', many: '{n} sacapuntas', max: 2 },
+  { id: 'crayolas', name: 'Crayolas', price: 45, icon: ['crayons', 'y'], one: 'una caja de crayolas', many: '{n} cajas de crayolas', max: 2 },
+  { id: 'calculadora', name: 'Calculadora', price: 180, icon: ['calculator', 'K'], one: 'una calculadora', many: '{n} calculadoras', max: 1 },
+]
+export const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]))
+
+// The shop's stock, one entry per catalog item.
+export const INVENTORY = ITEMS.map(({ id, name, price, start = 0 }) => ({ id, name, price, stock: start }))
+
+// Things customers ask for that no supplier sells (yet).
+const UNSOLD = [
+  { one: 'una memoria USB', many: '{n} memorias USB', max: 2 },
+  { one: 'tinta para impresora', many: '{n} cartuchos de tinta', max: 2 },
+  { one: 'una mochila', many: '{n} mochilas', max: 1 },
 ]
 
-// Goods customers ask for, as they'd say them. id: matching inventory item, or null if the shop doesn't sell it.
-export const GOODS = [
-  { id: 'resma', one: 'una resma de papel bond', many: '{n} resmas de papel bond', max: 2 },
-  { id: 'cartulina-roja', one: 'una cartulina roja', many: '{n} cartulinas rojas', max: 3 },
-  { id: 'cartulina-azul', one: 'una cartulina azul', many: '{n} cartulinas azules', max: 3 },
-  { id: 'cartulina-amarilla', one: 'una cartulina amarilla', many: '{n} cartulinas amarillas', max: 3 },
-  { id: 'pluma-azul', one: 'una pluma azul', many: '{n} plumas azules', max: 3 },
-  { id: 'pluma-roja', one: 'una pluma roja', many: '{n} plumas rojas', max: 3 },
-  { id: 'pluma-negra', one: 'una pluma negra', many: '{n} plumas negras', max: 3 },
-  { id: null, one: 'un tape', many: '{n} tapes', max: 2 },
-  { id: null, one: 'un fólder manila', many: '{n} fólderes manila', max: 3 },
-  { id: null, one: 'un sobre manila', many: '{n} sobres manila', max: 3 },
-  { id: null, one: 'un cuaderno', many: '{n} cuadernos', max: 2 },
-  { id: null, one: 'una caja de grapas', many: '{n} cajas de grapas', max: 2 },
-  { id: null, one: 'una grapadora', many: '{n} grapadoras', max: 1 },
-  { id: null, one: 'un resistol', many: '{n} resistoles', max: 2 },
-  { id: null, one: 'un borrador', many: '{n} borradores', max: 3 },
-  { id: null, one: 'un sacapuntas', many: '{n} sacapuntas', max: 2 },
-  { id: null, one: 'un marcador', many: '{n} marcadores', max: 3 },
-  { id: null, one: 'una cajita de clips', many: '{n} cajitas de clips', max: 2 },
+// Goods customers ask for, as they'd say them. id: inventory item, or null if nobody sells it.
+export const GOODS = [...ITEMS.map(({ id, one, many, max }) => ({ id, one, many, max })), ...UNSOLD.map((g) => ({ id: null, ...g }))]
+
+// Suppliers (parodies of real Honduran stores). factor: buy price vs. selling price.
+// pack: units per pack (PrecioListo only sells in packs). color: delivery polo/cap (looks.js TOP_COLOR).
+// Every supplier closes at 7:00 p. m.
+export const SUPPLIERS = [
+  {
+    id: 'ofis-dipo', name: 'Ofis Dipo', color: 'rojo', factor: 0.7, pack: 1,
+    items: ITEMS.map((i) => i.id).filter((id) => id !== 'foami' && id !== 'papel-lustre'),
+  },
+  {
+    id: 'precio-listo', name: 'PrecioListo', color: 'azul', factor: 0.5, pack: 10, packs: { resma: 5, 'resma-oficio': 5 },
+    items: ['resma', 'resma-oficio', 'pluma-azul', 'pluma-roja', 'pluma-negra', 'lapiz', 'folder', 'sobre', 'cuaderno-espiral', 'borrador', 'grapas', 'clips'],
+  },
+  {
+    id: 'utiles-de-catrachos', name: 'Útiles de Catrachos', color: 'celeste', factor: 0.6, pack: 1,
+    items: ['cuaderno-espiral', 'cuaderno-cosido', 'lapiz', 'pluma-azul', 'pluma-negra', 'pluma-roja', 'borrador', 'sacapuntas', 'regla', 'tijera', 'resistol', 'pega', 'crayolas', 'marcador', 'fosforescente', 'corrector', 'tape'],
+  },
+  {
+    id: 'abz-escolar', name: 'ABZ Escolar', color: 'amarillo', factor: 0.6, pack: 1,
+    items: ['cartulina-roja', 'cartulina-azul', 'cartulina-amarilla', 'cartulina-verde', 'cartulina-blanca', 'papel-lustre', 'foami', 'crayolas', 'resistol', 'pega', 'tijera', 'marcador'],
+  },
+  {
+    id: 'dispropa', name: 'Dispropa', color: 'verde', factor: 0.6, pack: 1,
+    items: ['resma', 'resma-oficio', 'folder', 'sobre', 'grapas', 'grapadora', 'clips', 'tape', 'masking', 'calculadora', 'corrector'],
+  },
 ]
+export const SUPPLIERS_CLOSE = 19 // 7:00 p. m.
+
+// Price per unit from a supplier (at least L1). Packs: price per pack = unit × pack size.
+export const unitCost = (supplier, itemId) => Math.max(1, Math.round(ITEM[itemId].price * supplier.factor))
+export const packSize = (supplier, itemId) => supplier.packs?.[itemId] ?? supplier.pack
+export const packCost = (supplier, itemId) => unitCost(supplier, itemId) * packSize(supplier, itemId)

@@ -4,6 +4,7 @@ import { INVENTORY, STARTING_MONEY } from './data/catalog.js'
 export function createShopState() {
   return {
     money: STARTING_MONEY,
-    inventory: INVENTORY.map((item) => ({ ...item, capacity: item.stock })), // capacity: a full display
+    inventory: INVENTORY.map((item) => ({ ...item })),
+    delivery: null, // pending order: { supplier, items: { id: qty }, hoursLeft, state }
   }
 }

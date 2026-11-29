@@ -7,7 +7,6 @@ import { createShopState } from './state.js'
 import { createHud } from './ui/hud.js'
 import { createClosedCard } from './ui/closedCard.js'
 import { createCornerButton } from './ui/viewButton.js'
-import { drawText, textWidth } from './ui/draw.js'
 import { createStreet } from './street/street.js'
 import { BAR_H } from './ui/hud.js'
 import { createClock, LAST_CUSTOMER } from './world/clock.js'
@@ -16,16 +15,19 @@ import { TUBE, WINDOW_GLASS } from './art/props.js'
 import { createHelpCard } from './ui/helpCard.js'
 import { createCopierGame } from './minigames/copier.js'
 import { copyJobPrice } from './data/catalog.js'
+import { createSupplyCard } from './ui/supplyCard.js'
+import { createDeliveryMan, deliveryLook } from './entities/deliveryMan.js'
 import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING } from './data/dialogue.js'
 import { drawSprite } from './engine/sprite.js'
-import { MINIS } from './art/items.js'
-import { DISPLAY_SLOTS } from './art/props.js'
+import { caseClutter, CLUTTER_PER_CASE, BOX_STACK } from './art/items.js'
 
 const BACKGROUND = '#1a1420'
 const NEXT_CUSTOMER_DELAY = 5
 const CARD_BELOW_ROW = 7 // the card sits below this room row, so the characters stay visible
 const TUBE_ALPHA = 0.5
 const INDOOR_LIGHT = [222, 216, 200] // the shop's ceiling lights at night: one even, warm light
+const DELIVERY_HOURS = 1 // game hours from ordering to the boxes arriving
+const FULL_STOCK = 90 // total units that make the display cases look packed
 
 // options.clock: { speed, startHour } (developer URL params, see devParams.js)
 export function createGame(screen, input, options = {}) {
@@ -48,8 +50,8 @@ export function createGame(screen, input, options = {}) {
   const closedCard = createClosedCard(screen)
   const lightMap = createLightMap(screen)
   const viewButton = createCornerButton(screen, 'left')
-  const supplyButton = createCornerButton(screen, 'right') // re-supply: mechanic coming next
-  let supplyNote = 0 // seconds left showing "Próximamente"
+  const supplyButton = createCornerButton(screen, 'right')
+  const supplyCard = createSupplyCard(screen, { shop, clock })
   // Street view: the shop pauses and the clock stops while you look around the block.
   const street = createStreet(screen, { clock, shopOpen: () => !clock.over })
   let view = 'shop' // 'shop' | 'street'
@@ -186,6 +188,7 @@ export function createGame(screen, input, options = {}) {
   function onInteract(character, object) {
     console.info('[interact]', character === clerk ? 'clerk' : 'character', '→', object.id)
     if (character === clerk && object === copier && transaction?.stage === 'copy' && !transaction.copiesDone) startCopying()
+    if (character === clerk && object === boxes) unpack()
   }
 
   function helpCustomer(customer) {
@@ -226,7 +229,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !minigame && !card.visible
+  const canSwitchView = () => !minigame && !card.visible && !supplyCard.visible
 
   function handlePointer(e) {
     if (minigame) return minigame.pointer(e)
@@ -234,8 +237,14 @@ export function createGame(screen, input, options = {}) {
       view = view === 'shop' ? 'street' : 'shop'
       return
     }
+    if (supplyCard.visible) {
+      if (e.type !== 'down') return
+      const order = supplyCard.tap(e.x, e.y)
+      if (order) placeOrder(order)
+      return
+    }
     if (e.type === 'down' && view === 'shop' && canSwitchView() && supplyButton.hit(e.x, e.y)) {
-      supplyNote = 1.5
+      supplyCard.open()
       return
     }
     if (view === 'street') return street.pointer(e)
@@ -250,19 +259,72 @@ export function createGame(screen, input, options = {}) {
     handleWorldTap(e.x - cam.x, e.y - cam.y)
   }
 
-  // Goods inside a display case, matching the real stock: each item gets an equal share of
-  // the slots, filled in proportion to how much is left.
+  // Display cases show a jumble of goods: the more total stock, the more crammed they look.
   function drawCaseGoods(ctx, o, x, y) {
-    if (!o.shows) return
-    const per = Math.floor(DISPLAY_SLOTS.length / o.shows.length)
-    o.shows.forEach((id, i) => {
-      const item = shop.inventory.find((it) => it.id === id)
-      const visible = item.stock > 0 ? Math.ceil((item.stock / item.capacity) * per) : 0
-      for (let k = 0; k < visible; k++) {
-        const slot = DISPLAY_SLOTS[o.shows.length === 1 ? k : i + k * o.shows.length]
-        if (slot) drawSprite(ctx, MINIS[id], x + slot.dx, y + slot.dy)
-      }
+    const index = counters.indexOf(o)
+    if (index < 0) return
+    const total = shop.inventory.reduce((sum, item) => sum + item.stock, 0)
+    const count = Math.round(Math.min(1, total / FULL_STOCK) * CLUTTER_PER_CASE) - (index % 2)
+    for (const [sprite, dx, dy] of caseClutter(index, Math.max(0, count))) drawSprite(ctx, sprite, x + dx, y + dy)
+  }
+
+  // ---- Supplies ---------------------------------------------------------------
+  let boxes = null // the delivered boxes, waiting by the door
+
+  function placeOrder(order) {
+    shop.money -= order.cost
+    hud.spend(order.cost)
+    shop.delivery = { supplier: order.supplier, items: order.items, hoursLeft: DELIVERY_HOURS, state: 'onTheWay' }
+    supplyCard.clearCart()
+    supplyCard.close()
+    clerk.say('¡Listo, ya hice el pedido!', 2)
+  }
+
+  // The delivery man walks into the shop with the boxes.
+  function deliverInShop() {
+    const d = shop.delivery
+    d.state = 'inShop'
+    const drop = SHOP.deliveryDrops.find((p) => !world.isBlocked(p.box.x, p.box.y) && !world.isBlocked(p.stand.x, p.stand.y)) ?? SHOP.deliveryDrops[0]
+    const man = createDeliveryMan({
+      supplier: d.supplier,
+      world,
+      start: SHOP.entrance,
+      drop,
+      later,
+      say: (c, text) => c.say(text, 3),
+      onDrop: (tile) => {
+        boxes = room.addObject({ id: 'cajas', sprite: BOX_STACK, ...tile, interactable: true, use: ['up', 'down', 'left', 'right'] })
+        d.state = 'dropped'
+        later(1.4, () => clerk.say('¡Gracias!', 2))
+      },
+      onGone: () => characters.splice(characters.indexOf(man), 1),
     })
+    characters.push(man)
+  }
+
+  // Tap the boxes: the clerk unpacks and everything goes to the shelves and the cases.
+  function unpack() {
+    const d = shop.delivery
+    for (const [id, qty] of Object.entries(d.items)) shop.inventory.find((i) => i.id === id).stock += qty
+    room.removeObject(boxes)
+    boxes = null
+    shop.delivery = null
+    clerk.say('¡A acomodar todo!', 2)
+  }
+
+  function updateDelivery(dt) {
+    const d = shop.delivery
+    if (!d || clock.over) return
+    if (d.state === 'onTheWay') {
+      d.hoursLeft -= (dt * clock.speed) / 60 // keeps counting in street view too
+      if (d.hoursLeft > 0) return
+      if (view === 'street') {
+        d.state = 'onStreet'
+        street.deliver(deliveryLook(d.supplier), () => (d.state = 'entering'))
+      } else deliverInShop()
+    }
+    // He went in while you watched the street: he's inside when you come back.
+    if (d.state === 'entering' && view === 'shop') deliverInShop()
   }
 
   // ---- Loop -------------------------------------------------------------------
@@ -271,7 +333,9 @@ export function createGame(screen, input, options = {}) {
     time += dt
     for (const e of input.consumeEvents()) handlePointer(e)
     hud.update(dt)
-    if (supplyNote > 0) supplyNote -= dt
+    supplyCard.update(dt)
+    if (supplyCard.visible) return // ordering supplies stops time: clock, customers and deliveries wait
+    updateDelivery(dt)
     if (view === 'street') {
       street.update(dt) // shop and clock are paused
       return
@@ -379,15 +443,11 @@ export function createGame(screen, input, options = {}) {
     for (const c of characters) c.drawBubble(ctx, cam, width)
     card.draw(ctx, cam.y + CARD_BELOW_ROW * TILE + 6)
     hud.draw(ctx)
+    supplyCard.draw(ctx)
     closedCard.draw(ctx)
     if (canSwitchView()) {
       viewButton.draw(ctx, 'Calle')
       supplyButton.draw(ctx, 'Surtir', 'v')
-      if (supplyNote > 0) {
-        const note = 'Próximamente'
-        const r = supplyButton.rect
-        drawText(ctx, note, Math.min(r.x, width - textWidth(note, { bold: true }) - 4), r.y - 11, 'w', { bold: true })
-      }
     } else {
       viewButton.hide()
       supplyButton.hide()
@@ -395,7 +455,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ shop, characters, clerk, transaction, card, minigame, clock, closedCard, street, view, camera: camera() })
+  const inspect = () => ({ shop, characters, clerk, transaction, card, minigame, clock, closedCard, street, view, supplyCard, boxes: () => boxes, camera: camera() })
 
   return { update, render, inspect }
 }

@@ -1,63 +1,205 @@
-// Item art: 8×8 icons for lists, and small "minis" drawn inside the display cases.
+// Item art: 8×8 icons (lists), clutter for the display cases, supplier logos,
+// delivery boxes and the angry mark.
 import { paint } from '../engine/sprite.js'
+import { textSprite } from '../engine/text.js'
+import { ITEMS } from '../data/catalog.js'
 
-const INK = { azul: 'b', roja: 'r', negra: 'k', amarilla: 'y' }
-
-const ream = paint(8, 8, (g) => {
-  g.box(0, 2, 8, 6, 'w')
-  g.hline(1, 2, 6, 'G')
-  g.rect(1, 4, 6, 2, 'r')
-})
-const sheet = (c) =>
-  paint(8, 8, (g) => {
+// ---- 8×8 icons, one painter per kind of item (c = main color) --------------------
+const ICON_PAINTERS = {
+  ream: (g, c) => {
+    g.box(0, 2, 8, 6, 'w')
+    g.hline(1, 2, 6, 'G')
+    g.rect(1, 4, 6, 2, c)
+  },
+  sheet: (g, c) => {
     g.box(0, 1, 8, 7, c)
-    g.line(2, 2, 5, 2, 'w')
-  })
-const pen = (c) =>
-  paint(8, 8, (g) => {
+    g.line(2, 2, 5, 2, c === 'w' ? 'G' : 'w')
+  },
+  pen: (g, c) => {
     g.line(1, 6, 5, 2, 'G')
     g.line(2, 6, 6, 2, 'w')
     g.line(1, 7, 2, 6, 'k')
     g.rect(5, 0, 2, 3, c)
     g.px(7, 1, c)
-  })
-
-export const ICONS = {
-  resma: ream,
-  'cartulina-roja': sheet('r'),
-  'cartulina-azul': sheet('b'),
-  'cartulina-amarilla': sheet('y'),
-  'pluma-azul': pen(INK.azul),
-  'pluma-roja': pen(INK.roja),
-  'pluma-negra': pen(INK.negra),
+  },
+  pencil: (g, c) => {
+    g.line(1, 6, 6, 1, c)
+    g.line(2, 6, 7, 1, c)
+    g.px(0, 7, 'k')
+    g.px(1, 7, 'u')
+    g.px(7, 0, 'P')
+  },
+  marker: (g, c) => {
+    g.box(1, 2, 7, 4, c === 'y' ? 'y' : 'w')
+    g.rect(0, 3, 2, 2, c)
+    g.hline(3, 2, 3, c)
+  },
+  bottle: (g, c) => {
+    g.box(2, 2, 5, 6, c)
+    g.rect(3, 0, 3, 3, c === 'w' ? 'b' : 'r')
+    g.vline(3, 4, 2, c === 'w' ? 'G' : 'Y')
+  },
+  notebook: (g, c) => {
+    g.box(1, 0, 7, 8, c)
+    for (let y = 1; y < 8; y += 2) g.px(0, y, 'G')
+    g.rect(3, 2, 3, 2, 'w')
+  },
+  folder: (g) => {
+    g.box(0, 2, 8, 6, 'l')
+    g.rect(0, 1, 4, 2, 'l')
+    g.hline(1, 4, 6, 'u')
+  },
+  envelope: (g) => {
+    g.box(0, 1, 8, 6, 'l')
+    g.line(1, 2, 3, 4, 'O')
+    g.line(6, 2, 4, 4, 'O')
+  },
+  box: (g, c) => {
+    g.box(0, 2, 8, 6, c)
+    g.rect(1, 3, 6, 2, 'w')
+  },
+  stapler: (g) => {
+    g.box(0, 3, 8, 3, 'K')
+    g.box(0, 5, 8, 3, 'g')
+    g.px(1, 4, 'G')
+  },
+  tape: (g, c) => {
+    g.disc(4, 4, 3, c)
+    g.disc(4, 4, 1, 'w')
+    g.px(4, 4, '.')
+  },
+  stick: (g, c) => {
+    g.box(2, 1, 4, 7, c)
+    g.rect(3, 0, 2, 2, 'w')
+  },
+  scissors: (g, c) => {
+    g.line(1, 7, 6, 1, 'G')
+    g.line(6, 7, 1, 1, 'G')
+    g.disc(1, 6, 1, c)
+    g.disc(6, 6, 1, c)
+  },
+  ruler: (g, c) => {
+    g.box(0, 3, 8, 3, c)
+    for (let x = 1; x < 8; x += 2) g.px(x, 3, 'k')
+  },
+  eraser: (g, c) => {
+    g.box(1, 2, 6, 4, c)
+    g.rect(1, 2, 3, 4, 'w')
+  },
+  sharpener: (g, c) => {
+    g.box(2, 2, 5, 5, c)
+    g.px(3, 4, 'k')
+  },
+  crayons: (g) => {
+    g.box(0, 3, 8, 5, 'y')
+    for (const [x, c] of [[1, 'r'], [3, 'b'], [5, 'v']]) g.rect(x, 0, 2, 4, c)
+  },
+  calculator: (g) => {
+    g.box(1, 0, 6, 8, 'K')
+    g.rect(2, 1, 4, 2, 'c')
+    for (let y = 4; y < 7; y += 2) for (let x = 2; x < 6; x += 2) g.px(x, y, 'G')
+  },
 }
 
-// Minis: how one unit looks lying inside a display case (seen through the glass).
-const miniReam = paint(8, 4, (g) => {
-  g.box(0, 0, 8, 4, 'w')
-  g.hline(1, 2, 6, 'r')
-})
-const miniSheet = (c) =>
-  paint(8, 3, (g) => {
-    g.rect(0, 0, 8, 3, c)
-    g.hline(1, 0, 6, 'w')
-  })
-const miniPen = (c) =>
-  paint(8, 2, (g) => {
-    g.hline(0, 0, 6, 'w')
+export const ICONS = Object.fromEntries(
+  ITEMS.map(({ id, icon: [kind, color] }) => [id, paint(8, 8, (g) => ICON_PAINTERS[kind](g, color))]),
+)
+
+// ---- Display-case clutter: a jumble of goods; more stock = fuller cases ------------
+const CLUTTER = [
+  paint(7, 4, (g) => g.box(0, 0, 7, 4, 'r')), // notebook
+  paint(7, 4, (g) => g.box(0, 0, 7, 4, 'b')),
+  paint(6, 2, (g) => {
+    g.hline(0, 0, 5, 'w')
+    g.px(5, 0, 'b')
     g.hline(0, 1, 6, 'G')
-    g.rect(6, 0, 2, 2, c)
-  })
+  }), // pen
+  paint(8, 3, (g) => {
+    g.rect(0, 0, 8, 3, 'w')
+    g.hline(0, 1, 8, 'r')
+  }), // ream
+  paint(6, 3, (g) => g.rect(0, 0, 6, 3, 'y')), // cartulina
+  paint(4, 4, (g) => {
+    g.disc(2, 2, 2, 'c')
+    g.px(2, 2, 'w')
+  }), // tape
+  paint(5, 4, (g) => g.box(0, 0, 5, 4, 'v')), // box of clips
+  paint(6, 2, (g) => g.rect(0, 0, 6, 2, 'P')), // eraser/glue
+  paint(3, 5, (g) => g.box(0, 0, 3, 5, 'y')), // resistol
+  paint(7, 3, (g) => g.rect(0, 0, 7, 3, 'l')), // folder
+]
+// Spots inside a case's glass top (sprite pixels), crammed and overlapping.
+const CLUTTER_SPOTS = [
+  [3, 2], [11, 2], [19, 2], [24, 3], [6, 5], [14, 5], [21, 6], [3, 6], [9, 3], [17, 3], [25, 6], [12, 7],
+]
+export const CLUTTER_PER_CASE = CLUTTER_SPOTS.length
 
-export const MINIS = {
-  resma: miniReam,
-  'cartulina-roja': miniSheet('r'),
-  'cartulina-azul': miniSheet('b'),
-  'cartulina-amarilla': miniSheet('y'),
-  'pluma-azul': miniPen(INK.azul),
-  'pluma-roja': miniPen(INK.roja),
-  'pluma-negra': miniPen(INK.negra),
+// The clutter for one case, in drawing order: [sprite, dx, dy].
+export function caseClutter(caseIndex, count) {
+  return CLUTTER_SPOTS.slice(0, count).map(([dx, dy], i) => [CLUTTER[(i * 3 + caseIndex * 5) % CLUTTER.length], dx, dy])
 }
+
+// ---- Supplier logos (32×20): winks at real Honduran stores, not copies ----------------
+const LW = 32
+const logo = (draw) => paint(LW, 20, draw)
+const centered = (g, text, y, color, bold) => {
+  const t = textSprite(text, color, { bold, trim: true })
+  g.stamp(t, LW / 2 - Math.floor(t[0].length / 2), y)
+}
+export const LOGOS = {
+  'ofis-dipo': logo((g) => {
+    g.box(0, 0, LW, 20, 'r')
+    centered(g, 'Ofis', 1, 'w', true)
+    centered(g, 'Dipo', 9, 'w', true)
+    g.line(4, 18, 27, 17, 'w') // swoosh
+  }),
+  'precio-listo': logo((g) => {
+    g.box(0, 0, LW, 20, 'w')
+    centered(g, 'Precio', 2, 'B')
+    centered(g, 'Listo', 10, 'r', true)
+  }),
+  'utiles-de-catrachos': logo((g) => {
+    g.box(0, 0, LW, 20, 'c')
+    g.rect(1, 7, LW - 2, 6, 'w') // flag stripe
+    for (const [x, y] of [[9, 9], [16, 8], [23, 9], [13, 11], [19, 11]]) g.px(x, y, 'b') // five stars
+    centered(g, 'UdC', 1, 'B', true)
+    g.hline(1, 18, LW - 2, 'B')
+  }),
+  'abz-escolar': logo((g) => {
+    g.box(0, 0, LW, 20, 'w')
+    for (const [x, c, l, tc] of [[2, 'r', 'A', 'w'], [11, 'y', 'B', 'k'], [20, 'b', 'Z', 'w']]) {
+      g.rect(x, 4, 9, 12, c)
+      const t = textSprite(l, tc, { bold: true, trim: true })
+      g.stamp(t, x + 2, 6)
+    }
+  }),
+  dispropa: logo((g) => {
+    g.box(0, 0, LW, 20, 'v')
+    for (let i = 0; i < 3; i++) g.box(3 + i * 2, 11 - i * 3, 10, 5, 'w') // stacked paper
+    g.stamp(textSprite('DP', 'w', { bold: true, trim: true }), 17, 6)
+  }),
+}
+
+// ---- Delivery boxes -----------------------------------------------------------------
+// Carried box (held in front of the delivery man) and the stack left by the door.
+export const CARRY_BOX = paint(10, 8, (g) => {
+  g.box(0, 0, 10, 8, 'l')
+  g.hline(1, 1, 8, 'u')
+  g.vline(4, 1, 6, 'y')
+})
+export const BOX_STACK = paint(16, 18, (g) => {
+  g.box(0, 6, 16, 12, 'l')
+  g.hline(1, 7, 14, 'u')
+  g.vline(7, 7, 10, 'y')
+  g.box(3, 0, 11, 8, 'l')
+  g.hline(4, 1, 9, 'u')
+  g.vline(8, 1, 6, 'y')
+})
+export const BOX_ICON = paint(8, 8, (g) => {
+  g.box(0, 1, 8, 7, 'l')
+  g.hline(1, 2, 6, 'u')
+  g.vline(3, 2, 5, 'y')
+})
 
 // Angry mark shown over impatient customers.
 export const ANGRY_MARK = paint(7, 7, (g) => {
