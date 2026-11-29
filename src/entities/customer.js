@@ -12,13 +12,14 @@ const GIVE_UP_AFTER = 40
 // counters: display cases to pick from. entrance: door tile to come in and leave by.
 // onReach(customer, counter) fires at the counter; onGiveUp(customer) when they run out of patience;
 // onGone(customer) once out the door.
-export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp, onGone, rand = Math.random }) {
+// canDo(type): which services the shop can offer (customers ask for those more).
+export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp, onGone, canDo, rand = Math.random }) {
   const look = randomLook(rand)
   const customer = createCharacter({ look, x, y, facing: 'up', world })
   const entrance = { x, y }
 
   customer.name = randomName(look.body, rand)
-  customer.request = randomRequest(rand)
+  customer.request = randomRequest(rand, canDo)
   customer.canUseDoor = true // the door is walkable for customers only
   customer.state = 'entering' // entering → waiting → leaving
   Object.defineProperty(customer, 'waiting', { get: () => customer.state === 'waiting' })

@@ -11,8 +11,9 @@ const HINTS = {
   sending: 'Enviando a la impresora...',
 }
 
-// file: name shown on screen. pages, color: the job.
-export function createPrintGame(screen, { file, pages, color, onDone }) {
+// file: name shown on screen. pages, color: the job. device: where it prints ('Impresora' | 'Plotter').
+// summary: what's printed, if not pages (e.g. "2 planos").
+export function createPrintGame(screen, { file, pages, color, device = 'Impresora', summary, onDone }) {
   const W = screen.width
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const monitor = { x: 14, y: oy + 24, w: W - 28, h: 112 }
@@ -101,8 +102,9 @@ export function createPrintGame(screen, { file, pages, color, onDone }) {
       panel(ctx, d.x, d.y, d.w, d.h, 'w')
       fill(ctx, d.x + 1, d.y + 1, d.w - 2, 10, 'B')
       drawText(ctx, 'Imprimir', d.x + 4, d.y + 1, 'w', { bold: true })
-      drawText(ctx, `${pages} ${pages === 1 ? 'página' : 'páginas'}`, d.x + 6, d.y + 14, 'k')
-      drawText(ctx, color ? 'A color' : 'Blanco y negro', d.x + 6, d.y + 24, color ? 'r' : 'g')
+      drawText(ctx, summary ?? `${pages} ${pages === 1 ? 'página' : 'páginas'}`, d.x + 6, d.y + 13, 'k')
+      drawText(ctx, color ? 'A color' : 'Blanco y negro', d.x + 6, d.y + 22, color ? 'r' : 'g')
+      drawText(ctx, `En: ${device}`, d.x + 6, d.y + 31, 'B')
       if (step === 'print') {
         printBtn = buttonRect('Imprimir', 0, d.y + d.h - 18)
         printBtn.x = d.x + d.w - printBtn.w - 5

@@ -129,7 +129,7 @@ export function createBodega(screen, { shop, api }) {
           drawSprite(ctx, sprite, t.sx, t.sy + 16 - sprite.length - lift)
           ctx.globalAlpha = 0.45
           ctx.fillStyle = ok ? PALETTE.v : PALETTE.r
-          ctx.fillRect(t.sx, t.sy, 16, 16)
+          ctx.fillRect(t.sx, t.sy, 16 * api.machines.width(drag.entry.type), 16)
           ctx.globalAlpha = 1
         } else {
           ctx.globalAlpha = 0.6
@@ -157,7 +157,7 @@ export function createBodega(screen, { shop, api }) {
         fill(ctx, r.x, r.y, r.w, r.h, stored === selected ? 't' : 'e')
         if (drag?.entry !== stored) {
           const sprite = machineSprite(stored.type)
-          drawSprite(ctx, sprite, r.x + Math.floor((r.w - 16) / 2), r.y + r.h - sprite.length - 2)
+          drawSprite(ctx, sprite, r.x + Math.floor((r.w - sprite[0].length) / 2), r.y + r.h - sprite.length - 2)
         }
         hits.push({ rect: r, stored })
       })

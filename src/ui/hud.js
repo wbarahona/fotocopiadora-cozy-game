@@ -34,13 +34,13 @@ export function createHud(screen, shop, clock) {
       const dayX = 5 + textWidth(time, { bold: true }) + 6
       drawText(ctx, dayText, dayX, 1, 'G')
 
-      // Delivery: box icon with the minutes left (blinks once it's here).
+      // Delivery: box icon with the minutes left, then "Llegó" once the boxes are by the door.
       const d = shop.delivery
       if (d) {
         const ix = dayX + textWidth(dayText) + 6
         const here = d.state !== 'onTheWay'
-        if (!here || Math.floor(time * 2.5) % 2) drawSprite(ctx, BOX_ICON, ix, 3)
-        drawText(ctx, here ? '¡Ya!' : `${Math.max(1, Math.ceil(d.hoursLeft * 60))} min`, ix + 10, 1, here ? 'y' : 'w')
+        drawSprite(ctx, BOX_ICON, ix, 3) // always shown, so it's clear the text is about the order
+        drawText(ctx, here ? 'Llegó' : `${Math.max(1, Math.ceil(d.hoursLeft * 60))} min`, ix + 10, 1, here ? 'y' : 'w')
       }
 
       const money = `L ${shop.money}`

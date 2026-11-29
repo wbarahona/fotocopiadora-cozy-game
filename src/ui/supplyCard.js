@@ -20,6 +20,8 @@ export function createSupplyCard(screen, { shop, clock }) {
   let shake = null // { id, t }
   let hits = [] // { rect, action }
   let bought = 0 // seconds left showing "¡En la bodega!"
+  let upgradePage = 0
+  let confirmBuy = null // machine type waiting for "¿Comprar?"
 
   const closed = () => clock.hours >= SUPPLIERS_CLOSE
   const pending = () => shop.delivery !== null
@@ -37,6 +39,7 @@ export function createSupplyCard(screen, { shop, clock }) {
       supplier = arg
       page = 0
     } else if (kind === 'page') page = arg
+    else if (kind === 'upage') upgradePage = arg
     else if (kind === 'plus' || kind === 'minus') {
       if (closed() || pending()) return shakeIt(arg)
       const n = cart[arg] ?? 0
@@ -49,8 +52,13 @@ export function createSupplyCard(screen, { shop, clock }) {
       cart[arg] = n + 1
     } else if (kind === 'machine') {
       if (MACHINES[arg].price > shop.money) return shakeIt(arg)
+      confirmBuy = arg // ask first
+    } else if (kind === 'confirm') {
+      const type = confirmBuy
+      confirmBuy = null
+      if (!arg) return
       bought = 1.6
-      return { type: 'buyMachine', machine: arg }
+      return { type: 'buyMachine', machine: type }
     } else if (kind === 'buy') {
       if (closed() || pending() || total() === 0) return shakeIt('buy')
       return { type: 'order', supplier, items: Object.fromEntries(Object.entries(cart).filter(([, n]) => n > 0).map(([id, n]) => [id, n * packSize(supplier, id)])), cost: total() }
@@ -64,6 +72,7 @@ export function createSupplyCard(screen, { shop, clock }) {
     open() {
       open = true
       tab = 'catalogo'
+      confirmBuy = null
     },
     close() {
       open = false
@@ -115,22 +124,57 @@ export function createSupplyCard(screen, { shop, clock }) {
       if (tab === 'mejoras') {
         // Machines: picture, name, features, price, Comprar. They go to the bodega.
         let my = y + 26
-        for (const [type, m] of Object.entries(MACHINES)) {
-          if (!m.price) continue
+        const forSale = Object.entries(MACHINES).filter(([, m]) => m.price)
+        const perPage = Math.max(1, Math.floor((h - 26 - 46) / 33))
+        const pages = Math.ceil(forSale.length / perPage)
+        upgradePage = Math.min(upgradePage, pages - 1)
+        for (const [type, m] of forSale.slice(upgradePage * perPage, upgradePage * perPage + perPage)) {
           const ox = dx(type)
           const sprite = machineSprite(type)
           fill(ctx, x + 4, my, w - 8, 30, 'e')
           drawSprite(ctx, sprite, x + 7 + ox, my + 28 - sprite.length)
-          drawText(ctx, m.name, x + 27 + ox, my + 2, 'k', { bold: true })
-          drawText(ctx, m.features, x + 27 + ox, my + 13, 'g')
+          const tx = x + 11 + Math.max(16, sprite[0].length) + ox // text starts after the picture (wider for the plotter)
+          drawText(ctx, m.name, tx, my + 2, 'k', { bold: true })
+          drawText(ctx, m.features, tx, my + 13, 'g')
           const buy = buttonRect(`L${m.price}`, 0, my + 14)
           buy.x = x + w - buy.w - 8
           button(ctx, buy, m.price > shop.money ? 'g' : 'v', { dx: ox })
           hit(buy, ['machine', type])
           my += 33
         }
+        if (pages > 1) {
+          const fy = y + h - 44
+          if (upgradePage > 0) {
+            const prev = buttonRect('<', x + 5, fy)
+            button(ctx, prev, 'B')
+            hit(prev, ['upage', upgradePage - 1])
+          }
+          if (upgradePage < pages - 1) {
+            const next = buttonRect('>', 0, fy)
+            next.x = x + w - next.w - 5
+            button(ctx, next, 'B')
+            hit(next, ['upage', upgradePage + 1])
+          }
+          const label = `${upgradePage + 1} de ${pages}`
+          drawText(ctx, label, x + Math.floor((w - textWidth(label)) / 2), fy + 2, 'g')
+        }
         drawText(ctx, `Caja: L${shop.money}`, x + 5, y + h - 14, 'g')
         if (bought > 0) drawText(ctx, '¡Está en la bodega!', x + 5, y + h - 26, 'V', { bold: true })
+
+        // Confirm the purchase.
+        if (confirmBuy) {
+          const m = MACHINES[confirmBuy]
+          const cw = 170, ch = 52, cx = Math.floor((W - cw) / 2), cy = Math.floor((screen.height - ch) / 2)
+          panel(ctx, cx, cy, cw, ch, 'w')
+          drawText(ctx, m.name, cx + 6, cy + 5, 'B', { bold: true })
+          drawText(ctx, `¿Comprar por L${m.price}?`, cx + 6, cy + 16, 'k')
+          const yes = buttonRect('Sí', cx + 6, cy + ch - 19, 60)
+          const no = buttonRect('No', 0, cy + ch - 19, 60)
+          no.x = cx + cw - no.w - 6
+          button(ctx, yes, 'v')
+          button(ctx, no, 'r')
+          hits = [{ rect: yes, action: ['confirm', true] }, { rect: no, action: ['confirm', false] }]
+        }
         return
       }
 
@@ -202,7 +246,11 @@ export function createSupplyCard(screen, { shop, clock }) {
       const by = y + h - BUTTON_H - 5
       fill(ctx, x + 1, by - 13, w - 2, 1, 'G')
       if (pending()) {
-        drawText(ctx, 'Pedido en camino...', x + 5, by + 2, 'B', { bold: true })
+        // On its way, or already here waiting to be unpacked.
+        if (shop.delivery.state === 'dropped') {
+          drawText(ctx, 'Su pedido llegó: toque las', x + 5, by - 8, 'B', { bold: true })
+          drawText(ctx, 'cajas junto a la puerta.', x + 5, by + 2, 'B', { bold: true })
+        } else drawText(ctx, 'Pedido en camino...', x + 5, by + 2, 'B', { bold: true })
         return
       }
       const t = total()

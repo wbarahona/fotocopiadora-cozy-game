@@ -99,6 +99,18 @@ export const CLERK_SORRY = {
     "Disculpe, todavía no imprimo.",
     "Fíjese que no tengo impresora, disculpe.",
   ],
+  sinEscaner: [
+    "Disculpe, todavía no tengo escáner.",
+    "Fíjese que no escaneo, disculpe.",
+  ],
+  sinEncuadernadora: [
+    "Disculpe, todavía no empasto.",
+    "Fíjese que no tengo encuadernadora, disculpe.",
+  ],
+  sinPlotter: [
+    "Disculpe, no tengo plotter.",
+    "Fíjese que planos no imprimo, disculpe.",
+  ],
   otro: ["Disculpe, ahorita no le puedo ayudar."],
 };
 export const IMPATIENT = [
@@ -155,23 +167,63 @@ const PRINT_TEMPLATES = {
     "Ocupo imprimir {pages} a color, porfa.",
   ],
 };
-// Services the shop can't do yet (scanner, binder: next upgrades).
-const SERVICES = [
-  "¿Me escanea este papel, porfa?",
-  "¿Me empasta este trabajo?",
+// Scanning to the customer's USB (scanner + PC).
+const SCAN_TEMPLATES = [
+  "¿Me escanea este documento? Son {pages}.",
+  "Ocupo escanear {pages} a mi memoria, porfa.",
+  "¿Me escanea estos papeles? Son {pages}.",
 ];
+// Spiral binding.
+const BIND_TEMPLATES = [
+  "¿Me empasta este trabajo? Son {pages}.",
+  "Ocupo empastar un trabajo de {pages}, fíjese.",
+];
+// Plotter: planos (blueprints) and lonas (banners).
+const PLOT_TEMPLATES = {
+  plano: ["Ocupo imprimir {n}, fíjese.", "¿Me imprime {n}? Los traigo en la memoria."],
+  lona: ["¿Me imprime una lona para un cumpleaños?", "Ocupo una lona para mi negocio, porfa."],
+};
 
 const copiesText = (n) => (n === 1 ? "una copia" : `${count(n)} copias`);
 
 const pagesText = (n) => (n === 1 ? "una página" : `${count(n)} páginas`);
+const planosText = (n) => (n === 1 ? "un plano" : `${count(n)} planos`);
 
-// A request: { type: 'compra' | 'copia' | 'impresion' | 'servicio', text, ... }
+// How often each kind of request shows up. Services the shop can do come twice as often.
+const WEIGHTS = { compra: 32, copia: 30, impresion: 14, escaneo: 8, empastado: 8, ploteo: 8 };
+
+function pickType(rand, canDo) {
+  const entries = Object.entries(WEIGHTS).map(([t, w]) => [t, canDo?.(t) ? w * 2 : w]);
+  let roll = rand() * entries.reduce((s, [, w]) => s + w, 0);
+  for (const [t, w] of entries) if ((roll -= w) < 0) return t;
+  return "compra";
+}
+
+// A request: { type, text, ... }
 //   compra:    { item: inventory id or null, qty }
 //   copia:     { doc, color, twoSided, qty }
 //   impresion: { color, pages, file }
-export function randomRequest(rand = Math.random) {
-  const roll = rand();
-  if (roll < 0.38) {
+//   escaneo:   { pages }
+//   empastado: { pages }
+//   ploteo:    { kind: 'plano' | 'lona', qty, file }
+// canDo(type): whether the shop has the machines for it (those come more often).
+export function randomRequest(rand = Math.random, canDo) {
+  const type = pickType(rand, canDo);
+  if (type === "escaneo") {
+    const pages = between(1, 5, rand);
+    return { type, pages, text: pick(SCAN_TEMPLATES, rand).replace("{pages}", pagesText(pages)) };
+  }
+  if (type === "empastado") {
+    const pages = between(10, 80, rand);
+    return { type, pages, text: pick(BIND_TEMPLATES, rand).replace("{pages}", pagesText(pages)) };
+  }
+  if (type === "ploteo") {
+    const kind = rand() < 0.6 ? "plano" : "lona";
+    const qty = kind === "plano" ? between(1, 3, rand) : 1;
+    const text = pick(PLOT_TEMPLATES[kind], rand).replace("{n}", planosText(qty));
+    return { type, kind, qty, file: kind === "plano" ? "PLANOS" : "LONA", text };
+  }
+  if (type === "compra") {
     // Mostly things the shop sells, sometimes things it doesn't.
     const sold = GOODS.filter((g) => g.id);
     const good =
@@ -190,7 +242,7 @@ export function randomRequest(rand = Math.random) {
       text: pick(ITEM_TEMPLATES, rand).replace("{item}", item),
     };
   }
-  if (roll < 0.72) {
+  if (type === "copia") {
     // IDs are copied front and back most of the time; other papers sometimes.
     const others = Object.keys(ORIGINALS).filter((d) => d !== "identidad");
     const doc = rand() < 0.3 ? "identidad" : pick(others, rand);
@@ -203,13 +255,10 @@ export function randomRequest(rand = Math.random) {
       .replace("{sides}", twoSided ? pick(TWO_SIDED, rand) : "");
     return { type: "copia", doc, color, twoSided, qty, text };
   }
-  if (roll < 0.88) {
-    const color = rand() < 0.35;
-    const pages = between(1, 20, rand);
-    const text = pick(PRINT_TEMPLATES[color ? "color" : "bn"], rand).replace("{pages}", pagesText(pages));
-    return { type: "impresion", color, pages, file: color ? "FOTOS" : "TRABAJO", text };
-  }
-  return { type: "servicio", text: pick(SERVICES, rand) };
+  const color = rand() < 0.35;
+  const pages = between(1, 20, rand);
+  const text = pick(PRINT_TEMPLATES[color ? "color" : "bn"], rand).replace("{pages}", pagesText(pages));
+  return { type: "impresion", color, pages, file: color ? "FOTOS" : "TRABAJO", text };
 }
 
 export const randomLine = (list, rand = Math.random) => pick(list, rand);

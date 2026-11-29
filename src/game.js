@@ -20,7 +20,10 @@ import { createDeliveryMan, deliveryLook } from './entities/deliveryMan.js'
 import { createMachines } from './world/machines.js'
 import { createBodega } from './ui/bodega.js'
 import { createPrintGame } from './minigames/printJob.js'
-import { MACHINES, PRINT_PRICE, PRINT_SECONDS_PER_PAGE } from './data/machines.js'
+import { MACHINES, PRINT_PRICE, PRINT_SECONDS_PER_PAGE, SCAN_PRICE, PLOT_PRICE, bindPrice } from './data/machines.js'
+import { createScanGame } from './minigames/scanJob.js'
+import { createBindGame } from './minigames/bindJob.js'
+import { createPlotGame } from './minigames/plotJob.js'
 import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING } from './data/dialogue.js'
 import { drawSprite } from './engine/sprite.js'
 import { caseClutter, CLUTTER_PER_CASE, BOX_STACK } from './art/items.js'
@@ -32,6 +35,7 @@ const TUBE_ALPHA = 0.5
 const INDOOR_LIGHT = [222, 216, 200] // the shop's ceiling lights at night: one even, warm light
 const DELIVERY_HOURS = 1 // game hours from ordering to the boxes arriving
 const FULL_STOCK = 90 // total units that make the display cases look packed
+const CHEAT_MONEY = 1000 // dev only: press F
 
 // options.clock: { speed, startHour } (developer URL params, see devParams.js)
 export function createGame(screen, input, options = {}) {
@@ -80,7 +84,8 @@ export function createGame(screen, input, options = {}) {
         const tx = Math.floor((x - cam.x) / TILE), ty = Math.floor((y - cam.y) / TILE)
         return room.inBounds(tx, ty) ? { tx, ty, sx: cam.x + tx * TILE, sy: cam.y + ty * TILE } : null
       },
-      canLift: (entry) => entry.status === 'idle', // not while printing or holding prints
+      // Not while working or holding a finished job, nor a mueble with a machine on it.
+      canLift: (entry) => entry.status === 'idle' && !machines.holdsSomething(entry),
       onSold(amount) {
         shop.money += amount
         if (amount) hud.gain(amount)
@@ -105,7 +110,7 @@ export function createGame(screen, input, options = {}) {
 
   function spawnCustomer() {
     characters.push(
-      createCustomer({ ...SHOP.entrance, world, room, counters, onReach: onInteract, onGiveUp, onGone: removeCustomer }),
+      createCustomer({ ...SHOP.entrance, world, room, counters, canDo, onReach: onInteract, onGiveUp, onGone: removeCustomer }),
     )
   }
 
@@ -137,6 +142,9 @@ export function createGame(screen, input, options = {}) {
       const { pages, color } = customer.request
       if (transaction.printed) finish(pages * PRINT_PRICE[color ? 'color' : 'bn'])
       else customer.say(randomLine(STILL_WAITING), 2)
+    } else if (transaction.customer === customer && ['scan', 'bind', 'plot'].includes(transaction.stage)) {
+      if (transaction.done) finish(servicePrice(customer.request))
+      else customer.say(randomLine(STILL_WAITING), 2)
     }
   }
 
@@ -151,6 +159,15 @@ export function createGame(screen, input, options = {}) {
         card.setMode('sell')
       } else if (want.type === 'impresion') {
         transaction.stage = 'print'
+        card.setMode('copy', 'Vaya a la computadora.')
+      } else if (want.type === 'escaneo') {
+        transaction.stage = 'scan'
+        card.setMode('copy', 'Vaya al escáner.')
+      } else if (want.type === 'empastado') {
+        transaction.stage = 'bind'
+        card.setMode('copy', 'Vaya a la encuadernadora.')
+      } else if (want.type === 'ploteo') {
+        transaction.stage = 'plot'
         card.setMode('copy', 'Vaya a la computadora.')
       } else {
         transaction.stage = 'copy'
@@ -173,7 +190,14 @@ export function createGame(screen, input, options = {}) {
 
   // What the shop can do with the machines it has placed.
   const hasColorCopier = () => machines.ofKind('copier').some((e) => MACHINES[e.type].color)
-  const hasPrinting = () => machines.ofKind('pc').length > 0 && machines.ofKind('printer').length > 0
+  const has = (kind) => machines.ofKind(kind).length > 0
+  const hasPrinting = () => has('pc') && has('printer')
+  // Services the shop can offer now (customers ask for those more often).
+  const canDo = (type) =>
+    ({ impresion: hasPrinting(), escaneo: has('scanner') && has('pc'), empastado: has('binder'), ploteo: has('plotter') && has('pc') })[type] ?? false
+
+  const servicePrice = (want) =>
+    want.type === 'escaneo' ? want.pages * SCAN_PRICE : want.type === 'empastado' ? bindPrice(want.pages) : want.qty * PLOT_PRICE[want.kind]
 
   // null if the shop can take the job, or why not (shown on the card).
   function whyNot(want) {
@@ -181,12 +205,18 @@ export function createGame(screen, input, options = {}) {
     if (want.type === 'copia' && !machines.ofKind('copier').length) return 'No hay fotocopiadora en la tienda.'
     if (want.type === 'copia' && want.color && !hasColorCopier()) return 'Ocupa una copiadora a color.'
     if (want.type === 'impresion' && !hasPrinting()) return 'Ocupa computadora e impresora.'
+    if (want.type === 'escaneo' && !canDo('escaneo')) return 'Ocupa escáner y computadora.'
+    if (want.type === 'empastado' && !canDo('empastado')) return 'Ocupa una encuadernadora.'
+    if (want.type === 'ploteo' && !canDo('ploteo')) return 'Ocupa plotter y computadora.'
     return null
   }
 
   function rejectReason(want) {
     if (want.type === 'servicio') return 'servicio'
     if (want.type === 'impresion' && !hasPrinting()) return 'sinImpresora'
+    if (want.type === 'escaneo' && !canDo('escaneo')) return 'sinEscaner'
+    if (want.type === 'empastado' && !canDo('empastado')) return 'sinEncuadernadora'
+    if (want.type === 'ploteo' && !canDo('ploteo')) return 'sinPlotter'
     if (want.type === 'copia' && want.color && !hasColorCopier()) return 'sinColor'
     if (want.type !== 'compra') return 'otro'
     const item = shop.inventory.find((i) => i.id === want.item)
@@ -244,6 +274,50 @@ export function createGame(screen, input, options = {}) {
     })
   }
 
+  // Scanner and binder: their minigame, then the job is ready to hand over.
+  function startMinigame(create, thing) {
+    minigame = create(screen, {
+      pages: transaction.customer.request.pages,
+      onDone: () => {
+        minigame = null
+        transaction.done = true
+        card.setHint(`Entréguele ${thing} a ${transaction.customer.name}.`)
+      },
+    })
+  }
+
+  // Plotter: send the file from the PC, then load and run the plotter, roll the sheet up.
+  function sendToPlotter() {
+    const { kind, qty, file } = transaction.customer.request
+    minigame = createPrintGame(screen, {
+      file,
+      pages: qty,
+      color: kind === 'lona',
+      device: 'Plotter',
+      summary: kind === 'plano' ? `${qty} ${qty === 1 ? 'plano' : 'planos'}` : '1 lona',
+      onDone: () => {
+        minigame = null
+        transaction.sent = true
+        machines.ofKind('plotter')[0].status = 'queued'
+        card.setHint('Vaya al plotter.')
+      },
+    })
+  }
+
+  function startPlotting(plotter) {
+    const { kind, qty } = transaction.customer.request
+    minigame = createPlotGame(screen, {
+      kind,
+      qty,
+      onDone: () => {
+        minigame = null
+        plotter.status = 'idle'
+        transaction.done = true
+        card.setHint(`Entréguele ${kind === 'plano' ? 'los planos' : 'la lona'} a ${transaction.customer.name}.`)
+      },
+    })
+  }
+
   function updatePrinters(dt) {
     for (const p of machines.ofKind('printer')) {
       if (p.status !== 'printing' || (p.timeLeft -= dt) > 0) continue
@@ -274,6 +348,10 @@ export function createGame(screen, input, options = {}) {
       if (want.color && !model.color) clerk.say('Esta no saca a color.', 2)
       else startCopying(model)
     } else if (model.kind === 'pc' && transaction.stage === 'print' && !transaction.sent) startPrinting()
+    else if (model.kind === 'pc' && transaction.stage === 'plot' && !transaction.sent) sendToPlotter()
+    else if (model.kind === 'plotter' && transaction.stage === 'plot' && entry.status === 'queued') startPlotting(entry)
+    else if (model.kind === 'scanner' && transaction.stage === 'scan' && !transaction.done && has('pc')) startMinigame(createScanGame, 'la memoria')
+    else if (model.kind === 'binder' && transaction.stage === 'bind' && !transaction.done) startMinigame(createBindGame, 'el trabajo')
     else if (model.kind === 'printer' && transaction.stage === 'print' && entry.status === 'ready') {
       entry.status = 'idle'
       transaction.printed = true
@@ -322,6 +400,14 @@ export function createGame(screen, input, options = {}) {
   const canSwitchView = () => !minigame && !card.visible && !supplyCard.visible && !bodega.visible
 
   function handlePointer(e) {
+    // Dev cheat: F adds money (only in `npm run dev`, never in a build).
+    if (e.type === 'key') {
+      if (e.key === 'f' && import.meta.env.DEV) {
+        shop.money += CHEAT_MONEY
+        hud.gain(CHEAT_MONEY)
+      }
+      return
+    }
     if (minigame) return minigame.pointer(e)
     if (e.type === 'down' && canSwitchView() && viewButton.hit(e.x, e.y)) {
       view = view === 'shop' ? 'street' : 'shop'

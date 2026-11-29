@@ -13,7 +13,6 @@ const COPY_SHEET = { mediaCarta: 18, carta: 24, oficio: 30 } // copy heights in 
 
 const HINTS = {
   place: 'Ponga el original en la esquina.',
-  again: 'Otra copia: ponga el original.',
   close: 'Baje la tapa.',
   press: 'Presione el botón verde.',
   scanFront: 'Copiando el frente...',
@@ -21,6 +20,7 @@ const HINTS = {
   scan: 'Sacando copias...',
   open: 'Suba la tapa.',
   flip: 'Toque el papel para darle vuelta.',
+  flipNext: 'Otra copia: déle vuelta al papel.',
   remove: '¡Listo!',
 }
 
@@ -61,26 +61,28 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
 
   function lidOpened() {
     if (step !== 'open') return
-    if (twoSided && !model.duplex && side === 'front') {
-      step = 'flip'
-      return
+    if (twoSided && !model.duplex) {
+      // Front copied: flip to copy the back.
+      if (side === 'front') {
+        step = 'flip'
+        return
+      }
+      // Back copied: one copy done. The original stays on the glass; flip it again for the next one.
+      copies++
+      if (copies < qty) {
+        step = 'flip'
+        return
+      }
     }
-    // A copy (or all of them, one-sided or dúplex) is done: the original comes off the glass.
-    if (twoSided && !model.duplex) copies++
-    if (copies >= qty) {
-      step = 'remove'
-      slide({ x: screen.width + 10, y: paper.y })
-    } else {
-      step = 'again'
-      side = 'front'
-      slide({ ...home })
-    }
+    // All copies done: the original comes off the glass.
+    step = 'remove'
+    slide({ x: screen.width + 10, y: paper.y })
   }
 
   function pointer(e) {
     if (e.type === 'down') {
       const onPaper = contains({ ...paper, ...paperSize }, e.x, e.y)
-      if ((step === 'place' || step === 'again') && onPaper && !move) drag = { what: 'paper', ox: e.x - paper.x, oy: e.y - paper.y }
+      if (step === 'place' && onPaper && !move) drag = { what: 'paper', ox: e.x - paper.x, oy: e.y - paper.y }
       else if (step === 'flip' && onPaper && !flipT) flipT = FLIP_TIME
       else if ((step === 'close' || step === 'open') && contains(lidHandle(), e.x, e.y))
         drag = { what: 'lid', oy: e.y, startLid: lid }
@@ -146,8 +148,12 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
 
   // ---- Drawing ----------------------------------------------------------------
 
-  // The original, front or back, squashed horizontally while flipping.
-  function drawOriginal(ctx, x, y) {
+  // What faces up: in your hand you see the front; on the glass it's face down, so you see
+  // its back (blank with faint show-through, or the reverse side's content for two-sided papers).
+  const faceUp = (onGlass) => (!onGlass ? 'front' : side === 'front' ? (twoSided ? 'back' : 'blank') : 'front')
+
+  // The original, squashed horizontally while flipping. face: 'front' | 'back' | 'blank'.
+  function drawOriginal(ctx, x, y, face) {
     const { w, h } = paperSize
     const squash = flipT ? Math.abs(flipT / FLIP_TIME - 0.5) * 2 : 1
     const sw = Math.max(2, Math.round(w * squash))
@@ -158,9 +164,14 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
     if (squash < 0.9) return
     const line = (lx, ly, lw, c = 'G') => fill(ctx, sx + lx, y + ly, lw, 1, c)
 
+    if (face === 'blank') {
+      // Back of a one-sided paper: blank, the text faintly showing through (mirrored).
+      for (let ly = 8; ly < h - 8; ly += 4) line(w - 5 - (ly % 8 ? w - 12 : w - 16), ly, ly % 8 ? w - 12 : w - 16, 'e')
+      return
+    }
     if (isCard) {
       fill(ctx, sx + 1, y + 1, w - 2, 3, 'b')
-      if (side === 'front') {
+      if (face === 'front') {
         fill(ctx, sx + 3, y + 6, 8, 10, 'G')
         fill(ctx, sx + 5, y + 8, 4, 4, 's')
         fill(ctx, sx + 4, y + 7, 6, 2, 'h')
@@ -173,7 +184,7 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
       }
       return
     }
-    if (side === 'back') {
+    if (face === 'back') {
       // Back pages: plain text.
       for (let ly = 6; ly < h - 6; ly += 5) line(5, ly, ly % 2 ? w - 14 : w - 10)
       return
@@ -203,7 +214,7 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
   function draw(ctx) {
     const W = screen.width
     fill(ctx, 0, 0, W, screen.height, 'k')
-    const hintKey = step === 'scan' ? (twoSided ? (side === 'front' ? 'scanFront' : 'scanBack') : 'scan') : step
+    const hintKey = step === 'scan' ? (twoSided ? (side === 'front' ? 'scanFront' : 'scanBack') : 'scan') : step === 'flip' && side === 'back' ? 'flipNext' : step
     const hint = HINTS[hintKey] ?? ''
     drawText(ctx, hint, Math.floor((W - textWidth(hint)) / 2), oy + 6, 'w')
 
@@ -229,7 +240,8 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
 
     // Original: on the glass it's under the lid; while dragged it's on top of everything.
     const dragging = drag?.what === 'paper'
-    if (!dragging) drawOriginal(ctx, paper.x + (step !== 'place' && step !== 'again' ? shake : 0), paper.y)
+    const onGlass = step !== 'place'
+    if (!dragging) drawOriginal(ctx, paper.x + (onGlass ? shake : 0), paper.y, faceUp(onGlass))
 
     // Lid hanging from the hinge; its height shows how closed it is.
     const lidH = Math.round(LID_MAX * lid)
@@ -279,7 +291,7 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
     }
     if (copies) drawText(ctx, `x${copies}`, tray.x + 6, tray.y + 9, 'w', { bold: true })
 
-    if (dragging) drawOriginal(ctx, paper.x, paper.y)
+    if (dragging) drawOriginal(ctx, paper.x, paper.y, 'front')
   }
 
   return { pointer, update, draw }

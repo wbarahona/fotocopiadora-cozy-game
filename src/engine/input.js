@@ -1,7 +1,7 @@
 // Pointer input in game-pixel coordinates: taps for the world/UI, drags for minigames.
 export function createInput(screen) {
   const { canvas } = screen
-  const events = [] // { type: 'down' | 'move' | 'up', x, y }
+  const events = [] // { type: 'down' | 'move' | 'up', x, y } or { type: 'key', key }
   let down = false
 
   const push = (type, e) => events.push({ type, ...screen.toGame(e.clientX, e.clientY) })
@@ -21,6 +21,11 @@ export function createInput(screen) {
   }
   canvas.addEventListener('pointerup', end)
   canvas.addEventListener('pointercancel', end)
+
+  // Keys (dev shortcuts like the money cheat).
+  window.addEventListener('keydown', (e) => {
+    if (!e.repeat) events.push({ type: 'key', key: e.key.toLowerCase() })
+  })
 
   return {
     // Returns and clears the pointer events since the last call.

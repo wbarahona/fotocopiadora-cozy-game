@@ -51,4 +51,56 @@ const printer = (state) =>
   })
 export const PRINTER = { idle: printer('idle'), printing: printer('printing'), ready: printer('ready') }
 
-export const machineSprite = (type, status = 'idle') => (type === 'impresora' ? PRINTER[status] : type === 'computadora' ? PC : MACHINE_SPRITES[type])
+// Flatbed scanner on the counter.
+export const SCANNER = paint(16, 16, (g) => {
+  g.box(0, 6, 16, 9, 'G')
+  g.box(1, 4, 14, 4, 'g') // lid
+  g.hline(2, 5, 12, 'G')
+  g.rect(2, 9, 12, 3, 'c') // glass edge
+  g.px(13, 13, 'v')
+})
+
+// Plotter: wide, on legs, with a roll. queued: a job is waiting (light on).
+const plotter = (queued) =>
+  paint(32, 24, (g) => {
+    g.box(0, 3, 32, 9, 'K')
+    g.hline(1, 4, 30, 'g')
+    g.rect(3, 6, 26, 2, 'k') // paper slot
+    g.box(2, 11, 28, 4, 'G') // roll holder
+    g.disc(16, 13, 1, 'w')
+    g.rect(3, 15, 2, 9, 'k') // legs
+    g.rect(27, 15, 2, 9, 'k')
+    g.hline(3, 22, 26, 'k')
+    g.rect(25, 0, 5, 4, 'g') // panel
+    g.px(27, 1, queued ? 'y' : 'g')
+  })
+export const PLOTTER = { idle: plotter(false), queued: plotter(true) }
+
+// Spiral binder on a little work table.
+export const BINDER = paint(16, 24, (g) => {
+  g.box(0, 9, 16, 7, 'l') // table top
+  g.hline(1, 10, 14, 'u')
+  g.rect(1, 16, 2, 8, 'O') // legs
+  g.rect(13, 16, 2, 8, 'O')
+  g.box(2, 3, 12, 8, 'K') // binder
+  g.hline(3, 4, 10, 'g')
+  g.rect(4, 7, 8, 2, 'k') // slot
+  g.line(13, 4, 15, 0, 'g') // lever
+  g.px(15, 0, 'r')
+})
+
+// Counter section (mueble): holds one table machine.
+export const MUEBLE = paint(16, 20, (g) => {
+  g.rect(0, 0, 16, 20, 'k')
+  g.rect(1, 1, 14, 9, 'l')
+  g.hline(1, 1, 14, 'u')
+  g.rect(1, 11, 14, 8, 'o')
+  g.hline(1, 17, 14, 'O')
+})
+
+const BY_TYPE = { computadora: PC, escaner: SCANNER, encuadernadora: BINDER, mueble: MUEBLE }
+export const machineSprite = (type, status = 'idle') => {
+  if (type === 'impresora') return PRINTER[status] ?? PRINTER.idle
+  if (type === 'plotter') return PLOTTER[status] ?? PLOTTER.idle
+  return BY_TYPE[type] ?? MACHINE_SPRITES[type]
+}

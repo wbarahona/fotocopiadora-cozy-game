@@ -9,8 +9,11 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
   let nextUid = 1
   const objects = new Map() // uid -> room object
 
+  const widthOf = (type) => MACHINES[type].w ?? 1
+  const isTableMachine = (e) => MACHINES[e.type].place === 'table'
+
   function addToRoom(entry) {
-    const table = MACHINES[entry.type].place === 'table'
+    const table = isTableMachine(entry)
     objects.set(
       entry.uid,
       room.addObject({
@@ -18,8 +21,9 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
         machine: entry,
         x: entry.x,
         y: entry.y,
+        w: widthOf(entry.type),
         solid: !table, // the counter under it is already solid
-        interactable: true,
+        interactable: MACHINES[entry.type].kind !== 'counter',
         use: table ? ['down'] : ['up', 'down', 'left', 'right'],
         dy: table ? -9 : 0, // sits on top of the counter
         getSprite: () => machineSprite(entry.type, entry.status),
@@ -42,12 +46,17 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     const a = shopDef.backArea
     return x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1
   }
-  const isTable = (x, y) => shopDef.tableTiles.some((t) => t.x === x && t.y === y)
+  // Counter tiles that can hold a table machine: the back counter and placed muebles.
+  const isTable = (x, y) =>
+    shopDef.tableTiles.some((t) => t.x === x && t.y === y) ||
+    shop.machines.some((e) => MACHINES[e.type].kind === 'counter' && e.x === x && e.y === y)
+  const tableItemAt = (x, y) => shop.machines.find((e) => isTableMachine(e) && e.x === x && e.y === y) ?? null
 
-  // Would a floor machine at (x, y) still let the clerk get around? He must reach the
+  // Would a floor machine on these tiles still let the clerk get around? He must reach the
   // counter gap and at least one usable side of everything he can use.
-  function keepsPaths(x, y) {
-    const blocked = (bx, by) => (bx === x && by === y) || room.isSolid(bx, by)
+  function keepsPaths(tiles) {
+    const taken = (bx, by) => tiles.some((t) => t.x === bx && t.y === by)
+    const blocked = (bx, by) => taken(bx, by) || room.isSolid(bx, by)
     const start = clerkTile()
     const seen = new Set([`${start.x},${start.y}`])
     const queue = [start]
@@ -61,11 +70,11 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
         queue.push(n)
       }
     }
-    const reach = (t) => seen.has(`${t.x},${t.y}`) && !(t.x === x && t.y === y)
+    const reach = (t) => seen.has(`${t.x},${t.y}`) && !taken(t.x, t.y)
     const gap = [{ x: 9, y: 5 }, { x: 10, y: 5 }]
     if (!gap.some(reach)) return false
     return room.objects
-      .filter((o) => o.interactable && o.y <= shopDef.backArea.y1 + 1 && !(o.x === x && o.y === y))
+      .filter((o) => o.interactable && o.y <= shopDef.backArea.y1 + 1)
       .every((o) => room.accessTiles({ ...o, use: o.use.includes('up') && o.y === shopDef.backArea.y1 + 1 ? ['up'] : o.use }).some(reach))
   }
 
@@ -73,11 +82,16 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     placed: () => shop.machines,
     ofKind: (kind) => shop.machines.filter((e) => MACHINES[e.type].kind === kind),
     entryOf: (object) => object?.machine ?? null,
-    at: (x, y) => shop.machines.find((e) => e.x === x && e.y === y) ?? null,
+    // The machine on a tile: a table machine first (it's on top), then floor ones (wide ones too).
+    at: (x, y) => tableItemAt(x, y) ?? shop.machines.find((e) => e.y === y && x >= e.x && x < e.x + widthOf(e.type)) ?? null,
+    // A mueble with a machine on it can't be lifted.
+    holdsSomething: (entry) => MACHINES[entry.type].kind === 'counter' && tableItemAt(entry.x, entry.y) !== null,
+    width: widthOf,
 
     canPlace(type, x, y) {
-      if (MACHINES[type].place === 'table') return isTable(x, y) && !shop.machines.some((e) => e.x === x && e.y === y)
-      return inArea(x, y) && !room.isSolid(x, y) && !isOccupied(x, y) && keepsPaths(x, y)
+      if (MACHINES[type].place === 'table') return isTable(x, y) && !tableItemAt(x, y)
+      const tiles = Array.from({ length: widthOf(type) }, (_, i) => ({ x: x + i, y }))
+      return tiles.every((t) => inArea(t.x, t.y) && !room.isSolid(t.x, t.y) && !isOccupied(t.x, t.y)) && keepsPaths(tiles)
     },
 
     // Buying puts it in the bodega.
