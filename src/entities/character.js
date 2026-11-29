@@ -4,8 +4,12 @@ import { drawSprite } from '../engine/sprite.js'
 import { TILE } from '../world/room.js'
 import { findPath, closestReachable } from '../world/pathfinding.js'
 import { buildCharacter, FEET_Y } from '../art/characters/index.js'
+import { createBubble } from './bubble.js'
 
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
+
+// Frame row just above the top of the head (where speech bubbles point).
+const HEAD_TOP = 4
 
 const dirOf = (dx, dy) => (dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down')
 
@@ -18,6 +22,7 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
   let target = null // the goal the current path leads to
   let onArrive = null
   let stride = 0 // alternates walk frames
+  const bubble = createBubble()
 
   const blocked = (tx, ty) => world.isBlocked(tx, ty, self)
 
@@ -93,7 +98,23 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
       self.goTo([{ x: tx, y: ty }])
     },
 
+    // Is the point (room pixels) on this character's body? Used for taps.
+    hitTest(wx, wy) {
+      const { px, py } = self.pixel()
+      const top = py + TILE - FEET_Y + HEAD_TOP
+      return wx >= px + 1 && wx <= px + TILE - 2 && wy >= top && wy <= py + TILE - 1
+    },
+
+    // Speech bubble above the head; duration in seconds, or null to keep it up.
+    say(text, duration = null) {
+      bubble.say(text, duration)
+    },
+    stopTalking() {
+      bubble.clear()
+    },
+
     update(dt) {
+      bubble.update(dt)
       if (!move) {
         if (!startNextStep()) {
           if (target) arrive()
@@ -123,6 +144,12 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
       const cycle = frames[facing]
       const frame = !move ? cycle[0] : move.t < 0.5 ? cycle[stride ? 1 : 3] : cycle[stride ? 2 : 0]
       drawSprite(ctx, frame, cam.x + px, cam.y + py + TILE - FEET_Y, palette)
+    },
+
+    // Drawn after the world so bubbles are always on top.
+    drawBubble(ctx, cam, screenWidth) {
+      const { px, py } = self.pixel()
+      bubble.draw(ctx, cam.x + px + TILE / 2, cam.y + py + TILE - FEET_Y + HEAD_TOP, screenWidth)
     },
   }
   return self

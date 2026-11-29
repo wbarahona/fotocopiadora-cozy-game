@@ -2,6 +2,8 @@ import { createRoom, TILE } from './world/room.js'
 import { SHOP } from './world/shop.js'
 import { createClerk } from './entities/clerk.js'
 import { createMarker } from './entities/marker.js'
+import { createCustomer } from './entities/customer.js'
+import { randomLook } from './art/characters/looks.js'
 
 const BACKGROUND = '#1a1420'
 
@@ -19,6 +21,22 @@ export function createGame(screen, input) {
   const marker = createMarker()
   let time = 0
 
+  // Customers come in through the door and go to a glass display case (never the register).
+  const counters = room.objects.filter((o) => o.id.startsWith('vitrina'))
+  let customerTimer = SHOP.firstCustomerDelay
+
+  function spawnCustomer() {
+    const customer = createCustomer({
+      look: randomLook(Math.random, 'mujer'),
+      ...SHOP.entrance,
+      world,
+      room,
+      counters,
+      onReach: onInteract,
+    })
+    characters.push(customer)
+  }
+
   // Room centered on screen; extra space stays dark.
   const camera = () => ({
     x: Math.floor((screen.width - room.pixelWidth) / 2),
@@ -31,7 +49,35 @@ export function createGame(screen, input) {
     console.info('[interact]', character === clerk ? 'clerk' : 'character', '→', object.id)
   }
 
-  function handleTap(tx, ty) {
+  // The player wants to help a customer: the clerk goes across the counter from them.
+  function onHelp(helper, customer) {
+    console.info('[help]', helper === clerk ? 'clerk' : 'character', '→', customer.request)
+  }
+
+  function helpCustomer(customer) {
+    customer.stopTalking()
+    const { x, y } = customer.tile
+    marker.show(x, y)
+    // Clerk side of the display cases, closest to the customer first.
+    const spots = counters
+      .flatMap((c) => room.accessTiles({ ...c, use: ['up'] }))
+      .filter((t) => !world.isBlocked(t.x, t.y, clerk))
+      .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))
+    if (spots.length) clerk.goTo([spots[0]], () => onHelp(clerk, customer))
+  }
+
+  // Waiting customer under a tap (room pixels); the one in front wins.
+  function customerAt(wx, wy) {
+    return characters
+      .filter((c) => c.waiting && c.hitTest(wx, wy))
+      .sort((a, b) => b.pixel().py - a.pixel().py)[0]
+  }
+
+  function handleTap(wx, wy) {
+    const customer = customerAt(wx, wy)
+    if (customer) return helpCustomer(customer)
+    const tx = Math.floor(wx / TILE)
+    const ty = Math.floor(wy / TILE)
     if (!room.inBounds(tx, ty)) return
     marker.show(tx, ty)
     const object = room.objectAt(tx, ty)
@@ -49,7 +95,12 @@ export function createGame(screen, input) {
     const cam = camera()
 
     for (const tap of input.consumeTaps()) {
-      handleTap(Math.floor((tap.x - cam.x) / TILE), Math.floor((tap.y - cam.y) / TILE))
+      handleTap(tap.x - cam.x, tap.y - cam.y)
+    }
+
+    if (customerTimer !== null && (customerTimer -= dt) <= 0) {
+      customerTimer = null
+      spawnCustomer()
     }
 
     for (const c of characters) c.update(dt)
@@ -74,6 +125,7 @@ export function createGame(screen, input) {
     for (const d of drawables) d.draw()
 
     room.drawCeiling(ctx, cam, time)
+    for (const c of characters) c.drawBubble(ctx, cam, width)
   }
 
   return { update, render }

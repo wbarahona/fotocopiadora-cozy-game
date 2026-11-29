@@ -33,6 +33,10 @@ export const SHOP = {
 
   start: { x: 3, y: 3, facing: 'down' },
 
+  // Customers appear in the doorway, the first one after this many seconds.
+  entrance: { x: 5, y: 13 },
+  firstCustomerDelay: 2,
+
   // Flat decorations, in pixels.
   decals: [
     { sprite: P.SIGN, x: 44, y: 3 },

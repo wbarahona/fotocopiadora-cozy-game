@@ -66,8 +66,8 @@ export const STYLES = {
 const pick = (list, rand) => list[Math.floor(rand() * list.length)]
 const pickKey = (obj, rand) => pick(Object.keys(obj), rand)
 
-export function randomLook(rand = Math.random) {
-  const body = rand() < 0.5 ? 'hombre' : 'mujer'
+// body: 'hombre' | 'mujer' to force one, or leave it random.
+export function randomLook(rand = Math.random, body = rand() < 0.5 ? 'hombre' : 'mujer') {
   const style = STYLES[body]
   return {
     body,

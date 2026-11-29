@@ -40,6 +40,30 @@ export function textSprite(text, color, { bold = false, trim = false } = {}) {
   return grid
 }
 
+let measureCtx = null
+
+// Width in pixels of a line of text at the native font size.
+export function textWidth(text, { bold = false } = {}) {
+  measureCtx ??= document.createElement('canvas').getContext('2d')
+  measureCtx.font = `${bold ? 700 : 400} ${FONT_SIZE}px ${FONT_FAMILY}`
+  return Math.ceil(measureCtx.measureText(text).width)
+}
+
+// Splits text into lines no wider than maxWidth (breaks between words).
+export function wrapText(text, maxWidth, opts) {
+  const lines = []
+  let line = ''
+  for (const word of text.split(' ')) {
+    const next = line ? `${line} ${word}` : word
+    if (line && textWidth(next, opts) > maxWidth) {
+      lines.push(line)
+      line = word
+    } else line = next
+  }
+  if (line) lines.push(line)
+  return lines
+}
+
 const cache = new Map()
 
 export function drawText(ctx, text, x, y, color, opts = {}) {

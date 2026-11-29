@@ -10,6 +10,7 @@ Cozy tap/swipe pixel-art game for mobile, in portrait, made for playing on the c
 
 ## Game direction
 - Language: all UI text and all character speech (ambient speech bubbles for the customer, the clerk, etc.) in **Honduran Spanish**.
+- Vocabulary (user-confirmed): "tape" (not "tirro"), "pluma" (not "lapicero"), "grapadora" (not "engrapadora"). Also fine: fólder, sobre manila, cartulina, papel bond, cuaderno, grapas, resistol, borrador, sacapuntas, marcador, clips; copias de la identidad, imprimir, escanear, copia a color, empastar. When unsure of a regional word, ask the user.
 - Setting: the interior of a small photocopy shop.
 - Camera: top-down 3/4 view (classic handheld RPG style). Characters move tile by tile.
 - Art: original pixel art only. The style can be inspired by handheld RPGs, but sprites, tiles and characters are never copied from or traced over existing games.
@@ -20,6 +21,8 @@ Cozy tap/swipe pixel-art game for mobile, in portrait, made for playing on the c
 - Characters share one prefab (`src/entities/character.js`). Their sprites are layers (body, hair, top, bottom, shoes, extras) stacked and recolored per "look" (`src/art/characters/looks.js`, `randomLook()` for customers). Clothes are modern-day.
 - Controls: tap a tile to walk there (marker shows the target). No swipe.
 - Collision: walls, all furniture and other characters block (`world.isBlocked`). Paths use `src/world/pathfinding.js` (shortest, fewest turns, re-routes when blocked; unreachable → closest spot).
+- Characters can talk: `character.say(text, seconds | null)` shows a speech bubble that follows the head (`src/entities/bubble.js`). Lines live in `src/data/dialogue.js`.
+- Customers (`src/entities/customer.js`) enter from `SHOP.entrance`, greet right away, walk to the front of a glass display case (never the register) and state a request (copy job or an item, even ones the shop doesn't have yet). The request bubble lasts 4 s. Tapping a waiting customer (anywhere on their body) hides their bubble and sends the clerk across the counter from them; on arrival `onHelp(clerk, customer)` fires in `game.js` (hook for serving).
 - Objects in `shop.js` have `interactable` and `use` (sides they're used from). Tapping one walks to the nearest usable side, faces it and fires `onInteract(character, object)` in `game.js` (the hook for bubbles/actions).
 - Environment art is drawn in code: sprites are grids of palette characters (`src/art/palette.js`), built with `rows()` or `paint()` from `src/engine/sprite.js`.
 - Character art comes from the user's layer PNGs in `art-src/characters/` (key palette in `src/art/characters/key.js`), converted to code with `npm run sheet` (`scripts/sheet-to-code.mjs`). Never edit `src/art/characters/parts/` by hand; edit the PNG and re-run. How to draw them: `docs/drawing-guide.md`.
