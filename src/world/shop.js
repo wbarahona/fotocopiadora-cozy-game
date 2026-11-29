@@ -40,7 +40,7 @@ export const SHOP = {
   // Flat decorations, in pixels.
   decals: [
     { sprite: P.SIGN, x: 44, y: 3 },
-    { sprite: P.WINDOW, x: 128, y: 4 },
+    { sprite: P.WINDOW, x: 128, y: 4, window: true },
     { sprite: P.MAT, x: 80, y: 12 * 16 + 1 },
   ],
 
@@ -70,6 +70,17 @@ export const SHOP = {
     { id: 'banca', sprite: P.BENCH, x: 1, y: 12, w: 2, interactable: true, use: ['up', 'down', 'left', 'right'] },
   ],
 
+  // Light sources, in room pixels.
+  //   door: daylight cone from the doorway into the room; window: daylight patch on the floor below it.
+  //   tubes: ceiling fluorescent lights (on at night, lighting the whole shop evenly).
+  //   doorway: the open door, which keeps the outside light at night.
+  lights: {
+    door: { cx: 96, cy: 207, w0: 32, w1: 64, length: 72, dir: 'up' },
+    window: { cx: 144, cy: 32, w0: 28, w1: 40, length: 26, dir: 'down' },
+    tubes: [{ x: 96, y: 58 }, { x: 44, y: 150 }, { x: 148, y: 150 }],
+    doorway: { x: 80, y: 208, w: 32, h: 16 },
+  },
+
   // Drawn above characters. x, y = center in pixels.
-  ceiling: [{ frames: P.FAN, x: 96, y: 152, alpha: 0.5, frameTime: 0.06 }],
+  ceiling: [{ frames: P.FAN, x: 96, y: 120, alpha: 0.5, frameTime: 0.06 }],
 }

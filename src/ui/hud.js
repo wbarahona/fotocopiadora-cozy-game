@@ -1,9 +1,11 @@
-// Shop money at the top of the screen, with "+L" gains floating up.
-import { drawText, textWidth, panel } from './draw.js'
+// Top bar: clock and day on the left, shop money on the right ("+L" gains float up).
+import { drawText, textWidth, fill } from './draw.js'
+import { formatTime } from '../world/clock.js'
 
 const FLOAT_TIME = 1.2
+export const BAR_H = 14
 
-export function createHud(screen, shop) {
+export function createHud(screen, shop, clock) {
   const gains = [] // { text, t }
 
   return {
@@ -14,17 +16,21 @@ export function createHud(screen, shop) {
       for (const g of gains) g.t -= dt
       while (gains.length && gains[0].t <= 0) gains.shift()
     },
-    draw(ctx, roomTop) {
-      const text = `L ${shop.money}`
-      const w = textWidth(text, { bold: true }) + 10
-      const x = screen.width - w - 4
-      const y = Math.max(2, roomTop - 15)
-      panel(ctx, x, y, w, 13, 'K')
-      drawText(ctx, text, x + 5, y + 1, 'y', { bold: true })
-      // Gains float up to the left of the money box.
+    draw(ctx) {
+      const W = screen.width
+      fill(ctx, 0, 0, W, BAR_H, 'K')
+      fill(ctx, 0, BAR_H, W, 1, 'k')
+
+      const time = formatTime(clock.hours)
+      drawText(ctx, time, 5, 1, 'w', { bold: true })
+      drawText(ctx, `Día ${clock.day}`, 5 + textWidth(time, { bold: true }) + 8, 1, 'G')
+
+      const money = `L ${shop.money}`
+      const mx = W - textWidth(money, { bold: true }) - 5
+      drawText(ctx, money, mx, 1, 'y', { bold: true })
       for (const g of gains) {
-        const rise = Math.round((1 - g.t / FLOAT_TIME) * 8)
-        drawText(ctx, g.text, x - textWidth(g.text, { bold: true }) - 4, y + 1 - rise, 'v', { bold: true })
+        const rise = Math.round((1 - g.t / FLOAT_TIME) * 6)
+        drawText(ctx, g.text, mx - textWidth(g.text, { bold: true }) - 6, BAR_H + 2 - rise, 'v', { bold: true })
       }
     },
   }

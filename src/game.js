@@ -5,6 +5,10 @@ import { createMarker } from './entities/marker.js'
 import { createCustomer } from './entities/customer.js'
 import { createShopState } from './state.js'
 import { createHud } from './ui/hud.js'
+import { createClosedCard } from './ui/closedCard.js'
+import { createClock, LAST_CUSTOMER } from './world/clock.js'
+import { sampleLighting, createLightMap, lightCone, rgb } from './world/lighting.js'
+import { TUBE, WINDOW_GLASS } from './art/props.js'
 import { createHelpCard } from './ui/helpCard.js'
 import { createCopierGame } from './minigames/copier.js'
 import { copyJobPrice } from './data/catalog.js'
@@ -16,8 +20,11 @@ import { DISPLAY_SLOTS } from './art/props.js'
 const BACKGROUND = '#1a1420'
 const NEXT_CUSTOMER_DELAY = 5
 const CARD_BELOW_ROW = 7 // the card sits below this room row, so the characters stay visible
+const TUBE_ALPHA = 0.5
+const INDOOR_LIGHT = [222, 216, 200] // the shop's ceiling lights at night: one even, warm light
 
-export function createGame(screen, input) {
+// options.clock: { speed, startHour } (developer URL params, see devParams.js)
+export function createGame(screen, input, options = {}) {
   const room = createRoom(SHOP)
   const shop = createShopState()
   const characters = []
@@ -32,7 +39,11 @@ export function createGame(screen, input) {
   const clerk = createClerk(SHOP.start, world)
   characters.push(clerk)
   const marker = createMarker()
-  const hud = createHud(screen, shop)
+  const clock = createClock(options.clock)
+  const hud = createHud(screen, shop, clock)
+  const closedCard = createClosedCard(screen)
+  const lightMap = createLightMap(screen)
+  let moneyAtOpen = shop.money
   const card = createHelpCard(screen)
   const counters = room.objects.filter((o) => o.id.startsWith('vitrina'))
   const copier = room.objects.find((o) => o.id === 'fotocopiadora')
@@ -152,6 +163,13 @@ export function createGame(screen, input) {
     })
   }
 
+  function openNextDay() {
+    closedCard.hide()
+    clock.nextDay()
+    moneyAtOpen = shop.money
+    customerTimer = SHOP.firstCustomerDelay
+  }
+
   // ---- World taps -------------------------------------------------------------
 
   // Interaction trigger: a character reached an object and is facing it.
@@ -200,6 +218,9 @@ export function createGame(screen, input) {
   function handlePointer(e) {
     if (minigame) return minigame.pointer(e)
     if (e.type !== 'down') return
+    const closed = closedCard.tap(e.x, e.y)
+    if (closed === 'next') return openNextDay()
+    if (closed) return
     const result = card.tap(e.x, e.y)
     if (result && result !== 'consumed') return onCardAction(result)
     if (result === 'consumed' || card.modal) return
@@ -228,9 +249,14 @@ export function createGame(screen, input) {
     time += dt
     for (const e of input.consumeEvents()) handlePointer(e)
 
+    clock.update(dt)
     if (customerTimer !== null && (customerTimer -= dt) <= 0) {
       customerTimer = null
-      spawnCustomer()
+      if (clock.hours < LAST_CUSTOMER) spawnCustomer()
+    }
+    // Closing time: once the last customer is gone, show the day's summary.
+    if (clock.over && !closedCard.visible && !transaction && characters.length === 1) {
+      closedCard.show(clock.day, shop.money - moneyAtOpen)
     }
     for (let i = timers.length - 1; i >= 0; i--) {
       if ((timers[i].t -= dt) <= 0) timers.splice(i, 1)[0].fn()
@@ -244,16 +270,61 @@ export function createGame(screen, input) {
     minigame?.update(dt)
   }
 
+  // Sky behind the window glass, by time of day (stars at night).
+  function drawSky(ctx, cam, light) {
+    const win = SHOP.decals.find((d) => d.window)
+    const gx = cam.x + win.x + WINDOW_GLASS.dx, gy = cam.y + win.y + WINDOW_GLASS.dy
+    const { w, h, treesFrom } = WINDOW_GLASS
+    for (let r = 0; r < treesFrom; r++) {
+      const t = r / (treesFrom - 1)
+      ctx.fillStyle = rgb(light.skyTop.map((v, i) => Math.round(v + (light.skyBottom[i] - v) * t)))
+      ctx.fillRect(gx, gy + r, w, 1)
+    }
+    if (light.stars > 0.5) {
+      ctx.fillStyle = '#fffaf0'
+      for (const [sx, sy] of [[3, 2], [9, 5], [15, 1], [21, 4], [25, 8], [12, 9], [5, 8]]) ctx.fillRect(gx + sx, gy + sy, 1, 1)
+    }
+    ctx.fillStyle = rgb(light.trees)
+    ctx.fillRect(gx, gy + treesFrom, w, h - treesFrom)
+    ctx.fillStyle = rgb(light.trees.map((v) => Math.round(v * 0.75)))
+    for (let x = 0; x < w; x += 4) ctx.fillRect(gx + x, gy + treesFrom - 1 - ((x / 4) % 2), 3, 2)
+  }
+
+  // Light map: ambient + daylight from the door and window; at night the ceiling lights
+  // light the whole shop evenly (the doorway still shows the night outside).
+  function drawLights(lctx, cam, light) {
+    const L = SHOP.lights
+    const win = SHOP.decals.find((d) => d.window)
+    const at = (l) => ({ ...l, cx: cam.x + l.cx, cy: cam.y + l.cy })
+    // Light stays inside the room (walls included).
+    const bounds = { x0: cam.x, y0: cam.y, x1: cam.x + room.pixelWidth, y1: cam.y + room.pixelHeight }
+    if (light.lampsOn) {
+      lctx.fillStyle = rgb(INDOOR_LIGHT)
+      lctx.fillRect(cam.x, cam.y, room.pixelWidth, room.pixelHeight)
+      lctx.fillStyle = rgb(light.ambient)
+      const d = L.doorway
+      lctx.fillRect(cam.x + d.x, cam.y + d.y, d.w, d.h)
+    }
+    if (light.sunPower > 0) {
+      lightCone(lctx, at(L.door), light.sun, light.sunPower, bounds)
+      lightCone(lctx, at(L.window), light.sun, light.sunPower * 0.6, bounds)
+    }
+    // Emissive: the sky keeps its own colors; lit tubes stay bright.
+    lctx.fillStyle = '#ffffff'
+    lctx.fillRect(cam.x + win.x + WINDOW_GLASS.dx, cam.y + win.y + WINDOW_GLASS.dy, WINDOW_GLASS.w, WINDOW_GLASS.h)
+    if (light.lampsOn) for (const t of L.tubes) lctx.fillRect(cam.x + t.x - 11, cam.y + t.y - 2, 22, 5)
+  }
+
   function render() {
     const { ctx, width, height } = screen
     if (minigame) return minigame.draw(ctx)
     const cam = camera()
+    const light = sampleLighting(clock.hours)
 
     ctx.fillStyle = BACKGROUND
     ctx.fillRect(0, 0, width, height)
 
-    room.drawBase(ctx, cam)
-    marker.draw(ctx, cam)
+    room.drawBase(ctx, cam, (c) => drawSky(c, cam, light))
 
     // Y-sort furniture and characters (by the bottom of their tile) so they overlap correctly.
     const drawables = room.objects.map((o) => ({ y: room.sortY(o), draw: () => room.drawObject(ctx, o, cam, drawCaseGoods) }))
@@ -262,13 +333,23 @@ export function createGame(screen, input) {
     for (const d of drawables) d.draw()
 
     room.drawCeiling(ctx, cam, time)
+    // Ceiling tubes are see-through, like the fan.
+    ctx.globalAlpha = TUBE_ALPHA
+    for (const t of SHOP.lights.tubes) drawSprite(ctx, light.lampsOn ? TUBE.on : TUBE.off, cam.x + t.x - 11, cam.y + t.y - 2)
+    ctx.globalAlpha = 1
+
+    // Lighting covers the world only; UI below stays readable.
+    lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light))
+
+    marker.draw(ctx, cam)
     for (const c of characters) c.drawBubble(ctx, cam, width)
-    hud.draw(ctx, cam.y)
     card.draw(ctx, cam.y + CARD_BELOW_ROW * TILE + 6)
+    hud.draw(ctx)
+    closedCard.draw(ctx)
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ shop, characters, clerk, transaction, card, minigame, camera: camera() })
+  const inspect = () => ({ shop, characters, clerk, transaction, card, minigame, clock, closedCard, camera: camera() })
 
   return { update, render, inspect }
 }

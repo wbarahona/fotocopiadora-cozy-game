@@ -156,16 +156,25 @@ export const PAPERS = paint(12, 6, (g) => {
   g.hline(1, 4, 10, 'G')
 })
 
-// Window with metal bars ("balcones").
+// Window frame with metal bars ("balcones"). The glass is see-through: the sky is
+// painted behind it by time of day (see WINDOW_GLASS).
 export const WINDOW = paint(32, 22, (g) => {
   g.box(0, 0, 32, 22, 'w')
-  g.rect(2, 2, 28, 17, 'c')
-  g.rect(2, 14, 28, 5, 'v')
-  g.hline(2, 14, 28, 'V')
+  g.rect(2, 2, 28, 17, '.')
   for (const x of [7, 12, 17, 22, 27]) g.vline(x, 2, 17, 'K')
   g.hline(2, 8, 28, 'K')
   g.hline(1, 19, 30, 'G')
 })
+export const WINDOW_GLASS = { dx: 2, dy: 2, w: 28, h: 17, treesFrom: 12 } // inside the frame
+
+// Ceiling fluorescent tube, off and on.
+const tube = (on) =>
+  paint(22, 5, (g) => {
+    g.box(0, 0, 22, 5, 'G')
+    g.rect(2, 1, 18, 3, on ? 'w' : 'g')
+    if (on) g.hline(3, 2, 16, 't')
+  })
+export const TUBE = { off: tube(false), on: tube(true) }
 
 export const SIGN = paint(80, 14, (g) => {
   g.box(0, 0, 80, 14, 'w')

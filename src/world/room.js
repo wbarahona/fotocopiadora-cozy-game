@@ -60,9 +60,11 @@ export function createRoom(def) {
     },
 
     // Floor, walls and flat decorations (signs, mats) — drawn under everything.
-    drawBase(ctx, cam) {
+    // underDecals(ctx, cam): drawn after tiles, before decals (e.g. the sky behind the window).
+    drawBase(ctx, cam, underDecals) {
       for (let y = 0; y < rowsCount; y++)
         for (let x = 0; x < cols; x++) drawSprite(ctx, tileSprite(tiles, x, y), cam.x + x * TILE, cam.y + y * TILE)
+      underDecals?.(ctx, cam)
       for (const d of def.decals) drawSprite(ctx, d.sprite, cam.x + d.x, cam.y + d.y)
     },
 
