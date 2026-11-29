@@ -84,3 +84,10 @@ function bake(grid, palette) {
 export function drawSprite(ctx, grid, x, y, palette = PALETTE) {
   ctx.drawImage(bake(grid, palette), Math.round(x), Math.round(y))
 }
+
+// Same, scaled up by a whole number (still crisp: the canvas never smooths pixels).
+export function drawSpriteScaled(ctx, grid, x, y, scale, palette = PALETTE) {
+  const canvas = bake(grid, palette)
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(canvas, Math.round(x), Math.round(y), canvas.width * scale, canvas.height * scale)
+}

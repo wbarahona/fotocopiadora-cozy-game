@@ -4,10 +4,10 @@ export const SHIFT_END = 20
 export const LAST_CUSTOMER = 19.5 // no new customers after 7:30 p. m.
 const SECONDS_PER_HOUR = 60
 
-// speed: clock multiplier (dev); startHour: time the first day starts at (dev).
-export function createClock({ speed = 1, startHour = SHIFT_START } = {}) {
+// speed: clock multiplier (dev); startHour: time it starts at; startDay: for loaded saves.
+export function createClock({ speed = 1, startHour = SHIFT_START, startDay = 1 } = {}) {
   let hours = startHour
-  let day = 1
+  let day = startDay
   return {
     get hours() {
       return hours

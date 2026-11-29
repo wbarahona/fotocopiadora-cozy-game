@@ -7,6 +7,7 @@ import { ITEM, SUPPLIERS, SUPPLIERS_CLOSE, unitCost, packSize, packCost } from '
 import { MACHINES } from '../data/machines.js'
 import { machineSprite } from '../art/machines.js'
 import { BAR_H } from './hud.js'
+import { LOW_STOCK } from './inventoryCard.js'
 
 const ROW = 14
 const SHAKE_TIME = 0.4
@@ -207,8 +208,15 @@ export function createSupplyCard(screen, { shop, clock }) {
         const item = ITEM[id]
         const ox = dx(id)
         const greyed = closed() || pending()
-        drawSprite(ctx, ICONS[id], x + 5 + ox, cy + 3)
-        drawText(ctx, item.name, x + 16 + ox, cy + 2, greyed ? 'g' : 'k')
+        drawSprite(ctx, ICONS[id], x + 4 + ox, cy + 3)
+        // How many the shop has: a small badge after the icon (red sold out, yellow low).
+        const have = shop.inventory.find((i) => i.id === id)?.stock ?? 0
+        const badge = String(Math.min(99, have))
+        const bw = textWidth(badge) + 2
+        const bx = x + 14 + Math.floor((14 - bw) / 2) + ox
+        fill(ctx, bx, cy + 2, bw, 10, have === 0 ? 'r' : have <= LOW_STOCK ? 'y' : 'K')
+        drawText(ctx, badge, bx + 1, cy + 2, have > 0 && have <= LOW_STOCK ? 'k' : 'w')
+        drawText(ctx, item.name, x + 30 + ox, cy + 2, greyed ? 'g' : 'k')
         const n = packSize(supplier, id)
         const price = n > 1 ? `${n}xL${unitCost(supplier, id)}` : `L${unitCost(supplier, id)}`
         // stepper: [-] qty [+], right-aligned

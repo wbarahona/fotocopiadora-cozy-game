@@ -5,6 +5,7 @@ import { createInput } from './engine/input.js'
 import { startLoop } from './engine/loop.js'
 import { loadFont } from './engine/text.js'
 import { readDevParams } from './devParams.js'
+import { loadSave, clearSave } from './save.js'
 
 const screen = createScreen(document.querySelector('#game'))
 const input = createInput(screen)
@@ -12,4 +13,22 @@ const input = createInput(screen)
 // Art that contains text (signs) is built when imported, so load the font first.
 await loadFont()
 const { createGame } = await import('./game.js')
-startLoop(createGame(screen, input, { clock: readDevParams() }))
+const { createSplash } = await import('./ui/splash.js')
+
+// Two scenes: the title screen and the game. Salir goes back to the title screen.
+let scene = null
+function showSplash() {
+  scene = createSplash(screen, input, {
+    onContinue: () => startGame(loadSave()),
+    onNew: () => {
+      clearSave()
+      startGame(null)
+    },
+  })
+}
+function startGame(save) {
+  scene = createGame(screen, input, { clock: readDevParams(), save, onExit: showSplash })
+}
+
+showSplash()
+startLoop({ update: (dt) => scene.update(dt), render: () => scene.render() })

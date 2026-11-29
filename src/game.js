@@ -6,15 +6,18 @@ import { createCustomer } from './entities/customer.js'
 import { createShopState } from './state.js'
 import { createHud } from './ui/hud.js'
 import { createClosedCard } from './ui/closedCard.js'
+import { createMenu } from './ui/menu.js'
+import { createInventoryCard } from './ui/inventoryCard.js'
+import { writeSave } from './save.js'
 import { createCornerButton } from './ui/viewButton.js'
 import { createStreet } from './street/street.js'
 import { BAR_H } from './ui/hud.js'
-import { createClock, LAST_CUSTOMER } from './world/clock.js'
+import { createClock, LAST_CUSTOMER, SHIFT_START } from './world/clock.js'
 import { sampleLighting, createLightMap, lightCone, rgb } from './world/lighting.js'
 import { TUBE, WINDOW_GLASS } from './art/props.js'
 import { createHelpCard } from './ui/helpCard.js'
 import { createCopierGame } from './minigames/copier.js'
-import { copyJobPrice } from './data/catalog.js'
+import { copyJobPrice, SUPPLIERS } from './data/catalog.js'
 import { createSupplyCard } from './ui/supplyCard.js'
 import { createDeliveryMan, deliveryLook } from './entities/deliveryMan.js'
 import { createMachines } from './world/machines.js'
@@ -50,9 +53,12 @@ const FULL_STOCK = 90 // total units that make the display cases look packed
 const CHEAT_MONEY = 1000 // dev only: press F
 
 // options.clock: { speed, startHour } (developer URL params, see devParams.js)
+// options: { clock: dev clock params, save: a loaded save or null, onExit(): back to the title screen }
 export function createGame(screen, input, options = {}) {
   const room = createRoom(SHOP)
   const shop = createShopState()
+  const saved = options.save ?? null
+  if (saved) applySave(shop, saved)
   const characters = []
 
   // Collision: walls, furniture and other characters. The door is walkable for visitors
@@ -70,13 +76,14 @@ export function createGame(screen, input, options = {}) {
   const clerk = createClerk(SHOP.start, world)
   characters.push(clerk)
   const marker = createMarker()
-  const clock = createClock(options.clock)
+  const clock = createClock(saved ? { ...options.clock, startHour: saved.hours, startDay: saved.day } : options.clock)
   const hud = createHud(screen, shop, clock)
   const closedCard = createClosedCard(screen)
   const lightMap = createLightMap(screen)
   const viewButton = createCornerButton(screen, 'left')
-  const supplyButton = createCornerButton(screen, 'right')
+  const menu = createMenu(screen) // ☰: Inventario, Surtir, Bodega, Salvar, Salir
   const supplyCard = createSupplyCard(screen, { shop, clock })
+  const inventoryCard = createInventoryCard(screen, { shop })
   // Street view: the shop pauses and the clock stops while you look around the block.
   const street = createStreet(screen, { clock, shopOpen: () => !clock.over })
   let view = 'shop' // 'shop' | 'street'
@@ -91,7 +98,6 @@ export function createGame(screen, input, options = {}) {
     isOccupied: (x, y) => characters.some((c) => c.occupies(x, y)),
     clerkTile: () => clerk.tile,
   })
-  const bodegaButton = createCornerButton(screen, 'center')
   const bodega = createBodega(screen, {
     shop,
     api: {
@@ -664,7 +670,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !minigame && !card.visible && !supplyCard.visible && !bodega.visible && !confirm.visible
+  const canSwitchView = () => !minigame && !card.visible && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
 
   function handlePointer(e) {
     // Dev cheat: F adds money (only in `npm run dev`, never in a build).
@@ -685,6 +691,10 @@ export function createGame(screen, input, options = {}) {
       return
     }
     if (bodega.visible) return bodega.pointer(e)
+    if (inventoryCard.visible) {
+      if (e.type === 'down' && inventoryCard.tap(e.x, e.y) === 'surtir') supplyCard.open()
+      return
+    }
     if (supplyCard.visible) {
       if (e.type !== 'down') return
       const result = supplyCard.tap(e.x, e.y)
@@ -692,13 +702,9 @@ export function createGame(screen, input, options = {}) {
       if (result?.type === 'buyMachine') buyMachine(result.machine)
       return
     }
-    if (e.type === 'down' && view === 'shop' && canSwitchView() && bodegaButton.hit(e.x, e.y)) {
-      bodega.open()
-      return
-    }
-    if (e.type === 'down' && view === 'shop' && canSwitchView() && supplyButton.hit(e.x, e.y)) {
-      supplyCard.open()
-      return
+    if (e.type === 'down' && view === 'shop' && canSwitchView()) {
+      const choice = menu.tap(e.x, e.y)
+      if (choice) return onMenu(choice)
     }
     if (view === 'street') return street.pointer(e)
     if (e.type !== 'down') return
@@ -797,8 +803,9 @@ export function createGame(screen, input, options = {}) {
     hud.update(dt)
     supplyCard.update(dt)
     bodega.update(dt)
-    // Ordering supplies or arranging the bodega stops time: clock, customers and deliveries wait.
-    if (supplyCard.visible || bodega.visible) return
+    // Ordering supplies, arranging the bodega, the menu or a question stop time:
+    // clock, customers and deliveries wait.
+    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible) return
     updateDelivery(dt)
     updateRepair(dt)
     if (view === 'street') {
@@ -816,6 +823,7 @@ export function createGame(screen, input, options = {}) {
     // Closing time: once the last customer is gone, show the day's summary.
     if (clock.over && !closedCard.visible && !transaction && !jobs.length && characters.length === 1) {
       closedCard.show(clock.day, shop.money - moneyAtOpen)
+      save() // autosave between days
     }
     for (let i = timers.length - 1; i >= 0; i--) {
       if ((timers[i].t -= dt) <= 0) timers.splice(i, 1)[0].fn()
@@ -883,8 +891,7 @@ export function createGame(screen, input, options = {}) {
       street.draw(ctx, { topMin: BAR_H + 1 })
       hud.draw(ctx)
       viewButton.draw(ctx, 'Tienda')
-      supplyButton.hide()
-      bodegaButton.hide()
+      menu.hide()
       return
     }
     const cam = camera()
@@ -918,22 +925,73 @@ export function createGame(screen, input, options = {}) {
     hud.draw(ctx)
     tickets.draw(ctx, jobs)
     supplyCard.draw(ctx)
+    inventoryCard.draw(ctx)
     bodega.draw(ctx)
     closedCard.draw(ctx)
     confirm.draw(ctx)
     if (canSwitchView()) {
       viewButton.draw(ctx, 'Calle')
-      bodegaButton.draw(ctx, 'Bodega', 'O')
-      supplyButton.draw(ctx, 'Surtir', 'v')
+      menu.draw(ctx)
     } else {
       viewButton.hide()
-      bodegaButton.hide()
-      supplyButton.hide()
+      menu.hide()
     }
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+
+  // ---- Saving -----------------------------------------------------------------
+
+  // What goes in the save. Customers and open tickets aren't kept: a mid-day save
+  // resumes at that time with an empty shop; after closing it opens the next morning.
+  function snapshot() {
+    const nextMorning = clock.over
+    return {
+      day: nextMorning ? clock.day + 1 : clock.day,
+      hours: nextMorning ? SHIFT_START : clock.hours,
+      money: shop.money,
+      stock: Object.fromEntries(shop.inventory.map((i) => [i.id, i.stock])),
+      machines: shop.machines.map(({ uid, type, x, y, paid, status, wear, strikes }) => ({ uid, type, x, y, paid, status: status === 'broken' ? 'broken' : 'idle', wear, strikes })),
+      bodega: shop.bodega.map((b) => ({ ...b })),
+      delivery: shop.delivery && { supplier: shop.delivery.supplier.id, items: shop.delivery.items, hoursLeft: Math.max(0, shop.delivery.hoursLeft), arrived: ['inShop', 'dropped'].includes(shop.delivery.state) },
+      repair: shop.repair && { uid: shop.repair.uid, hoursLeft: shop.repair.state === 'onTheWay' ? Math.max(0, shop.repair.hoursLeft) : 0 },
+    }
+  }
+
+  function save() {
+    return writeSave(snapshot())
+  }
+
+  function onMenu(choice) {
+    if (choice === 'inventario') inventoryCard.open()
+    if (choice === 'surtir') supplyCard.open()
+    if (choice === 'bodega') bodega.open()
+    if (choice === 'salvar') hud.toast(save() ? 'Partida guardada' : 'No se pudo guardar')
+    if (choice === 'salir') {
+      const exit = () => options.onExit?.()
+      confirm.show('Salir', '¿Salvar antes de salir?', () => (save(), exit()), { onNo: exit, cancel: true })
+    }
+  }
+
+  // Delivered boxes in a loaded save wait by the door again.
+  if (shop.delivery?.state === 'dropped') {
+    boxes = room.addObject({ id: 'cajas', sprite: BOX_STACK, ...SHOP.deliveryDrops[0].box, interactable: true, use: ['up', 'down', 'left', 'right'] })
+  }
 
   return { update, render, inspect }
+}
+
+// Puts a loaded save into a fresh shop state (before the machines are placed).
+function applySave(shop, data) {
+  shop.money = data.money
+  for (const item of shop.inventory) if (item.id in data.stock) item.stock = data.stock[item.id]
+  shop.machines = data.machines.map((m) => ({ ...m }))
+  shop.bodega = data.bodega.map((b) => ({ ...b }))
+  const supplier = data.delivery && SUPPLIERS.find((x) => x.id === data.delivery.supplier)
+  if (supplier) {
+    const { items, hoursLeft, arrived } = data.delivery
+    shop.delivery = { supplier, items, hoursLeft, state: arrived ? 'dropped' : 'onTheWay' }
+  }
+  if (data.repair) shop.repair = { ...data.repair, state: 'onTheWay' }
 }

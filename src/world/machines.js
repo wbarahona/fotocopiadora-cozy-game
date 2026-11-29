@@ -36,10 +36,16 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     objects.delete(entry.uid)
   }
 
-  for (const { type, x, y } of shopDef.startMachines) {
-    const entry = { uid: nextUid++, type, x, y, paid: 0, status: 'idle', wear: 0, strikes: 0 }
-    shop.machines.push(entry)
-    addToRoom(entry)
+  // A loaded save already lists its machines; a new game starts with the shop's default ones.
+  if (shop.machines.length) {
+    for (const entry of shop.machines) addToRoom(entry)
+    nextUid = Math.max(0, ...shop.machines.map((e) => e.uid), ...shop.bodega.map((e) => e.uid)) + 1
+  } else {
+    for (const { type, x, y } of shopDef.startMachines) {
+      const entry = { uid: nextUid++, type, x, y, paid: 0, status: 'idle', wear: 0, strikes: 0 }
+      shop.machines.push(entry)
+      addToRoom(entry)
+    }
   }
 
   const inArea = (x, y) => {

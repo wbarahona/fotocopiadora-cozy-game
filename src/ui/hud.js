@@ -10,16 +10,22 @@ export const BAR_H = 14
 export function createHud(screen, shop, clock) {
   const gains = [] // { text, t, color }
   let time = 0
+  let toast = null // { text, t }
 
   return {
     gain(amount) {
       gains.push({ text: `+L${amount}`, t: FLOAT_TIME, color: 'v' })
+    },
+    // A short message under the top bar (e.g. "Partida guardada").
+    toast(text) {
+      toast = { text, t: 1.8 }
     },
     spend(amount) {
       gains.push({ text: `-L${amount}`, t: FLOAT_TIME, color: 'r' })
     },
     update(dt) {
       time += dt
+      if (toast && (toast.t -= dt) <= 0) toast = null
       for (const g of gains) g.t -= dt
       while (gains.length && gains[0].t <= 0) gains.shift()
     },
@@ -49,6 +55,13 @@ export function createHud(screen, shop, clock) {
       if (r) {
         drawSprite(ctx, WRENCH_ICON, ix, 4)
         drawText(ctx, r.state === 'onTheWay' ? `${Math.max(1, Math.ceil(r.hoursLeft * 60))}m` : 'Aquí', ix + 9, 1, 'w')
+      }
+
+      if (toast) {
+        const tw = textWidth(toast.text, { bold: true })
+        const tx = Math.floor((W - tw) / 2) - 6
+        fill(ctx, tx, BAR_H + 20, tw + 12, 13, 'k')
+        drawText(ctx, toast.text, tx + 6, BAR_H + 21, 'y', { bold: true })
       }
 
       const money = `L ${shop.money}`
