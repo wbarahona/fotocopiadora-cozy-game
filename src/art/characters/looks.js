@@ -58,9 +58,10 @@ export function lookPalette(look) {
 }
 
 // Which part types fit each body (customers are picked from these).
+// Men: short hair, t-shirt or polo, jeans. Women: long hair or ponytail, blouse/t-shirt/polo, jeans or skirt.
 export const STYLES = {
-  hombre: { hair: ['corto', 'corto', 'rapado', 'largo'], top: ['camiseta', 'polo'], bottom: ['jeans'] },
-  mujer: { hair: ['cola', 'largo', 'largo', 'rapado'], top: ['blusa', 'camiseta', 'polo'], bottom: ['jeans', 'falda'] },
+  hombre: { hair: ['corto', 'corto', 'rapado'], top: ['camiseta', 'polo'], bottom: ['jeans'] },
+  mujer: { hair: ['cola', 'largo'], top: ['blusa', 'blusa', 'camiseta', 'polo'], bottom: ['jeans', 'falda'] },
 }
 
 const pick = (list, rand) => list[Math.floor(rand() * list.length)]

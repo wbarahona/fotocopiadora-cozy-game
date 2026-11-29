@@ -1,0 +1,278 @@
+// Close-up copier minigame.
+// One-sided:  drag original to the glass corner → close lid → green button → all copies → open lid → done.
+// Two-sided:  for each copy: corner → close → button → (front) → open → tap to flip → close → button →
+//             (back) → open → one copy done; the original comes back for the next copy.
+import { fill, panel, contains, drawText, textWidth } from '../ui/draw.js'
+import { ORIGINALS } from '../data/catalog.js'
+
+const HEIGHT = 312 // layout height, centered on screen
+const SCAN_TIME = { bn: 0.35, color: 0.6, side: 0.8 } // seconds per pass
+const FLIP_TIME = 0.25
+const PAPER = { mediaCarta: { w: 48, h: 34 }, carta: { w: 48, h: 60 }, oficio: { w: 48, h: 76 }, card: { w: 30, h: 19 } }
+const COPY_SHEET = { mediaCarta: 18, carta: 24, oficio: 30 } // copy heights in the tray
+
+const HINTS = {
+  place: 'Ponga el original en la esquina.',
+  again: 'Otra copia: ponga el original.',
+  close: 'Baje la tapa.',
+  press: 'Presione el botón verde.',
+  scanFront: 'Copiando el frente...',
+  scanBack: 'Copiando el reverso...',
+  scan: 'Sacando copias...',
+  open: 'Suba la tapa.',
+  flip: 'Toque el papel para darle vuelta.',
+  remove: '¡Listo!',
+}
+
+export function createCopierGame(screen, { qty, color, twoSided = false, doc = 'carta', onDone }) {
+  const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
+  const body = { x: 12, y: oy + 24, w: 168, h: 170 }
+  const glass = { x: 28, y: oy + 40, w: 136, h: 92 }
+  const hingeY = oy + 34
+  const LID_MAX = 104
+  const button = { x: 128, y: oy + 156, w: 26, h: 26 }
+  const tray = { x: 40, y: oy + 200, w: 112, h: 30 }
+  const size = ORIGINALS[doc].size
+  const paperSize = doc === 'identidad' ? PAPER.card : PAPER[size]
+  const home = { x: Math.floor((screen.width - paperSize.w) / 2), y: oy + 236 }
+  const corner = { x: glass.x + 2, y: glass.y + 2 } // originals line up in the top-left corner
+
+  let step = 'place'
+  let side = 'front' // side of the original facing up for the player
+  let paper = { ...home }
+  let lid = 0 // 0 open … 1 closed
+  let drag = null // { what: 'paper' | 'lid', ox, oy, startLid }
+  let copies = 0
+  let scanT = 0
+  let pressed = 0
+  let time = 0
+  let endT = 0
+  let flipT = 0
+  let move = null // paper sliding { from, to, t, then }
+
+  const scanTime = twoSided ? SCAN_TIME.side : color ? SCAN_TIME.color : SCAN_TIME.bn
+  const lidHandle = () => ({ x: 72, y: hingeY + Math.round(LID_MAX * lid) - 8, w: 48, h: 16 })
+  const slide = (to, then) => (move = { from: { ...paper }, to, t: 0, then })
+
+  function lidClosed() {
+    if (step === 'close') step = 'press'
+  }
+
+  function lidOpened() {
+    if (step !== 'open') return
+    if (twoSided && side === 'front') {
+      step = 'flip'
+      return
+    }
+    // A copy (or all of them, one-sided) is done: the original comes off the glass.
+    if (twoSided) copies++
+    if (copies >= qty) {
+      step = 'remove'
+      slide({ x: screen.width + 10, y: paper.y })
+    } else {
+      step = 'again'
+      side = 'front'
+      slide({ ...home })
+    }
+  }
+
+  function pointer(e) {
+    if (e.type === 'down') {
+      const onPaper = contains({ ...paper, ...paperSize }, e.x, e.y)
+      if ((step === 'place' || step === 'again') && onPaper && !move) drag = { what: 'paper', ox: e.x - paper.x, oy: e.y - paper.y }
+      else if (step === 'flip' && onPaper && !flipT) flipT = FLIP_TIME
+      else if ((step === 'close' || step === 'open') && contains(lidHandle(), e.x, e.y))
+        drag = { what: 'lid', oy: e.y, startLid: lid }
+      else if (step === 'press' && contains(button, e.x, e.y)) {
+        pressed = 0.15
+        step = 'scan'
+        scanT = 0
+      }
+    } else if (e.type === 'move' && drag) {
+      if (drag.what === 'paper') paper = { x: e.x - drag.ox, y: e.y - drag.oy }
+      else lid = Math.min(1, Math.max(0, drag.startLid + (e.y - drag.oy) / LID_MAX))
+    } else if (e.type === 'up' && drag) {
+      if (drag.what === 'paper') {
+        const center = { x: paper.x + paperSize.w / 2, y: paper.y + paperSize.h / 2 }
+        if (contains(glass, center.x, center.y)) {
+          slide({ ...corner }) // snaps into the corner
+          step = 'close'
+        } else slide({ ...home })
+      } else {
+        lid = lid > 0.6 ? 1 : 0
+        if (lid === 1) lidClosed()
+        else lidOpened()
+      }
+      drag = null
+    }
+  }
+
+  function update(dt) {
+    time += dt
+    if (pressed > 0) pressed -= dt
+    if (move) {
+      move.t = Math.min(1, move.t + dt / 0.25)
+      const k = 1 - (1 - move.t) ** 2
+      paper = { x: move.from.x + (move.to.x - move.from.x) * k, y: move.from.y + (move.to.y - move.from.y) * k }
+      if (move.t === 1) move = null
+    }
+    if (flipT) {
+      const half = flipT > FLIP_TIME / 2
+      flipT = Math.max(0, flipT - dt)
+      if (half && flipT <= FLIP_TIME / 2) side = side === 'front' ? 'back' : 'front'
+      if (!flipT) step = 'close'
+    }
+    if (step === 'scan') {
+      scanT += dt
+      if (scanT >= scanTime) {
+        scanT -= scanTime
+        if (twoSided) step = 'open'
+        else if (++copies >= qty) step = 'open'
+      }
+    }
+    if (step === 'remove' && !move && (endT += dt) > 0.4) {
+      step = 'done'
+      onDone()
+    }
+  }
+
+  // ---- Drawing ----------------------------------------------------------------
+
+  // The original, front or back, squashed horizontally while flipping.
+  function drawOriginal(ctx, x, y) {
+    const { w, h } = paperSize
+    const squash = flipT ? Math.abs(flipT / FLIP_TIME - 0.5) * 2 : 1
+    const sw = Math.max(2, Math.round(w * squash))
+    const sx = Math.round(x + (w - sw) / 2)
+    y = Math.round(y)
+    const isCard = doc === 'identidad'
+    panel(ctx, sx, y, sw, h, isCard ? 'c' : 'w')
+    if (squash < 0.9) return
+    const line = (lx, ly, lw, c = 'G') => fill(ctx, sx + lx, y + ly, lw, 1, c)
+
+    if (isCard) {
+      fill(ctx, sx + 1, y + 1, w - 2, 3, 'b')
+      if (side === 'front') {
+        fill(ctx, sx + 3, y + 6, 8, 10, 'G')
+        fill(ctx, sx + 5, y + 8, 4, 4, 's')
+        fill(ctx, sx + 4, y + 7, 6, 2, 'h')
+        for (let i = 0; i < 4; i++) line(13, 7 + i * 3, i % 2 ? 10 : 14, 'B')
+      } else {
+        fill(ctx, sx + w - 11, y + 6, 8, 9, 'G')
+        fill(ctx, sx + w - 9, y + 8, 4, 5, 'g')
+        for (let i = 0; i < 9; i++) fill(ctx, sx + 3 + i * 2, y + 12, 1, 4, 'k')
+        line(3, 7, 12, 'B')
+      }
+      return
+    }
+    if (side === 'back') {
+      // Back pages: plain text.
+      for (let ly = 6; ly < h - 6; ly += 5) line(5, ly, ly % 2 ? w - 14 : w - 10)
+      return
+    }
+    if (doc === 'recibo') {
+      fill(ctx, sx + 1, y + 1, w - 2, 5, 'y')
+      for (let ly = 9; ly < h - 9; ly += 4) line(5, ly, 22)
+      line(30, h - 8, 12, 'k')
+      fill(ctx, sx + 38, y + 3, 6, 1, 'r')
+      return
+    }
+    // Letter, legal and certificates: header, text lines, signature, seals.
+    fill(ctx, sx + 1, y + 1, w - 2, 4, doc === 'partida' ? 'v' : 'B')
+    line(10, 8, w - 20, 'k')
+    const bottom = h - (doc === 'carta' ? 10 : 14)
+    for (let ly = 12; ly < bottom; ly += 4) line(5, ly, ly % 8 ? w - 12 : w - 16)
+    if (doc === 'partida' || doc === 'escritura' || doc === 'constancia') {
+      const c = doc === 'constancia' ? 'b' : 'r'
+      fill(ctx, sx + w - 14, y + h - 12, 8, 8, c)
+      fill(ctx, sx + w - 12, y + h - 10, 4, 4, 'w')
+    }
+    // signature squiggle
+    for (let i = 0; i < 10; i++) fill(ctx, sx + 6 + i, y + h - 7 + (i % 3 === 0 ? -1 : i % 3 === 1 ? 0 : 1), 1, 1, 'k')
+    if (doc === 'contrato' || doc === 'escritura') line(22, h - 6, 12, 'k')
+  }
+
+  function draw(ctx) {
+    const W = screen.width
+    fill(ctx, 0, 0, W, screen.height, 'k')
+    const hintKey = step === 'scan' ? (twoSided ? (side === 'front' ? 'scanFront' : 'scanBack') : 'scan') : step
+    const hint = HINTS[hintKey] ?? ''
+    drawText(ctx, hint, Math.floor((W - textWidth(hint)) / 2), oy + 6, 'w')
+
+    // Machine (shakes a little while scanning).
+    const scanning = step === 'scan'
+    const shake = scanning ? Math.round(Math.sin(time * 70)) : 0
+    const bx = body.x + shake
+    panel(ctx, bx, body.y, body.w, body.h, 'G')
+    fill(ctx, bx + 1, body.y + body.h - 4, body.w - 2, 3, 'g')
+
+    // Glass with the corner guide (arrow) and size marks.
+    panel(ctx, glass.x + shake - 2, glass.y - 2, glass.w + 4, glass.h + 4, 'K')
+    fill(ctx, glass.x + shake, glass.y, glass.w, glass.h, 'c')
+    fill(ctx, glass.x + shake, glass.y + glass.h - 20, glass.w, 20, 'C')
+    const gx = glass.x + shake - 2, gy = glass.y - 2
+    for (let i = 0; i < 5; i++) {
+      fill(ctx, gx + i, gy + i, 1, 1, 'y') // arrow into the corner
+      fill(ctx, gx + 1 + i, gy, 1, 1, 'y')
+      fill(ctx, gx, gy + 1 + i, 1, 1, 'y')
+    }
+    for (const mark of [PAPER.card.w, PAPER.carta.w]) fill(ctx, glass.x + shake + mark + 2, gy, 1, 2, 'g')
+    for (const mark of [PAPER.mediaCarta.h, PAPER.carta.h, PAPER.oficio.h]) fill(ctx, gx, glass.y + mark + 2, 2, 1, 'g')
+
+    // Original: on the glass it's under the lid; while dragged it's on top of everything.
+    const dragging = drag?.what === 'paper'
+    if (!dragging) drawOriginal(ctx, paper.x + (step !== 'place' && step !== 'again' ? shake : 0), paper.y)
+
+    // Lid hanging from the hinge; its height shows how closed it is.
+    const lidH = Math.round(LID_MAX * lid)
+    fill(ctx, bx + 10, hingeY - 4, body.w - 20, 5, 'K')
+    if (lidH > 0) {
+      panel(ctx, bx + 10, hingeY, body.w - 20, lidH + 2, 'g')
+      fill(ctx, bx + 11, hingeY + 1, body.w - 22, 2, 'G')
+    }
+    const hd = lidHandle()
+    const canDragLid = step === 'close' || step === 'open'
+    panel(ctx, hd.x + shake, hd.y + 4, hd.w, 8, canDragLid && Math.floor(time * 3) % 2 ? 'y' : 'K')
+
+    // Scan light: a bright bar sweeps under the glass; light leaks around the closed lid.
+    if (scanning) {
+      const k = scanT / scanTime
+      const lx = glass.x + shake + Math.round(k * (glass.w - 8))
+      const glow = color ? ['t', 'y', 'v', 'c'][Math.floor(time * 12) % 4] : 't'
+      const lidBottom = hingeY + lidH + 2
+      // Lit seam across the lid, following the bar.
+      fill(ctx, lx + 2, hingeY + 2, 4, lidH - 2, 'G')
+      fill(ctx, lx + 3, hingeY + 2, 2, lidH - 2, 'w')
+      // Glow spilling out at the hinge and under the front edge.
+      for (const [y0, dir] of [[hingeY - 1, -1], [lidBottom, 1]]) {
+        fill(ctx, lx - 6, y0 + dir * 2, 20, 2, 'y')
+        fill(ctx, lx - 3, y0 + dir, 14, 2, glow)
+        fill(ctx, lx, y0, 8, 1, 'w')
+      }    }
+
+    // Control panel: counter, mode, scan lamp and the green button.
+    panel(ctx, bx + 10, oy + 158, 86, 22, 'k')
+    drawText(ctx, `${copies} de ${qty}`, bx + 15, oy + 158, 'v', { bold: true })
+    drawText(ctx, `${color ? 'COLOR' : 'NEGRO'}${twoSided ? ' 2 CARAS' : ''}`, bx + 15, oy + 168, color ? 'y' : 'G')
+    panel(ctx, bx + 102, oy + 160, 6, 6, scanning && Math.floor(time * 10) % 2 ? 'y' : 'g')
+    const down = pressed > 0 ? 1 : 0
+    const ready = step === 'press'
+    panel(ctx, button.x + shake, button.y + down, button.w, button.h - down, ready && Math.floor(time * 3) % 2 ? 'v' : 'V')
+    fill(ctx, button.x + shake + 3, button.y + down + 3, button.w - 6, 3, 'v')
+
+    // Output tray with the copies.
+    panel(ctx, tray.x, tray.y, tray.w, tray.h, 'K')
+    const sheetH = COPY_SHEET[size]
+    for (let i = 0; i < copies; i++) {
+      const sx = tray.x + 34 + i, sy = tray.y + tray.h - sheetH - 3 - Math.min(i, 3)
+      panel(ctx, sx, sy, 30, sheetH, 'w')
+      fill(ctx, sx + 4, sy + 3, 8, 4, color ? 'r' : 'g')
+      for (let ly = sy + 9; ly < sy + sheetH - 3; ly += 4) fill(ctx, sx + 4, ly, 20, 1, 'G')
+    }
+    if (copies) drawText(ctx, `x${copies}`, tray.x + 6, tray.y + 9, 'w', { bold: true })
+
+    if (dragging) drawOriginal(ctx, paper.x, paper.y)
+  }
+
+  return { pointer, update, draw }
+}

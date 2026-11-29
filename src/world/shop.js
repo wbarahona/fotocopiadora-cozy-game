@@ -1,8 +1,8 @@
 // The photocopy shop interior: 12×14 tiles.
 import * as P from '../art/props.js'
 
-// Empty glass display case on the counter row; slots hold goods later (item: null = empty).
-const vitrina = (id, x) => ({
+// Glass display case on the counter row. shows: inventory items displayed inside.
+const vitrina = (id, x, shows) => ({
   id,
   sprite: P.DISPLAY_CASE,
   x,
@@ -10,7 +10,7 @@ const vitrina = (id, x) => ({
   w: 2,
   interactable: true,
   use: ['up', 'down'],
-  slots: P.DISPLAY_SLOTS.map((s) => ({ ...s, item: null })),
+  shows,
 })
 
 export const SHOP = {
@@ -33,7 +33,7 @@ export const SHOP = {
 
   start: { x: 3, y: 3, facing: 'down' },
 
-  // Customers appear in the doorway, the first one after this many seconds.
+  // Customers come in and leave through this doorway tile; the first one arrives after this many seconds.
   entrance: { x: 5, y: 13 },
   firstCustomerDelay: 2,
 
@@ -63,9 +63,9 @@ export const SHOP = {
         { sprite: P.PAPERS, dx: 18, dy: 2 },
       ],
     },
-    vitrina('vitrina-1', 3),
-    vitrina('vitrina-2', 5),
-    vitrina('vitrina-3', 7),
+    vitrina('vitrina-1', 3, ['resma']),
+    vitrina('vitrina-2', 5, ['cartulina-roja', 'cartulina-azul', 'cartulina-amarilla']),
+    vitrina('vitrina-3', 7, ['pluma-azul', 'pluma-roja', 'pluma-negra']),
     { id: 'garrafon', sprite: P.COOLER, x: 10, y: 9 },
     { id: 'banca', sprite: P.BENCH, x: 1, y: 12, w: 2, interactable: true, use: ['up', 'down', 'left', 'right'] },
   ],

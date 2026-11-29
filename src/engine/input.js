@@ -1,11 +1,29 @@
-// Tap input in game-pixel coordinates.
+// Pointer input in game-pixel coordinates: taps for the world/UI, drags for minigames.
 export function createInput(screen) {
-  const taps = []
-  screen.canvas.addEventListener('pointerdown', (e) => {
-    taps.push(screen.toGame(e.clientX, e.clientY))
+  const { canvas } = screen
+  const events = [] // { type: 'down' | 'move' | 'up', x, y }
+  let down = false
+
+  const push = (type, e) => events.push({ type, ...screen.toGame(e.clientX, e.clientY) })
+
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId)
+    down = true
+    push('down', e)
   })
+  canvas.addEventListener('pointermove', (e) => {
+    if (down) push('move', e)
+  })
+  const end = (e) => {
+    if (!down) return
+    down = false
+    push('up', e)
+  }
+  canvas.addEventListener('pointerup', end)
+  canvas.addEventListener('pointercancel', end)
+
   return {
-    // Returns and clears the taps since the last call.
-    consumeTaps: () => taps.splice(0),
+    // Returns and clears the pointer events since the last call.
+    consumeEvents: () => events.splice(0),
   }
 }

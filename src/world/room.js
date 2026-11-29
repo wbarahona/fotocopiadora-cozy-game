@@ -43,6 +43,7 @@ export function createRoom(def) {
     objects,
     inBounds,
     isSolid: (x, y) => !inBounds(x, y) || solid[y][x],
+    isDoor: (x, y) => inBounds(x, y) && tiles[y][x] === 'D',
     objectAt: (x, y) => objectAtTile.get(`${x},${y}`) ?? null,
 
     // Free tiles next to an object on the sides it can be used from,
@@ -67,11 +68,14 @@ export function createRoom(def) {
 
     // Objects are bottom-aligned to their footprint, so tall ones overlap the row above.
     sortY: (o) => (o.y + o.h) * TILE,
-    drawObject(ctx, o, cam) {
-      const x = cam.x + o.x * TILE
-      const y = cam.y + (o.y + o.h) * TILE - o.sprite.length
+    // Top-left screen pixel of an object's sprite.
+    objectPixel: (o, cam) => ({ x: cam.x + o.x * TILE, y: cam.y + (o.y + o.h) * TILE - o.sprite.length }),
+    // drawContents(ctx, o, x, y): optional extra drawing on top (e.g. goods in a display case).
+    drawObject(ctx, o, cam, drawContents) {
+      const { x, y } = this.objectPixel(o, cam)
       drawSprite(ctx, o.sprite, x, y)
       for (const d of o.decor) drawSprite(ctx, d.sprite, x + d.dx, y + d.dy)
+      drawContents?.(ctx, o, x, y)
     },
 
     // Things above the characters (ceiling fan).

@@ -136,10 +136,10 @@ export const DISPLAY_CASE = paint(32, 20, (g) => {
   g.rect(1, 17, 30, 2, 'O')
 })
 
-// Where goods sit inside a display case, in sprite pixels (2 rows × 3 spots on the glass top).
+// Where goods sit inside a display case (sprite pixels): 3 columns × 2 rows seen through the glass top.
 export const DISPLAY_SLOTS = [
-  { dx: 4, dy: 2 }, { dx: 13, dy: 2 }, { dx: 22, dy: 2 },
-  { dx: 4, dy: 6 }, { dx: 13, dy: 6 }, { dx: 22, dy: 6 },
+  { dx: 3, dy: 2 }, { dx: 12, dy: 2 }, { dx: 21, dy: 2 },
+  { dx: 3, dy: 6 }, { dx: 12, dy: 6 }, { dx: 21, dy: 6 },
 ]
 
 export const CASH_BOX = paint(14, 10, (g) => {

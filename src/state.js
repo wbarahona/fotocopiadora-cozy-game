@@ -1,0 +1,9 @@
+// The shop's money and stock for this session.
+import { INVENTORY, STARTING_MONEY } from './data/catalog.js'
+
+export function createShopState() {
+  return {
+    money: STARTING_MONEY,
+    inventory: INVENTORY.map((item) => ({ ...item, capacity: item.stock })), // capacity: a full display
+  }
+}

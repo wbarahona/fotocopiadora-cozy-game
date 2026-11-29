@@ -3,39 +3,46 @@ import { SHOP } from './world/shop.js'
 import { createClerk } from './entities/clerk.js'
 import { createMarker } from './entities/marker.js'
 import { createCustomer } from './entities/customer.js'
-import { randomLook } from './art/characters/looks.js'
+import { createShopState } from './state.js'
+import { createHud } from './ui/hud.js'
+import { createHelpCard } from './ui/helpCard.js'
+import { createCopierGame } from './minigames/copier.js'
+import { copyJobPrice } from './data/catalog.js'
+import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING } from './data/dialogue.js'
+import { drawSprite } from './engine/sprite.js'
+import { MINIS } from './art/items.js'
+import { DISPLAY_SLOTS } from './art/props.js'
 
 const BACKGROUND = '#1a1420'
+const NEXT_CUSTOMER_DELAY = 5
+const CARD_BELOW_ROW = 7 // the card sits below this room row, so the characters stay visible
 
 export function createGame(screen, input) {
   const room = createRoom(SHOP)
+  const shop = createShopState()
   const characters = []
 
-  // Collision: walls, furniture and other characters.
+  // Collision: walls, furniture and other characters. The door is walkable for customers.
   const world = {
-    isBlocked: (x, y, self) => room.isSolid(x, y) || characters.some((c) => c !== self && c.occupies(x, y)),
+    isBlocked: (x, y, self) =>
+      (room.isSolid(x, y) && !(self?.canUseDoor && room.isDoor(x, y))) ||
+      characters.some((c) => c !== self && c.occupies(x, y)),
   }
 
   const clerk = createClerk(SHOP.start, world)
   characters.push(clerk)
   const marker = createMarker()
-  let time = 0
-
-  // Customers come in through the door and go to a glass display case (never the register).
+  const hud = createHud(screen, shop)
+  const card = createHelpCard(screen)
   const counters = room.objects.filter((o) => o.id.startsWith('vitrina'))
-  let customerTimer = SHOP.firstCustomerDelay
+  const copier = room.objects.find((o) => o.id === 'fotocopiadora')
 
-  function spawnCustomer() {
-    const customer = createCustomer({
-      look: randomLook(Math.random, 'mujer'),
-      ...SHOP.entrance,
-      world,
-      room,
-      counters,
-      onReach: onInteract,
-    })
-    characters.push(customer)
-  }
+  let time = 0
+  let transaction = null // { customer, stage: 'offer' | 'sell' | 'copy', copiesDone }
+  let minigame = null
+  let customerTimer = SHOP.firstCustomerDelay
+  const timers = [] // { t, fn }
+  const later = (t, fn) => timers.push({ t, fn })
 
   // Room centered on screen; extra space stays dark.
   const camera = () => ({
@@ -43,18 +50,118 @@ export function createGame(screen, input) {
     y: Math.floor((screen.height - room.pixelHeight) / 2),
   })
 
-  // Interaction trigger: a character reached an object and is facing it.
-  // Starting point for speech bubbles and actions.
-  function onInteract(character, object) {
-    console.info('[interact]', character === clerk ? 'clerk' : 'character', '→', object.id)
+  // ---- Customers ------------------------------------------------------------
+
+  function spawnCustomer() {
+    characters.push(
+      createCustomer({ ...SHOP.entrance, world, room, counters, onReach: onInteract, onGiveUp, onGone: removeCustomer }),
+    )
   }
 
-  // The player wants to help a customer: the clerk goes across the counter from them.
+  // Customer ran out of patience: drop any card that was open for them.
+  function onGiveUp(customer) {
+    if (transaction?.customer === customer) {
+      transaction = null
+      card.close()
+    }
+  }
+
+  function removeCustomer(customer) {
+    characters.splice(characters.indexOf(customer), 1)
+    customerTimer = NEXT_CUSTOMER_DELAY
+  }
+
+  // ---- Transactions -----------------------------------------------------------
+
+  // The clerk reached a customer across the counter.
   function onHelp(helper, customer) {
-    console.info('[help]', helper === clerk ? 'clerk' : 'character', '→', customer.request)
+    if (!transaction) {
+      transaction = { customer, stage: 'offer', copiesDone: false }
+      card.open(customer, shop.inventory)
+      clerk.say(randomLine(CLERK_OFFER), 2)
+    } else if (transaction.customer === customer && transaction.stage === 'copy') {
+      if (transaction.copiesDone) finish(copyJobPrice(customer.request))
+      else customer.say(randomLine(STILL_WAITING), 2)
+    }
+  }
+
+  function onCardAction(action) {
+    const { customer } = transaction
+    const want = customer.request
+    if (action.type === 'accept') {
+      customer.patiencePaused = true
+      customer.setEmote(null)
+      if (want.type === 'compra') {
+        transaction.stage = 'sell'
+        card.setMode('sell')
+      } else {
+        transaction.stage = 'copy'
+        card.setMode('copy', 'Vaya a la fotocopiadora.')
+      }
+    } else if (action.type === 'reject') {
+      // Clerk apologizes for the reason, the customer answers and leaves.
+      customer.state = 'served'
+      customer.setEmote(null)
+      card.close()
+      clerk.say(randomLine(CLERK_SORRY[rejectReason(want)]), 2.2)
+      later(1.4, () => customer.say(randomLine(REJECTED), 2.5))
+      later(2.6, () => customer.leave())
+      transaction = null
+    } else if (action.type === 'sell') {
+      action.item.stock -= want.qty
+      finish(want.qty * action.item.price)
+    }
+  }
+
+  function rejectReason(want) {
+    if (want.type === 'servicio') return 'servicio'
+    if (want.type !== 'compra') return 'otro'
+    const item = shop.inventory.find((i) => i.id === want.item)
+    if (!item) return 'noVende'
+    if (item.stock === 0) return 'agotado'
+    if (item.stock < want.qty) return 'insuficiente'
+    return 'otro'
+  }
+
+  // Customer pays, both say thanks, customer leaves.
+  function finish(amount) {
+    const { customer } = transaction
+    transaction = null
+    customer.state = 'served'
+    customer.setEmote(null)
+    shop.money += amount
+    hud.gain(amount)
+    card.close()
+    customer.say(randomLine(CUSTOMER_THANKS), 2)
+    later(1, () => clerk.say(randomLine(CLERK_THANKS), 2))
+    later(1.6, () => customer.leave())
+  }
+
+  function startCopying() {
+    const { qty, color, twoSided, doc } = transaction.customer.request
+    minigame = createCopierGame(screen, {
+      qty,
+      color,
+      twoSided,
+      doc,
+      onDone: () => {
+        minigame = null
+        transaction.copiesDone = true
+        card.setHint(`Entréguele las copias a ${transaction.customer.name}.`)
+      },
+    })
+  }
+
+  // ---- World taps -------------------------------------------------------------
+
+  // Interaction trigger: a character reached an object and is facing it.
+  function onInteract(character, object) {
+    console.info('[interact]', character === clerk ? 'clerk' : 'character', '→', object.id)
+    if (character === clerk && object === copier && transaction?.stage === 'copy' && !transaction.copiesDone) startCopying()
   }
 
   function helpCustomer(customer) {
+    if (transaction && transaction.customer !== customer) return
     customer.stopTalking()
     const { x, y } = customer.tile
     marker.show(x, y)
@@ -73,7 +180,7 @@ export function createGame(screen, input) {
       .sort((a, b) => b.pixel().py - a.pixel().py)[0]
   }
 
-  function handleTap(wx, wy) {
+  function handleWorldTap(wx, wy) {
     const customer = customerAt(wx, wy)
     if (customer) return helpCustomer(customer)
     const tx = Math.floor(wx / TILE)
@@ -90,26 +197,56 @@ export function createGame(screen, input) {
     }
   }
 
+  function handlePointer(e) {
+    if (minigame) return minigame.pointer(e)
+    if (e.type !== 'down') return
+    const result = card.tap(e.x, e.y)
+    if (result && result !== 'consumed') return onCardAction(result)
+    if (result === 'consumed' || card.modal) return
+    const cam = camera()
+    handleWorldTap(e.x - cam.x, e.y - cam.y)
+  }
+
+  // Goods inside a display case, matching the real stock: each item gets an equal share of
+  // the slots, filled in proportion to how much is left.
+  function drawCaseGoods(ctx, o, x, y) {
+    if (!o.shows) return
+    const per = Math.floor(DISPLAY_SLOTS.length / o.shows.length)
+    o.shows.forEach((id, i) => {
+      const item = shop.inventory.find((it) => it.id === id)
+      const visible = item.stock > 0 ? Math.ceil((item.stock / item.capacity) * per) : 0
+      for (let k = 0; k < visible; k++) {
+        const slot = DISPLAY_SLOTS[o.shows.length === 1 ? k : i + k * o.shows.length]
+        if (slot) drawSprite(ctx, MINIS[id], x + slot.dx, y + slot.dy)
+      }
+    })
+  }
+
+  // ---- Loop -------------------------------------------------------------------
+
   function update(dt) {
     time += dt
-    const cam = camera()
-
-    for (const tap of input.consumeTaps()) {
-      handleTap(tap.x - cam.x, tap.y - cam.y)
-    }
+    for (const e of input.consumeEvents()) handlePointer(e)
 
     if (customerTimer !== null && (customerTimer -= dt) <= 0) {
       customerTimer = null
       spawnCustomer()
     }
+    for (let i = timers.length - 1; i >= 0; i--) {
+      if ((timers[i].t -= dt) <= 0) timers.splice(i, 1)[0].fn()
+    }
 
-    for (const c of characters) c.update(dt)
+    for (const c of [...characters]) c.update(dt)
     marker.update(dt)
     if (marker.tile && !clerk.busy) marker.hide()
+    hud.update(dt)
+    card.update(dt)
+    minigame?.update(dt)
   }
 
   function render() {
     const { ctx, width, height } = screen
+    if (minigame) return minigame.draw(ctx)
     const cam = camera()
 
     ctx.fillStyle = BACKGROUND
@@ -119,14 +256,19 @@ export function createGame(screen, input) {
     marker.draw(ctx, cam)
 
     // Y-sort furniture and characters (by the bottom of their tile) so they overlap correctly.
-    const drawables = room.objects.map((o) => ({ y: room.sortY(o), draw: () => room.drawObject(ctx, o, cam) }))
+    const drawables = room.objects.map((o) => ({ y: room.sortY(o), draw: () => room.drawObject(ctx, o, cam, drawCaseGoods) }))
     for (const c of characters) drawables.push({ y: c.pixel().py + TILE, draw: () => c.draw(ctx, cam) })
     drawables.sort((a, b) => a.y - b.y)
     for (const d of drawables) d.draw()
 
     room.drawCeiling(ctx, cam, time)
     for (const c of characters) c.drawBubble(ctx, cam, width)
+    hud.draw(ctx, cam.y)
+    card.draw(ctx, cam.y + CARD_BELOW_ROW * TILE + 6)
   }
 
-  return { update, render }
+  // Read-only peek at the game state (for dev tools and tests).
+  const inspect = () => ({ shop, characters, clerk, transaction, card, minigame, camera: camera() })
+
+  return { update, render, inspect }
 }

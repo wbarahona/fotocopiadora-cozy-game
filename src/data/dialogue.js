@@ -1,54 +1,190 @@
-// What customers say, in Honduran Spanish.
+// What people say, in Honduran Spanish, and how customer requests are made.
+import { GOODS, ORIGINALS } from "./catalog.js";
+
+const pick = (list, rand) => list[Math.floor(rand() * list.length)];
+const between = (min, max, rand) => min + Math.floor(rand() * (max - min + 1));
+const NUMBER_WORDS = { 2: "dos", 3: "tres" };
+const count = (n) => NUMBER_WORDS[n] ?? String(n);
+
+export const NAMES = {
+  mujer: [
+    "María",
+    "Karla",
+    "Yessenia",
+    "Dania",
+    "Gaby",
+    "Lupita",
+    "Doña Tere",
+    "Doña Chepita",
+    "Sofía",
+    "Mirna",
+    "Glenda",
+    "Ana",
+  ],
+  hombre: [
+    "José",
+    "Carlos",
+    "Kevin",
+    "Wilmer",
+    "Don Chema",
+    "Don Beto",
+    "Luis",
+    "Óscar",
+    "Javier",
+    "Marvin",
+    "Edwin",
+    "Melvin",
+  ],
+};
 
 export const GREETINGS = [
-  '¡Buenas!',
-  '¡Buenas, buenas!',
-  '¡Ideay! ¿Cómo está?',
-  'Buenas, ¿qué tal?',
-  '¡Hola, buenas!',
-  '¡Qué onda!',
-  'Buenas, con permiso.',
-  '¡Buenas! ¿Está abierto?',
-]
+  "¡Buenas!",
+  "¡Buenas, buenas!",
+  "¡Ajá vos! ¿Cómo estás?",
+  "Buenas, ¿qué tal?",
+  "¡Hola, buenas!",
+  "¡Qué onda!",
+  "Buenas, con permiso.",
+  "¡Buenas! ¿Está abierto?",
+  "Hola buenas...",
+];
 
-// Copy jobs. {n} becomes a number.
-const COPY_JOBS = [
-  '¿Me saca {n} copias de la identidad?',
-  'Ocupo imprimir un trabajo, fíjese.',
-  '¿Me escanea este papel, porfa?',
-  'Una copia a color, ¿cuánto sale?',
-  '¿Me empasta este trabajo?',
-  'Ocupo {n} copias de esto, porfa.',
-  '¿Me imprime unas fotos?',
-]
+export const CUSTOMER_THANKS = [
+  "¡Gracias!",
+  "¡Muchas gracias!",
+  "¡Gracias, nos vemos!",
+  "¡Va, gracias!",
+  "¡Gracias, muy amable!",
+];
+export const CLERK_THANKS = [
+  "¡A la orden!",
+  "¡Gracias a usted!",
+  "¡Vuelva pronto!",
+  "¡Con mucho gusto!",
+];
+export const CLERK_OFFER = [
+  "¿En qué le puedo ayudar?",
+  "Dígame, ¿qué ocupa?",
+  "A la orden, ¿qué ocupa?",
+];
+export const REJECTED = [
+  "Ah, bueno, otro día será.",
+  "Ni modo, gracias.",
+  "Ay, qué lástima.",
+  "Bueno, voy a buscar a otro lado.",
+];
+// Clerk apologies when rejecting, by reason.
+export const CLERK_SORRY = {
+  noVende: [
+    "Fíjese que no vendo eso, disculpe.",
+    "Disculpe, eso no lo manejo.",
+  ],
+  agotado: [
+    "Fíjese que se me terminó, disculpe.",
+    "Disculpe, ahorita no me queda.",
+  ],
+  insuficiente: [
+    "Disculpe, ahorita no tengo suficiente.",
+    "Fíjese que no me alcanza, disculpe.",
+  ],
+  servicio: [
+    "Disculpe, mi fotocopiadora no hace eso.",
+    "Fíjese que todavía no hago eso, disculpe.",
+  ],
+  otro: ["Disculpe, ahorita no le puedo ayudar."],
+};
+export const IMPATIENT = [
+  "¿Me van a atender?",
+  "Ay, ¿qué pasó pues?",
+  "¿Hay alguien?",
+  "Púchica, qué tardado.",
+  "Como que desayunó tortuga...",
+];
+export const ANGRY_LEAVING = [
+  "¡Ya me voy, pues!",
+  "¡Qué mal servicio!",
+  "¡Ni me atendieron!",
+  "¡Qué mal, me voy!",
+  "¡No vuelvo más!",
+];
+export const STILL_WAITING = [
+  "¿Ya están mis copias?",
+  "¿Cómo van mis copias?",
+  "¿Ya me van a atender?",
+  "¿Qué pasó con mis copias?",
+  "Vaya jodincho ¿Qué pasó?",
+];
 
-// Office goods, as you'd ask for them.
-const ITEMS = [
-  'una pluma azul',
-  'una pluma negra',
-  'tape',
-  'un fólder manila',
-  'un sobre manila',
-  'cartulina',
-  'papel bond',
-  'un cuaderno',
-  'grapas',
-  'una grapadora',
-  'resistol',
-  'un borrador',
-  'un sacapuntas',
-  'un marcador',
-  'clips',
-]
+const ITEM_TEMPLATES = [
+  "¿Tiene {item}?",
+  "Ocupo {item}, porfa.",
+  "Deme {item}, fíjese.",
+  "¿Vende {item}?",
+  "¿No tendrá {item}?",
+];
+// {copies} = "dos copias", {doc} = "la identidad", {sides} = " de los dos lados" or "".
+const COPY_TEMPLATES = {
+  bn: [
+    "¿Me saca {copies} de {doc}{sides}?",
+    "Ocupo {copies} de {doc}{sides}, porfa.",
+    "Deme {copies} de {doc}{sides}, fíjese.",
+  ],
+  color: [
+    "Ocupo {copies} a color de {doc}{sides}.",
+    "¿Me saca {copies} a color de {doc}{sides}?",
+  ],
+};
+const TWO_SIDED = [" de los dos lados", " por ambos lados", " a doble cara"];
+// Services the basic copier can't do yet (upgrades later).
+const SERVICES = [
+  "Ocupo imprimir un trabajo, fíjese.",
+  "¿Me escanea este papel, porfa?",
+  "¿Me empasta este trabajo?",
+  "¿Me imprime unas fotos?",
+];
 
-// {item} becomes one of the goods above.
-const ITEM_REQUESTS = ['¿Tiene {item}?', 'Ocupo {item}, porfa.', 'Deme {item}, fíjese.', '¿Vende {item}?', '¿No tendrá {item}?']
+const copiesText = (n) => (n === 1 ? "una copia" : `${count(n)} copias`);
 
-const pick = (list, rand) => list[Math.floor(rand() * list.length)]
-
-export const randomGreeting = (rand = Math.random) => pick(GREETINGS, rand)
-
+// A request: { type: 'compra' | 'copia' | 'servicio', text, ... }
+//   compra:   { item: inventory id or null, qty }
+//   copia:    { doc, color, twoSided, qty }
 export function randomRequest(rand = Math.random) {
-  if (rand() < 0.5) return pick(COPY_JOBS, rand).replace('{n}', String(2 + Math.floor(rand() * 9)))
-  return pick(ITEM_REQUESTS, rand).replace('{item}', pick(ITEMS, rand))
+  const roll = rand();
+  if (roll < 0.45) {
+    // Mostly things the shop sells, sometimes things it doesn't.
+    const sold = GOODS.filter((g) => g.id);
+    const good =
+      rand() < 0.7
+        ? pick(sold, rand)
+        : pick(
+            GOODS.filter((g) => !g.id),
+            rand,
+          );
+    const qty = between(1, good.max, rand);
+    const item = qty === 1 ? good.one : good.many.replace("{n}", count(qty));
+    return {
+      type: "compra",
+      item: good.id,
+      qty,
+      text: pick(ITEM_TEMPLATES, rand).replace("{item}", item),
+    };
+  }
+  if (roll < 0.85) {
+    // IDs are copied front and back most of the time; other papers sometimes.
+    const others = Object.keys(ORIGINALS).filter((d) => d !== "identidad");
+    const doc = rand() < 0.3 ? "identidad" : pick(others, rand);
+    const twoSided = rand() < (doc === "identidad" ? 0.8 : 0.2);
+    const color = rand() < 0.3;
+    const qty = twoSided ? between(1, 3, rand) : between(1, 10, rand);
+    const text = pick(COPY_TEMPLATES[color ? "color" : "bn"], rand)
+      .replace("{copies}", copiesText(qty))
+      .replace("{doc}", ORIGINALS[doc].label)
+      .replace("{sides}", twoSided ? pick(TWO_SIDED, rand) : "");
+    return { type: "copia", doc, color, twoSided, qty, text };
+  }
+  return { type: "servicio", text: pick(SERVICES, rand) };
 }
+
+export const randomLine = (list, rand = Math.random) => pick(list, rand);
+export const randomGreeting = (rand = Math.random) => pick(GREETINGS, rand);
+export const randomName = (body, rand = Math.random) => pick(NAMES[body], rand);

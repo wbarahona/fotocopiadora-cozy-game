@@ -5,6 +5,8 @@ import { TILE } from '../world/room.js'
 import { findPath, closestReachable } from '../world/pathfinding.js'
 import { buildCharacter, FEET_Y } from '../art/characters/index.js'
 import { createBubble } from './bubble.js'
+import { ANGRY_MARK } from '../art/items.js'
+import { PALETTE } from '../art/palette.js'
 
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
 
@@ -23,6 +25,8 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
   let onArrive = null
   let stride = 0 // alternates walk frames
   const bubble = createBubble()
+  let emote = null // 'angry' | null
+  let emoteTime = 0
 
   const blocked = (tx, ty) => world.isBlocked(tx, ty, self)
 
@@ -112,9 +116,14 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
     stopTalking() {
       bubble.clear()
     },
+    // Small mark over the head ('angry'), or null to remove it.
+    setEmote(kind) {
+      emote = kind
+    },
 
     update(dt) {
       bubble.update(dt)
+      emoteTime += dt
       if (!move) {
         if (!startNextStep()) {
           if (target) arrive()
@@ -149,7 +158,13 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
     // Drawn after the world so bubbles are always on top.
     drawBubble(ctx, cam, screenWidth) {
       const { px, py } = self.pixel()
-      bubble.draw(ctx, cam.x + px + TILE / 2, cam.y + py + TILE - FEET_Y + HEAD_TOP, screenWidth)
+      const headY = cam.y + py + TILE - FEET_Y + HEAD_TOP
+      if (emote === 'angry') {
+        // Pulsing mark beside the top of the head.
+        const pop = Math.floor(emoteTime * 4) % 2
+        drawSprite(ctx, ANGRY_MARK, cam.x + px + 11 - pop, headY + 1 - pop, PALETTE)
+      }
+      bubble.draw(ctx, cam.x + px + TILE / 2, headY, screenWidth)
     },
   }
   return self
