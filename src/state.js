@@ -10,5 +10,6 @@ export function createShopState() {
     bodega: [], // stored: { uid, type, paid, wear, strikes }
     repair: null, // técnico on the way: { uid, hoursLeft, state }
     dirt: {}, // dirty floor tiles: { 'x,y': level 1-3 }
+    signOut: false, // the sidewalk sign is out (brought in at closing)
   }
 }

@@ -111,3 +111,53 @@ export const SPARKLE = [
     for (const [x, y] of [[1, 1], [5, 1], [1, 5], [5, 5]]) g.px(x, y, 'w')
   }),
 ]
+
+// ---- Sidewalk sign ("rótulo" de caballete): two boards opening into an A, half a person tall.
+// No letters fit at this size: a colored band, lines that suggest text and a little copier.
+const signFace = (g, x, y, w, h) => {
+  g.box(x, y, w, h, 'w', 'k')
+  g.rect(x + 1, y + 1, w - 2, 3, 'r') // header band
+  for (let i = 0; i < 3; i++) g.hline(x + 2, y + 6 + i * 2, w - 4 - (i % 2) * 2, 'B') // "text"
+  g.rect(x + 2, y + h - 5, 4, 3, 'G') // tiny copier
+  g.hline(x + 2, y + h - 5, 4, 'K')
+}
+
+// Folded and leaning on the wall, inside the shop by the door.
+export const SIGN_FOLDED = paint(12, 18, (g) => {
+  g.rect(9, 1, 2, 16, 'g') // the back board's edge, behind
+  signFace(g, 1, 0, 9, 16)
+  g.hline(2, 16, 9, 'k')
+  g.hline(1, 17, 10, 'Q') // shadow on the floor
+})
+
+// Where it stands when it's outside: nothing left but a faint mark on the floor.
+export const SIGN_SPOT = paint(12, 18, (g) => g.hline(2, 17, 8, 'F'))
+
+// Open on the sidewalk (street view, 3/4): the back board peeks over the front one, feet apart.
+export const SIGN_OPEN = paint(14, 20, (g) => {
+  g.box(2, 0, 10, 6, 'G', 'k') // back board's top, behind the hinge
+  g.hline(3, 1, 8, 'g')
+  signFace(g, 1, 3, 12, 15)
+  g.px(1, 18, 'k') // front feet
+  g.px(12, 18, 'k')
+  g.hline(1, 19, 12, 'N') // shadow
+})
+
+// Reminder bubble with a little sign: take it out!
+export const SIGN_BUBBLE = paint(11, 12, (g) => {
+  g.box(0, 0, 11, 10, 'w')
+  for (const [x, y] of [[0, 0], [10, 0], [0, 9], [10, 9]]) g.px(x, y, '.')
+  g.rect(4, 9, 3, 1, 'w')
+  g.px(5, 10, 'w')
+  g.px(4, 10, 'k')
+  g.px(6, 10, 'k')
+  g.px(5, 11, 'k')
+  g.box(3, 2, 5, 6, 'w', 'k')
+  g.hline(4, 3, 3, 'r')
+  g.hline(4, 5, 3, 'B')
+  g.px(3, 8, 'k')
+  g.px(7, 8, 'k')
+})
+
+// The folded sign in the clerk's hands.
+export const SIGN_CARRIED = SIGN_FOLDED

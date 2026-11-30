@@ -228,6 +228,11 @@ export const JOB_ICONS = {
     g.hline(1, 4, 6, 'c')
     g.box(2, 0, 4, 4, 'y') // USB
   }),
+  cover: paint(8, 8, (g) => {
+    g.box(0, 0, 8, 8, 'R')
+    g.vline(1, 1, 6, 'k')
+    g.hline(2, 3, 5, 'y')
+  }),
   bind: paint(8, 8, (g) => {
     g.box(1, 0, 7, 8, 'w')
     for (let y = 1; y < 8; y += 2) g.px(0, y, 'b')

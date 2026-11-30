@@ -100,7 +100,24 @@ export const MUEBLE = paint(16, 20, (g) => {
 })
 
 const MACHINES_DECOR = new Set(['planta', 'garrafon', 'trapeador', 'banca', 'ventilador', 'basurero', 'palmera', 'revistero'])
-const BY_TYPE = { computadora: PC, escaner: SCANNER, encuadernadora: BINDER, mueble: MUEBLE }
+// Hard cover press (empastadora): a cabinet with a press plate, its screw wheel on top and a
+// little pot of hot glue on the side.
+export const EMPASTADORA = paint(16, 26, (g) => {
+  g.box(1, 13, 14, 13, 'K') // cabinet
+  g.hline(2, 14, 12, 'g')
+  g.rect(3, 18, 10, 5, 'N')
+  g.hline(3, 18, 10, 'k')
+  g.box(2, 9, 12, 5, 'G') // press plate
+  g.hline(3, 10, 10, 'w')
+  g.vline(7, 3, 6, 'K') // screw
+  g.vline(8, 3, 6, 'g')
+  g.box(3, 1, 10, 3, 'r') // wheel
+  g.hline(4, 2, 8, 'R')
+  g.box(11, 15, 4, 4, 'O') // glue pot
+  g.hline(12, 15, 2, 'u')
+})
+
+const BY_TYPE = { computadora: PC, escaner: SCANNER, encuadernadora: BINDER, mueble: MUEBLE, empastadora: EMPASTADORA }
 // entry: optional, for decorations that change (plant days, mop held, the fan spinning).
 export const machineSprite = (type, status = 'idle', entry) => {
   if (MACHINES_DECOR.has(type)) return decorSprite(type, entry)

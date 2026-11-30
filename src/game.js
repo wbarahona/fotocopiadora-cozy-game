@@ -17,7 +17,7 @@ import { BAR_H } from './ui/hud.js'
 import { createClock, LAST_CUSTOMER, SHIFT_START } from './world/clock.js'
 import { sampleLighting, createLightMap, lightCone, rgb } from './world/lighting.js'
 import { TUBE, WINDOW_GLASS } from './art/props.js'
-import { MOP_HELD, DIRT, DROP_BUBBLE, WATERING_CAN, CUP, SPARKLE } from './art/chores.js'
+import { MOP_HELD, DIRT, DROP_BUBBLE, WATERING_CAN, CUP, SPARKLE, SIGN_FOLDED, SIGN_SPOT, SIGN_BUBBLE, SIGN_CARRIED } from './art/chores.js'
 import { createHelpCard } from './ui/helpCard.js'
 import { createCopierGame } from './minigames/copier.js'
 import { copyJobPrice, SUPPLIERS } from './data/catalog.js'
@@ -26,10 +26,11 @@ import { createDeliveryMan, deliveryLook } from './entities/deliveryMan.js'
 import { createMachines } from './world/machines.js'
 import { createBodega } from './ui/bodega.js'
 import { createPrintGame } from './minigames/printJob.js'
-import { MACHINES, isDecor, PRINT_PRICE, PRINT_SECONDS_PER_PAGE, SCAN_PRICE, PLOT_PRICE, bindPrice, WARN_AT, STRIKES_TO_BREAK, MIN_WEAR_TO_SERVICE, REPAIR_HOURS, MAINTENANCE_TASKS, repairCost } from './data/machines.js'
+import { MACHINES, isDecor, PRINT_PRICE, PRINT_SECONDS_PER_PAGE, SCAN_PRICE, PLOT_PRICE, bindPrice, hardcoverPrice, WARN_AT, STRIKES_TO_BREAK, MIN_WEAR_TO_SERVICE, REPAIR_HOURS, MAINTENANCE_TASKS, repairCost } from './data/machines.js'
 import { createScanGame } from './minigames/scanJob.js'
 import { createCardPayment } from './minigames/cardPayment.js'
 import { createBindGame } from './minigames/bindJob.js'
+import { createCoverGame } from './minigames/coverJob.js'
 import { createPlotGame } from './minigames/plotJob.js'
 import { createMaintenanceGame } from './minigames/maintenance.js'
 import { createConfirm } from './ui/confirm.js'
@@ -92,7 +93,7 @@ export function createGame(screen, input, options = {}) {
   const supplyCard = createSupplyCard(screen, { shop, clock })
   const inventoryCard = createInventoryCard(screen, { shop })
   // Street view: the shop pauses and the clock stops while you look around the block.
-  const street = createStreet(screen, { clock, shopOpen: () => !clock.over })
+  const street = createStreet(screen, { clock, shopOpen: () => !clock.over, signOut: () => shop.signOut })
   let view = 'shop' // 'shop' | 'street'
   let moneyAtOpen = shop.money
   const card = createHelpCard(screen)
@@ -127,10 +128,10 @@ export function createGame(screen, input, options = {}) {
   let time = 0
   let transaction = null // the open card: { customer, stage: 'offer' | 'sell' }
   // Accepted service jobs (tickets). status: todo → (queued) → working → ready → held (in the clerk's hands).
-  const jobs = [] // { customer, kind: 'copy' | 'print' | 'scan' | 'bind' | 'plot', status }
+  const jobs = [] // { customer, kind: 'copy' | 'print' | 'scan' | 'bind' | 'cover' | 'plot', status }
   const tickets = createTickets()
   const speech = createSpeech() // customers talk one at a time
-  const JOB_KIND = { copia: 'copy', impresion: 'print', escaneo: 'scan', encuadernado: 'bind', ploteo: 'plot' }
+  const JOB_KIND = { copia: 'copy', impresion: 'print', escaneo: 'scan', encuadernado: 'bind', empastado: 'cover', ploteo: 'plot' }
   let minigame = null
   // Seconds until the next customer may come in. It restarts when a customer leaves,
   // with a gap that depends on the time of day (src/data/traffic.js).
@@ -165,7 +166,7 @@ export function createGame(screen, input, options = {}) {
     dirtyFloor()
     speech.forget(customer)
     characters.splice(characters.indexOf(customer), 1)
-    customerTimer = nextGap(clock.hours) // the shop stays empty a while before the next one
+    customerTimer = nextGap(clock.hours) * (shop.signOut ? SIGN_GAP : 1) // the shop stays empty a while (less with the sign out)
   }
   const customers = () => characters.filter((c) => c.request)
 
@@ -229,14 +230,14 @@ export function createGame(screen, input, options = {}) {
   const hasPrinting = () => has('pc') && has('printer')
   // Services the shop can offer now (customers ask for those more often).
   const canDo = (type) =>
-    ({ impresion: hasPrinting(), escaneo: has('scanner') && has('pc'), encuadernado: has('binder'), ploteo: has('plotter') && has('pc') })[type] ?? false
+    ({ impresion: hasPrinting(), escaneo: has('scanner') && has('pc'), encuadernado: has('binder'), empastado: has('hardcover'), ploteo: has('plotter') && has('pc') })[type] ?? false
 
   const servicePrice = (want) =>
-    want.type === 'escaneo' ? want.pages * SCAN_PRICE : want.type === 'encuadernado' ? bindPrice(want.pages) : want.qty * PLOT_PRICE[want.kind]
+    want.type === 'escaneo' ? want.pages * SCAN_PRICE : want.type === 'encuadernado' ? bindPrice(want.pages) : want.type === 'empastado' ? hardcoverPrice(want.pages) : want.qty * PLOT_PRICE[want.kind]
 
   // null if the shop can take the job, or why not (shown on the card).
   // The kind of machine a request needs, and whether every one of those is broken.
-  const NEEDS = { copia: 'copier', impresion: 'printer', escaneo: 'scanner', encuadernado: 'binder', ploteo: 'plotter' }
+  const NEEDS = { copia: 'copier', impresion: 'printer', escaneo: 'scanner', encuadernado: 'binder', empastado: 'hardcover', ploteo: 'plotter' }
   const allBroken = (want) => {
     const kind = NEEDS[want.type]
     return kind && machines.ofKind(kind).length > 0 && !has(kind)
@@ -244,8 +245,8 @@ export function createGame(screen, input, options = {}) {
 
   function whyNot(want) {
     if (want.type === 'servicio') return 'Todavía no hago eso.'
-    if (want.type === 'empastado') return 'Todavía no hago empastados.'
     if (allBroken(want)) return 'La máquina está arruinada.'
+    if (want.type === 'empastado' && !canDo('empastado')) return 'Ocupa una empastadora.'
     if (want.type === 'copia' && !machines.ofKind('copier').length) return 'No hay fotocopiadora en la tienda.'
     if (want.type === 'copia' && want.color && !hasColorCopier()) return 'Ocupa una copiadora a color.'
     if (want.type === 'impresion' && !hasPrinting()) return 'Ocupa computadora e impresora.'
@@ -257,8 +258,8 @@ export function createGame(screen, input, options = {}) {
 
   function rejectReason(want) {
     if (want.type === 'servicio') return 'servicio'
-    if (want.type === 'empastado') return 'sinEmpastado'
     if (allBroken(want)) return 'arruinada'
+    if (want.type === 'empastado' && !canDo('empastado')) return 'sinEmpastado'
     if (want.type === 'impresion' && !hasPrinting()) return 'sinImpresora'
     if (want.type === 'escaneo' && !canDo('escaneo')) return 'sinEscaner'
     if (want.type === 'encuadernado' && !canDo('encuadernado')) return 'sinEncuadernadora'
@@ -396,7 +397,8 @@ export function createGame(screen, input, options = {}) {
 
   // A machine working by itself on a job until it's ready to collect.
   function startMachine(entry, job, seconds) {
-    sfx(MACHINES[entry.type].kind === 'copier' ? 'copier' : 'printer')
+    const kind = MACHINES[entry.type].kind
+    sfx(kind === 'copier' ? 'copier' : kind === 'hardcover' ? 'punch' : 'printer')
     entry.status = entry.type === 'impresora' ? 'printing' : 'working'
     entry.job = job
     entry.timeLeft = seconds
@@ -427,6 +429,20 @@ export function createGame(screen, input, options = {}) {
         minigame = null
         hold(job)
         useMachine(entry)
+      },
+    })
+  }
+
+  // Empastadora: glue, cover and gold stamp by hand, then the press finishes it alone (2 s).
+  const PRESS_SECONDS = 2
+  function startCovering(job, entry) {
+    const { pages, cover } = job.customer.request
+    minigame = createCoverGame(screen, {
+      pages,
+      color: cover ?? 'azul',
+      onDone: () => {
+        minigame = null
+        startMachine(entry, job, PRESS_SECONDS)
       },
     })
   }
@@ -553,6 +569,7 @@ export function createGame(screen, input, options = {}) {
     } else if (model.kind === 'plotter' && entry.status === 'queued') startPlotting(entry)
     else if (model.kind === 'scanner' && has('pc') && nextJob('scan')) startMinigame(createScanGame, nextJob('scan'), entry)
     else if (model.kind === 'binder' && nextJob('bind')) startMinigame(createBindGame, nextJob('bind'), entry)
+    else if (model.kind === 'hardcover' && nextJob('cover')) startCovering(nextJob('cover'), entry)
     else return false
     return true
   }
@@ -567,6 +584,7 @@ export function createGame(screen, input, options = {}) {
     else if (job.kind === 'print' || job.kind === 'plot') at(machines.working('pc')[0])
     else if (job.kind === 'scan') at(machines.working('scanner')[0])
     else if (job.kind === 'bind') at(machines.working('binder')[0])
+    else if (job.kind === 'cover') at(machines.working('hardcover').find((e) => e.status === 'idle'))
   }
 
   // ---- Wear, maintenance, repairs --------------------------------------------
@@ -788,6 +806,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   function handleWorldTap(wx, wy) {
+    if (signTrip) return // taking the sign out (or in): just a few seconds
     chore = null // a new tap interrupts mopping, watering or drinking
     const hit = pickAt(wx, wy)
     const tx = Math.floor(wx / TILE)
@@ -824,6 +843,53 @@ export function createGame(screen, input, options = {}) {
   // Each plant counts its own days without water.
   const plantStage = (p) => ((p.days ?? 0) >= 7 ? 'dead' : (p.days ?? 0) >= 4 ? 'brown' : (p.days ?? 0) >= 2 ? 'yellow' : 'green')
   const placedOf = (type) => shop.machines.filter((e) => e.type === type)
+
+  // ---- Sidewalk sign: the clerk takes it out through the door each morning ---------
+  // (customers come 20% more often while it's out); it comes in by itself at closing.
+  const SIGN_TILE = { x: 6, y: 12 } // inside, right of the door
+  const SIGN_GAP = 0.8
+  let signObj = null
+  let signTrip = null // { dir: 'out' | 'in', stage: 'toDoor' | 'outside' | 'back', carrying, t }
+  function placeSignObject() {
+    if (signObj) room.removeObject(signObj)
+    signObj = room.addObject({
+      id: 'rotulo',
+      ...SIGN_TILE,
+      solid: !shop.signOut, // once it's outside, its spot is just floor
+      interactable: true,
+      use: ['left', 'up'],
+      getSprite: () => (shop.signOut || signTrip?.carrying ? SIGN_SPOT : SIGN_FOLDED),
+    })
+  }
+  placeSignObject()
+
+  function startSignTrip() {
+    const dir = shop.signOut ? 'in' : 'out'
+    signTrip = { dir, stage: 'toDoor', carrying: dir === 'out', t: 0 }
+    clerk.say(dir === 'out' ? '¡A sacar el rótulo!' : 'Lo voy a entrar.', 1.4)
+    clerk.canUseDoor = true // out through the door
+    clerk.goTo([SHOP.entrance], () => {
+      signTrip.stage = 'outside'
+      signTrip.t = 1.2
+      clerk.hidden = true // on the sidewalk, placing it (or picking it up)
+    })
+  }
+
+  function updateSignTrip(dt) {
+    if (signTrip?.stage !== 'outside' || (signTrip.t -= dt) > 0) return
+    const trip = signTrip
+    shop.signOut = trip.dir === 'out'
+    trip.carrying = trip.dir === 'in'
+    placeSignObject()
+    sfx('sparkle')
+    clerk.hidden = false
+    trip.stage = 'back'
+    clerk.goTo([{ x: SHOP.entrance.x, y: SHOP.entrance.y - 2 }], () => {
+      clerk.canUseDoor = false
+      signTrip = null
+      clerk.say(trip.dir === 'out' ? '¡Listo, ya está afuera!' : 'Listo, adentro.', 1.8)
+    })
+  }
 
   // Once or twice a day the clerk gets thirsty.
   function scheduleThirst() {
@@ -884,6 +950,10 @@ export function createGame(screen, input, options = {}) {
 
   // Tapping the chore objects.
   function choreInteract(object) {
+    if (object === signObj) {
+      startSignTrip()
+      return true
+    }
     const entry = object.machine
     if (!entry || !isDecor(entry.type)) return false
     if (entry.type === 'trapeador') {
@@ -902,6 +972,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   function updateChores(dt) {
+    updateSignTrip(dt)
     if (chore && clerk.busy) chore = null // walked away
     if (mopHeld && !shop.machines.includes(mopHeld)) returnMop() // the mop was stored or moved
     if (chore?.entry && !shop.machines.includes(chore.entry)) chore = null // the plant or cooler was moved
@@ -962,6 +1033,11 @@ export function createGame(screen, input, options = {}) {
         ctx.fillRect(x + 6 + i * 2, Math.round(y + 9 - k * 7), 1, 1) // bubbles rising in the bottle
       }
     }
+    // In the morning, a bubble over the folded sign until it's out.
+    if (!shop.signOut && !signTrip && !clock.over) {
+      const { x, y } = room.objectPixel(signObj, cam)
+      drawSprite(ctx, SIGN_BUBBLE, x, y - 13 - (Math.floor(time * 3) % 2))
+    }
     for (const s of sparkles) drawSprite(ctx, SPARKLE[Math.floor(s.t * 8) % 2], cam.x + s.x - 3, cam.y + s.y - 3 - Math.round((0.9 - s.t) * 6))
   }
 
@@ -1016,6 +1092,7 @@ export function createGame(screen, input, options = {}) {
     if (result === 'consumed' || card.modal) return
     const chip = tickets.tap(e.x, e.y)
     if (chip) {
+      if (signTrip) return
       chore = null
       returnMop()
       return goToJob(chip)
@@ -1144,6 +1221,10 @@ export function createGame(screen, input, options = {}) {
     // Closing time: once the last customer is gone, show the day's summary.
     if (clock.over && !closedCard.visible && !transaction && !jobs.length && characters.length === 1) {
       deposit() // cash left in hand goes into the register before counting the day
+      if (shop.signOut) {
+        shop.signOut = false // brought in for the night
+        placeSignObject()
+      }
       closedCard.show(clock.day, shop.money - moneyAtOpen)
       save() // autosave between days
     }
@@ -1231,8 +1312,12 @@ export function createGame(screen, input, options = {}) {
 
     // Y-sort furniture and characters (by the bottom of their tile) so they overlap correctly.
     const drawables = room.objects.map((o) => ({ y: room.sortY(o), draw: () => room.drawObject(ctx, o, cam, drawCaseGoods) }))
-    for (const c of characters) drawables.push({ y: c.pixel().py + TILE, draw: () => c.draw(ctx, cam) })
+    for (const c of characters) if (!c.hidden) drawables.push({ y: c.pixel().py + TILE, draw: () => c.draw(ctx, cam) })
     if (mopHeld) drawables.push({ y: clerk.pixel().py + TILE + 0.5, draw: () => drawMopHeld(ctx, cam) })
+    if (signTrip?.carrying && !clerk.hidden) {
+      const { px, py } = clerk.pixel()
+      drawables.push({ y: py + TILE + 0.5, draw: () => drawSprite(ctx, SIGN_CARRIED, cam.x + px + 3, cam.y + py - 2) })
+    }
     drawables.sort((a, b) => a.y - b.y)
     for (const d of drawables) d.draw()
 
@@ -1273,7 +1358,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ pick: (x, y) => pickAt(x, y), chores: () => ({ mopHeld, chore, thirsty, thirstAt, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ pick: (x, y) => pickAt(x, y), chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -1291,6 +1376,7 @@ export function createGame(screen, input, options = {}) {
       bodega: shop.bodega.map((b) => ({ ...b })),
       delivery: shop.delivery && { supplier: shop.delivery.supplier.id, suppliers: (shop.delivery.suppliers ?? [shop.delivery.supplier]).map((s) => s.id), items: shop.delivery.items, hoursLeft: Math.max(0, shop.delivery.hoursLeft), arrived: ['inShop', 'dropped'].includes(shop.delivery.state) },
       dirt: { ...shop.dirt },
+      signOut: nextMorning ? false : shop.signOut,
       repair: shop.repair && { uid: shop.repair.uid, hoursLeft: shop.repair.state === 'onTheWay' ? Math.max(0, shop.repair.hoursLeft) : 0 },
     }
   }
@@ -1332,6 +1418,7 @@ function applySave(shop, data) {
   }
   if (data.repair) shop.repair = { ...data.repair, state: 'onTheWay' }
   shop.dirt = { ...(data.dirt ?? {}) }
+  shop.signOut = Boolean(data.signOut)
   // Saves from before decorations: give them the shop's day-one decorations (the plant keeps its days).
   if (!data.decor) {
     const taken = (x, y) => shop.machines.some((m) => m.y === y && x >= m.x && x < m.x + (MACHINES[m.type].w ?? 1))

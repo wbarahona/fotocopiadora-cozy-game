@@ -1,6 +1,7 @@
 // Street view: the shop's block on "27 Calle", seen from above like the shop.
 // Lots on top (shop, three vacant lots, Baleadas Tita), the street in the middle, houses below.
 // Drag sideways to look around. Taxis, cars, pickups and the bus drive by; people walk and take the bus.
+import { SIGN_OPEN } from '../art/chores.js'
 import { drawSprite } from '../engine/sprite.js'
 import { PALETTE } from '../art/palette.js'
 import { createCharacter } from '../entities/character.js'
@@ -42,7 +43,8 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)]
 const between = (a, b) => a + Math.random() * (b - a)
 
 // shopOpen(): whether the copier shop has its cortina up.
-export function createStreet(screen, { clock, shopOpen }) {
+// signOut(): the shop's sidewalk sign is out on the sidewalk.
+export function createStreet(screen, { clock, shopOpen, signOut = () => false }) {
   const lightMap = createLightMap(screen)
   let scroll = 0
   let drag = null
@@ -292,6 +294,8 @@ export function createStreet(screen, { clock, shopOpen }) {
       items.push({ y: ROAD_Y, draw: () => drawSprite(ctx, sprite, cam.x + l.x, cam.y + ROAD_Y - 44) })
     }
     items.push({ y: ROAD_Y - 1, draw: () => drawSprite(ctx, A.BUS_SIGN, cam.x + BUS_SIGN_X, cam.y + ROAD_Y - 27) })
+    // The copy shop's sidewalk sign, against the wall by the door (people walk in front of it).
+    if (signOut()) items.push({ y: ROWS.sidewalkTop * T + 4, draw: () => drawSprite(ctx, SIGN_OPEN, cam.x + LOTS[0].x + 41, cam.y + ROWS.sidewalkTop * T - 15) })
     items.sort((a, b) => a.y - b.y)
     for (const it of items) it.draw()
 

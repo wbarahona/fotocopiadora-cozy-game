@@ -252,9 +252,15 @@ const pagesText = (n) => (n === 1 ? "una página" : `${count(n)} páginas`);
 const planosText = (n) => (n === 1 ? "un plano" : `${count(n)} planos`);
 
 // How often each kind of request shows up. Services the shop can do come twice as often.
-// empastado (hard cover, like a thesis): no machine for it yet, so it always gets turned down.
+// empastado (hard cover, like a thesis): needs the empastadora.
 const WEIGHTS = { compra: 32, copia: 30, impresion: 14, escaneo: 8, encuadernado: 8, ploteo: 8, empastado: 3 };
-const HARDCOVER_TEMPLATES = ["¿Me empasta la tesis? Pasta dura, porfa.", "Ocupo empastar mi tesis en pasta dura, son {pages}."];
+// {color}: the cover the customer wants (azul, negra, vino), always with gold letters.
+const HARDCOVER_TEMPLATES = [
+  "¿Me empasta la tesis? Pasta dura {color}, porfa.",
+  "Ocupo empastar mi tesis en pasta dura {color}, son {pages}.",
+  "¿Me hace un empastado {color} con letras doradas? Son {pages}.",
+];
+const COVER_COLORS = ["azul", "negra", "vino"];
 
 function pickType(rand, canDo) {
   const entries = Object.entries(WEIGHTS).map(([t, w]) => [t, canDo?.(t) ? w * 2 : w]);
@@ -269,7 +275,7 @@ function pickType(rand, canDo) {
 //   impresion: { color, pages, file }
 //   escaneo:   { pages }
 //   encuadernado: { pages } (spiral)
-//   empastado: { pages } (hard cover; the shop can't do it yet)
+//   empastado: { pages, cover } (hard cover in 'azul' | 'negra' | 'vino'; needs the empastadora)
 //   ploteo:    { kind: 'plano' | 'lona', qty, file }
 // canDo(type): whether the shop has the machines for it (those come more often).
 // student: a student's request (school things) instead of an adult's.
@@ -282,7 +288,8 @@ export function randomRequest(rand = Math.random, canDo, { student = false } = {
   }
   if (type === "empastado") {
     const pages = between(60, 150, rand);
-    return { type, pages, text: pick(HARDCOVER_TEMPLATES, rand).replace("{pages}", pagesText(pages)) };
+    const color = pick(COVER_COLORS, rand);
+    return { type, pages, cover: color, text: pick(HARDCOVER_TEMPLATES, rand).replace("{pages}", pagesText(pages)).replace("{color}", color) };
   }
   if (type === "encuadernado") {
     const pages = between(10, 80, rand);
