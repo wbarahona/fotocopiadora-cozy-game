@@ -16,8 +16,8 @@ import { createStreet } from './street/street.js'
 import { BAR_H } from './ui/hud.js'
 import { createClock, LAST_CUSTOMER, SHIFT_START } from './world/clock.js'
 import { sampleLighting, createLightMap, lightCone, rgb } from './world/lighting.js'
-import { TUBE, WINDOW_GLASS, PLANT_STAGES } from './art/props.js'
-import { MOP_IN_BUCKET, BUCKET, MOP_HELD, DIRT, DROP_BUBBLE, WATERING_CAN, CUP, SPARKLE } from './art/chores.js'
+import { TUBE, WINDOW_GLASS } from './art/props.js'
+import { MOP_HELD, DIRT, DROP_BUBBLE, WATERING_CAN, CUP, SPARKLE } from './art/chores.js'
 import { createHelpCard } from './ui/helpCard.js'
 import { createCopierGame } from './minigames/copier.js'
 import { copyJobPrice, SUPPLIERS } from './data/catalog.js'
@@ -26,7 +26,7 @@ import { createDeliveryMan, deliveryLook } from './entities/deliveryMan.js'
 import { createMachines } from './world/machines.js'
 import { createBodega } from './ui/bodega.js'
 import { createPrintGame } from './minigames/printJob.js'
-import { MACHINES, PRINT_PRICE, PRINT_SECONDS_PER_PAGE, SCAN_PRICE, PLOT_PRICE, bindPrice, WARN_AT, STRIKES_TO_BREAK, MIN_WEAR_TO_SERVICE, REPAIR_HOURS, MAINTENANCE_TASKS, repairCost } from './data/machines.js'
+import { MACHINES, isDecor, PRINT_PRICE, PRINT_SECONDS_PER_PAGE, SCAN_PRICE, PLOT_PRICE, bindPrice, WARN_AT, STRIKES_TO_BREAK, MIN_WEAR_TO_SERVICE, REPAIR_HOURS, MAINTENANCE_TASKS, repairCost } from './data/machines.js'
 import { createScanGame } from './minigames/scanJob.js'
 import { createCardPayment } from './minigames/cardPayment.js'
 import { createBindGame } from './minigames/bindJob.js'
@@ -501,7 +501,7 @@ export function createGame(screen, input, options = {}) {
     closedCard.hide()
     clock.nextDay()
     moneyAtOpen = shop.money
-    shop.plantDays++ // a day without water
+    for (const p of [...shop.machines, ...shop.bodega]) if (p.type === 'planta') p.days = (p.days ?? 0) + 1 // a day without water
     thirsty = false
     clerk.setEmote(null)
     scheduleThirst()
@@ -794,8 +794,9 @@ export function createGame(screen, input, options = {}) {
     const ty = Math.floor(wy / TILE)
     // Holding the mop: tapping something else puts it back in its corner (instantly).
     if (mopHeld && hit) {
+      const held = mopHeld
       returnMop()
-      if (hit.o === mopObj) return
+      if (hit.o?.machine === held) return
     }
     if (hit?.c) return helpCustomer(hit.c)
     if (!room.inBounds(tx, ty)) return
@@ -814,18 +815,15 @@ export function createGame(screen, input, options = {}) {
   const DRINK_TIME = 1.6
   const DIRT_CHANCE = 0.55 // a customer leaving dirties a tile
   const DIRTY_COMPLAIN = 6 // dirty tiles before the clerk complains
-  const mopObj = room.objects.find((o) => o.id === 'trapeador')
-  const plantObj = room.objects.find((o) => o.id === 'maceta')
-  const coolerObj = room.objects.find((o) => o.id === 'garrafon')
-  let mopHeld = false
-  let chore = null // { kind: 'mop' | 'water' | 'drink', x, y, t, total }
+  let mopHeld = null // the mop (decoration entry) the clerk is carrying
+  let chore = null // { kind: 'mop' | 'water' | 'drink', x, y, t, total, entry }
   let thirsty = false
   let thirstAt = [] // game hours when the clerk gets thirsty today
   let complainIn = 20
   const sparkles = [] // { x, y (room pixels), t }
-  const plantStage = () => (shop.plantDays >= 7 ? 'dead' : shop.plantDays >= 4 ? 'brown' : shop.plantDays >= 2 ? 'yellow' : 'green')
-  if (mopObj) mopObj.getSprite = () => (mopHeld ? BUCKET : MOP_IN_BUCKET)
-  if (plantObj) plantObj.getSprite = () => PLANT_STAGES[plantStage()]
+  // Each plant counts its own days without water.
+  const plantStage = (p) => ((p.days ?? 0) >= 7 ? 'dead' : (p.days ?? 0) >= 4 ? 'brown' : (p.days ?? 0) >= 2 ? 'yellow' : 'green')
+  const placedOf = (type) => shop.machines.filter((e) => e.type === type)
 
   // Once or twice a day the clerk gets thirsty.
   function scheduleThirst() {
@@ -846,12 +844,13 @@ export function createGame(screen, input, options = {}) {
   }
 
   function returnMop() {
-    mopHeld = false
+    if (mopHeld) mopHeld.held = false
+    mopHeld = null
     if (chore?.kind === 'mop') chore = null
   }
 
-  function startChore(kind, x, y, seconds) {
-    chore = { kind, x, y, t: seconds, total: seconds }
+  function startChore(kind, x, y, seconds, entry = null) {
+    chore = { kind, x, y, t: seconds, total: seconds, entry }
     if (kind === 'mop') sfx('mop')
     if (kind === 'water') sfx('water')
     if (kind === 'drink') {
@@ -871,8 +870,8 @@ export function createGame(screen, input, options = {}) {
       delete shop.dirt[`${c.x},${c.y}`]
       sparkle(c.x * TILE + 8, c.y * TILE + 6)
     } else if (c.kind === 'water') {
-      shop.plantDays = 0
-      const { x, y } = room.objectPixel(plantObj, { x: 0, y: 0 })
+      c.entry.days = 0
+      const { x, y } = room.objectPixel(machines.objectOf(c.entry), { x: 0, y: 0 })
       sparkle(x + 8, y + 6)
       clerk.say('¡Listo, aguita!', 1.8)
     } else if (c.kind === 'drink') {
@@ -885,33 +884,33 @@ export function createGame(screen, input, options = {}) {
 
   // Tapping the chore objects.
   function choreInteract(object) {
-    if (object === mopObj) {
-      mopHeld = true
+    const entry = object.machine
+    if (!entry || !isDecor(entry.type)) return false
+    if (entry.type === 'trapeador') {
+      mopHeld = entry
+      entry.held = true
       clerk.say('¡A trapear!', 1.4)
-      return true
-    }
-    if (object === plantObj) {
-      if (plantStage() === 'dead') clerk.say('Ya se secó... pobrecita.', 2)
-      else if (shop.plantDays === 0) clerk.say('Ya la regué hoy.', 1.6)
-      else startChore('water', plantObj.x, plantObj.y, WATER_TIME)
-      return true
-    }
-    if (object === coolerObj) {
-      if (thirsty) startChore('drink', coolerObj.x, coolerObj.y, DRINK_TIME)
+    } else if (entry.type === 'planta') {
+      if (plantStage(entry) === 'dead') clerk.say('Ya se secó... pobrecita.', 2)
+      else if (!entry.days) clerk.say('Ya la regué hoy.', 1.6)
+      else startChore('water', entry.x, entry.y, WATER_TIME, entry)
+    } else if (entry.type === 'garrafon') {
+      if (thirsty) startChore('drink', entry.x, entry.y, DRINK_TIME, entry)
       else clerk.say('Todavía no tengo sed.', 1.6)
-      return true
     }
-    return false
+    return true
   }
 
   function updateChores(dt) {
     if (chore && clerk.busy) chore = null // walked away
+    if (mopHeld && !shop.machines.includes(mopHeld)) returnMop() // the mop was stored or moved
+    if (chore?.entry && !shop.machines.includes(chore.entry)) chore = null // the plant or cooler was moved
     if (chore && (chore.t -= dt) <= 0) finishChore(chore)
     if (!thirsty && thirstAt.length && clock.hours >= thirstAt[0]) {
       thirstAt.shift()
       thirsty = true
       clerk.setEmote('thirsty')
-      clerk.say('¡Qué sed!', 1.6)
+      clerk.say(placedOf('garrafon').length ? '¡Qué sed!' : '¡Qué sed! Y no hay garrafón...', 2)
     }
     if (Object.keys(shop.dirt).length >= DIRTY_COMPLAIN && (complainIn -= dt) <= 0 && !clerk.busy && !clerk.talking) {
       clerk.say(randomLine(DIRTY_LINES), 2.2)
@@ -937,12 +936,14 @@ export function createGame(screen, input, options = {}) {
 
   // Over the world (after lighting): the plant's water bubble, watering, drinking, sparkles.
   function drawChores(ctx, cam) {
-    if (plantObj && shop.plantDays >= 2 && plantStage() !== 'dead' && chore?.kind !== 'water') {
-      const { x, y } = room.objectPixel(plantObj, cam)
+    for (const p of placedOf('planta')) {
+      if ((p.days ?? 0) < 2 || plantStage(p) === 'dead' || chore?.entry === p) continue
+      const { x, y } = room.objectPixel(machines.objectOf(p), cam)
       drawSprite(ctx, DROP_BUBBLE, x + 3, y - 12 - (Math.floor(time * 3) % 2))
     }
+    if (chore?.entry && !machines.objectOf(chore.entry)) chore = null // moved while in use
     if (chore?.kind === 'water') {
-      const { x, y } = room.objectPixel(plantObj, cam)
+      const { x, y } = room.objectPixel(machines.objectOf(chore.entry), cam)
       drawSprite(ctx, WATERING_CAN, x - 8, y + 4)
       ctx.fillStyle = PALETTE.c
       for (let i = 0; i < 4; i++) {
@@ -954,7 +955,7 @@ export function createGame(screen, input, options = {}) {
       const { px, py } = clerk.pixel()
       const sip = chore.t < chore.total / 2 // second half: cup up to the mouth
       drawSprite(ctx, CUP, cam.x + px + 10, cam.y + py + (sip ? -4 : 2))
-      const { x, y } = room.objectPixel(coolerObj, cam)
+      const { x, y } = room.objectPixel(machines.objectOf(chore.entry), cam)
       ctx.fillStyle = PALETTE.w
       for (let i = 0; i < 3; i++) {
         const k = (time * 1.5 + i / 3) % 1
@@ -1272,7 +1273,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ pick: (x, y) => pickAt(x, y), chores: () => ({ mopHeld, chore, thirsty, thirstAt, plantStage: plantStage() }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ pick: (x, y) => pickAt(x, y), chores: () => ({ mopHeld, chore, thirsty, thirstAt, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -1285,11 +1286,11 @@ export function createGame(screen, input, options = {}) {
       hours: nextMorning ? SHIFT_START : clock.hours,
       money: shop.money + cashInHand + (cardPayment?.amount ?? 0), // cash in hand counts
       stock: Object.fromEntries(shop.inventory.map((i) => [i.id, i.stock])),
-      machines: shop.machines.map(({ uid, type, x, y, paid, status, wear, strikes }) => ({ uid, type, x, y, paid, status: status === 'broken' ? 'broken' : 'idle', wear, strikes })),
+      machines: shop.machines.map(({ uid, type, x, y, paid, status, wear, strikes, days }) => ({ uid, type, x, y, paid, status: status === 'broken' ? 'broken' : 'idle', wear, strikes, days })),
+      decor: 1, // this save has decorations among its machines
       bodega: shop.bodega.map((b) => ({ ...b })),
       delivery: shop.delivery && { supplier: shop.delivery.supplier.id, suppliers: (shop.delivery.suppliers ?? [shop.delivery.supplier]).map((s) => s.id), items: shop.delivery.items, hoursLeft: Math.max(0, shop.delivery.hoursLeft), arrived: ['inShop', 'dropped'].includes(shop.delivery.state) },
       dirt: { ...shop.dirt },
-      plantDays: shop.plantDays,
       repair: shop.repair && { uid: shop.repair.uid, hoursLeft: shop.repair.state === 'onTheWay' ? Math.max(0, shop.repair.hoursLeft) : 0 },
     }
   }
@@ -1331,5 +1332,11 @@ function applySave(shop, data) {
   }
   if (data.repair) shop.repair = { ...data.repair, state: 'onTheWay' }
   shop.dirt = { ...(data.dirt ?? {}) }
-  shop.plantDays = data.plantDays ?? 0
+  // Saves from before decorations: give them the shop's day-one decorations (the plant keeps its days).
+  if (!data.decor) {
+    const taken = (x, y) => shop.machines.some((m) => m.y === y && x >= m.x && x < m.x + (MACHINES[m.type].w ?? 1))
+    SHOP.startMachines.filter((m) => isDecor(m.type) && !taken(m.x, m.y)).forEach((m, i) =>
+      shop.machines.push({ uid: 9000 + i, type: m.type, x: m.x, y: m.y, paid: 0, status: 'idle', wear: 0, strikes: 0, days: m.type === 'planta' ? data.plantDays ?? 0 : undefined }),
+    )
+  }
 }

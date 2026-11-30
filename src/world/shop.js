@@ -1,6 +1,5 @@
 // The photocopy shop interior: 12×14 tiles.
 import * as P from '../art/props.js'
-import { MOP_IN_BUCKET } from '../art/chores.js'
 
 // Glass display case on the counter row; it shows a jumble of goods, fuller with more stock.
 const vitrina = (id, x) => ({
@@ -40,7 +39,14 @@ export const SHOP = {
   backArea: { x0: 1, y0: 2, x1: 10, y1: 4 },
   tableTiles: [{ x: 3, y: 2 }, { x: 4, y: 2 }],
   // Machines on day one.
-  startMachines: [{ type: 'copiadora-basica', x: 5, y: 2 }],
+  // Machines and decorations on day one (decorations can be moved, stored and sold too).
+  startMachines: [
+    { type: 'copiadora-basica', x: 5, y: 2 },
+    { type: 'planta', x: 10, y: 2 },
+    { type: 'garrafon', x: 10, y: 9 },
+    { type: 'banca', x: 1, y: 12 },
+    { type: 'trapeador', x: 10, y: 12 },
+  ],
   // Where the delivery man leaves the boxes (first free spot), standing next to them.
   deliveryDrops: [{ box: { x: 3, y: 12 }, stand: { x: 4, y: 12, face: 'left' } }, { box: { x: 8, y: 12 }, stand: { x: 7, y: 12, face: 'right' } }],
 
@@ -57,7 +63,6 @@ export const SHOP = {
     { id: 'estante', sprite: P.SHELF, x: 1, y: 2, w: 2, interactable: true, use: ['down'] },
     // Back counter for the PC and printer (they sit on top of it). Machines are placed by the player.
     { id: 'mesa', sprite: P.REGISTER_COUNTER, x: 3, y: 2, w: 2 },
-    { id: 'maceta', sprite: P.PLANT, x: 10, y: 2, interactable: true, use: ['left', 'down'] }, // water it (from beside it when free)
     {
       id: 'caja',
       sprite: P.REGISTER_COUNTER,
@@ -74,9 +79,6 @@ export const SHOP = {
     vitrina('vitrina-1', 3),
     vitrina('vitrina-2', 5),
     vitrina('vitrina-3', 7),
-    { id: 'garrafon', sprite: P.COOLER, x: 10, y: 9, interactable: true, use: ['left'] }, // drink when thirsty (standing beside it)
-    { id: 'trapeador', sprite: MOP_IN_BUCKET, x: 10, y: 12, interactable: true, use: ['left', 'up'] }, // mop in its bucket
-    { id: 'banca', sprite: P.BENCH, x: 1, y: 12, w: 2, interactable: true, use: ['up', 'down', 'left', 'right'] },
   ],
 
   // Light sources, in room pixels.

@@ -155,7 +155,7 @@ export function createInventoryCard(screen, { shop }) {
       page = Math.min(page, pages - 1)
       for (const { entry, where } of list.slice(page * perPage, page * perPage + perPage)) {
         const m = MACHINES[entry.type]
-        const sprite = machineSprite(entry.type)
+        const sprite = machineSprite(entry.type, 'idle', entry)
         fill(ctx, x + 4, my, w - 8, 30, 'e')
         drawSprite(ctx, sprite, x + 7, my + 28 - sprite.length)
         const tx = x + 11 + Math.max(16, sprite[0].length)
@@ -163,7 +163,10 @@ export function createInventoryCard(screen, { shop }) {
         drawText(ctx, where, tx, my + 14, 'g')
         const right = x + w - 8
         const state = (text, color) => drawText(ctx, text, right - textWidth(text, { bold: true }), my + 14, color, { bold: true })
-        if (entry.status === 'broken') state('Fuera de servicio', 'r')
+        if (entry.type === 'planta') {
+          const d = entry.days ?? 0
+          state(d >= 7 ? 'Se murió' : d >= 2 ? 'Necesita agua' : 'Bien', d >= 7 ? 'r' : d >= 2 ? 'Y' : 'V')
+        } else if (entry.status === 'broken') state('Fuera de servicio', 'r')
         else if (entry.status === 'working' || entry.status === 'printing') state('Trabajando', 'B')
         else if (entry.status === 'ready') state('Listo', 'V')
         else if (m.wear) {

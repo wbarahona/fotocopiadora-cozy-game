@@ -1,5 +1,5 @@
 // The shop's machines: placed behind the counter (room objects) or stored in the bodega.
-import { MACHINES, SELL_BACK } from '../data/machines.js'
+import { MACHINES, SELL_BACK, isDecor } from '../data/machines.js'
 import { machineSprite } from '../art/machines.js'
 
 const DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]]
@@ -13,6 +13,23 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
   const isTableMachine = (e) => MACHINES[e.type].place === 'table'
 
   function addToRoom(entry) {
+    if (isDecor(entry.type)) {
+      const m = MACHINES[entry.type]
+      objects.set(
+        entry.uid,
+        room.addObject({
+          id: entry.type,
+          machine: entry,
+          x: entry.x,
+          y: entry.y,
+          w: widthOf(entry.type),
+          interactable: Boolean(m.use),
+          use: m.use ?? [],
+          getSprite: () => machineSprite(entry.type, 'idle', entry),
+        }),
+      )
+      return
+    }
     const table = isTableMachine(entry)
     objects.set(
       entry.uid,
@@ -46,6 +63,35 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
       shop.machines.push(entry)
       addToRoom(entry)
     }
+  }
+
+  // Decorations: any floor tile inside the shop except the doorway and mat, the customers'
+  // spots at the display cases and the register, and the counter row.
+  const SHOP_INSIDE = { x0: 1, y0: 2, x1: 10, y1: 12 }
+  const decorSpot = (x, y) =>
+    x >= SHOP_INSIDE.x0 && x <= SHOP_INSIDE.x1 && y >= SHOP_INSIDE.y0 && y <= SHOP_INSIDE.y1 && y !== 5 && y !== 6 && !(y === 12 && x >= 4 && x <= 6)
+  // Customers must still get from the door to every display-case spot and the register, and
+  // the clerk around the counter gap; everything usable in the customer area keeps a free side.
+  function keepsCustomerPaths(tiles) {
+    const taken = (bx, by) => tiles.some((t) => t.x === bx && t.y === by)
+    const blocked = (bx, by) => taken(bx, by) || room.isSolid(bx, by)
+    const start = shopDef.entrance
+    const seen = new Set([`${start.x},${start.y - 1}`])
+    const queue = [{ x: start.x, y: start.y - 1 }]
+    while (queue.length) {
+      const c = queue.shift()
+      for (const [dx, dy] of DIRS) {
+        const n = { x: c.x + dx, y: c.y + dy }
+        const k = `${n.x},${n.y}`
+        if (seen.has(k) || n.y < 6 || n.y > 12 || blocked(n.x, n.y)) continue
+        seen.add(k)
+        queue.push(n)
+      }
+    }
+    const reach = (t) => seen.has(`${t.x},${t.y}`)
+    const needed = [1, 2, 3, 4, 5, 6, 7, 8].map((x) => ({ x, y: 6 }))
+    if (!needed.every(reach) || ![{ x: 9, y: 6 }, { x: 10, y: 6 }].some(reach)) return false
+    return room.objects.filter((o) => o.interactable && o.y >= 6 && !tiles.some((t) => t.x === o.x && t.y === o.y)).every((o) => room.accessTiles(o).some(reach))
   }
 
   const inArea = (x, y) => {
@@ -100,6 +146,8 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     canPlace(type, x, y) {
       if (MACHINES[type].place === 'table') return isTable(x, y) && !tableItemAt(x, y)
       const tiles = Array.from({ length: widthOf(type) }, (_, i) => ({ x: x + i, y }))
+      if (MACHINES[type].place === 'decor')
+        return tiles.every((t) => decorSpot(t.x, t.y) && !room.isSolid(t.x, t.y) && !isOccupied(t.x, t.y)) && keepsPaths(tiles) && keepsCustomerPaths(tiles)
       return tiles.every((t) => inArea(t.x, t.y) && !room.isSolid(t.x, t.y) && !isOccupied(t.x, t.y)) && keepsPaths(tiles)
     },
 
@@ -128,12 +176,14 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
       addToRoom(entry)
     },
     store(entry) {
-      shop.bodega.push({ uid: entry.uid, type: entry.type, paid: entry.paid, wear: entry.wear, strikes: entry.strikes }) // wear stays with the machine
+      shop.bodega.push({ uid: entry.uid, type: entry.type, paid: entry.paid, wear: entry.wear, strikes: entry.strikes, days: entry.days }) // wear (and a plant's days) stay with it
     },
     sell(stored) {
+      const value = this.sellValue(stored)
       shop.bodega.splice(shop.bodega.indexOf(stored), 1)
-      return Math.round(stored.paid * SELL_BACK)
+      return value
     },
-    sellValue: (stored) => Math.round(stored.paid * SELL_BACK),
+    // A dead plant is worth nothing (it just gets thrown away).
+    sellValue: (stored) => (stored.type === 'planta' && (stored.days ?? 0) >= 7 ? 0 : Math.round(stored.paid * SELL_BACK)),
   }
 }

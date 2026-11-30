@@ -23,7 +23,19 @@ export const MACHINES = {
   plotter: { name: 'Plotter Epzon', kind: 'plotter', place: 'floor', w: 2, price: 15000, wear: 0.5, features: 'Planos y lonas' },
   // A counter section: placed on the floor, it holds one table machine on top.
   mueble: { name: 'Mueble', kind: 'counter', place: 'floor', price: 500, features: 'Más espacio' },
+
+  // Decoration (Mejoras → Decoración): placed on any free floor tile of the shop that doesn't
+  // block anyone's way. use: sides the clerk uses it from (only the ones with a chore).
+  planta: { name: 'Planta', kind: 'deco', place: 'decor', price: 150, use: ['left', 'down'], features: 'Hay que regarla' },
+  garrafon: { name: 'Garrafón de agua', kind: 'deco', place: 'decor', price: 300, use: ['left', 'right'], features: 'Para la sed' },
+  trapeador: { name: 'Trapeador', kind: 'deco', place: 'decor', price: 120, use: ['left', 'up', 'right'], features: 'Para limpiar' },
+  banca: { name: 'Banca', kind: 'deco', place: 'decor', w: 2, price: 400, features: 'Para esperar' },
+  ventilador: { name: 'Ventilador de pie', kind: 'deco', place: 'decor', price: 600, features: 'Aire fresco' },
+  basurero: { name: 'Basurero', kind: 'deco', place: 'decor', price: 80, features: 'De aluminio' },
+  palmera: { name: 'Palmera', kind: 'deco', place: 'decor', price: 350, features: 'No ocupa agua' },
+  revistero: { name: 'Revistero', kind: 'deco', place: 'decor', price: 250, features: 'Revistas' },
 }
+export const isDecor = (type) => MACHINES[type]?.kind === 'deco'
 
 export const SELL_BACK = 0.5 // selling from the bodega pays half of what you paid
 

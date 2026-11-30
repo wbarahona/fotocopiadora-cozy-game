@@ -147,7 +147,7 @@ export function createBodega(screen, { shop, api }) {
       // Where a dragged machine would go: green if allowed, red if not.
       if (drag && !onPanel(drag.y)) {
         const t = api.toTile(drag.x, drag.y)
-        const sprite = machineSprite(drag.entry.type)
+        const sprite = machineSprite(drag.entry.type, 'idle', drag.entry)
         if (t) {
           const ok = api.machines.canPlace(drag.entry.type, t.tx, t.ty)
           const lift = MACHINES[drag.entry.type].place === 'table' ? 9 : 0
@@ -192,7 +192,7 @@ export function createBodega(screen, { shop, api }) {
         const r = { x: 12 + i * CELL, y: top + 18, w: CELL - 4, h: 32 }
         fill(ctx, r.x, r.y, r.w, r.h, stored === selected ? 't' : 'e')
         if (drag?.entry !== stored) {
-          const sprite = machineSprite(stored.type)
+          const sprite = machineSprite(stored.type, 'idle', stored)
           drawSprite(ctx, sprite, r.x + Math.floor((r.w - sprite[0].length) / 2), r.y + r.h - sprite.length - 2)
         }
         hits.push({ rect: r, stored })
@@ -211,7 +211,8 @@ export function createBodega(screen, { shop, api }) {
       // Selected: its name and Vender.
       if (selected && shop.bodega.includes(selected)) {
         drawText(ctx, MACHINES[selected.type].name, 7, top + 54, 'k', { bold: true })
-        const sell = buttonRect(`Vender L${api.machines.sellValue(selected)}`, 0, top + 65)
+        const value = api.machines.sellValue(selected)
+        const sell = buttonRect(value ? `Vender L${value}` : 'Botar', 0, top + 65) // a dead plant just gets thrown away
         sell.x = W - sell.w - 6
         button(ctx, sell, 'v')
         hits.push({ rect: sell, action: 'sell' })

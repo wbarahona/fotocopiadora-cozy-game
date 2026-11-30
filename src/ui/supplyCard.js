@@ -25,6 +25,7 @@ export function createSupplyCard(screen, { shop, clock }) {
   let hits = [] // { rect, action }
   let bought = 0 // seconds left showing "¡En la bodega!"
   let upgradePage = 0
+  let upgradeKind = 'equipo' // Mejoras: 'equipo' (machines) | 'decoracion'
   let confirmBuy = null // machine type waiting for "¿Comprar?"
 
   const closed = () => clock.hours >= SUPPLIERS_CLOSE
@@ -57,6 +58,10 @@ export function createSupplyCard(screen, { shop, clock }) {
       page = 0
     } else if (kind === 'page') page = arg
     else if (kind === 'upage') upgradePage = arg
+    else if (kind === 'ukind') {
+      upgradeKind = arg
+      upgradePage = 0
+    }
     else if (kind === 'plus' || kind === 'minus') {
       if (closed() || pending()) return shakeIt(arg)
       const cart = cartOf(supplier)
@@ -140,10 +145,18 @@ export function createSupplyCard(screen, { shop, clock }) {
       fill(ctx, x + 1, y + 21, w - 2, 1, 'G')
 
       if (tab === 'mejoras') {
-        // Machines: picture, name, features, price, Comprar. They go to the bodega.
-        let my = y + 26
-        const forSale = Object.entries(MACHINES).filter(([, m]) => m.price)
-        const perPage = Math.max(1, Math.floor((h - 26 - 46) / 33))
+        // Sub-tabs: Equipo (machines) and Decoración.
+        let kx = x + 4
+        for (const [id, label] of [['equipo', 'Equipo'], ['decoracion', 'Decoración']]) {
+          const r = buttonRect(label, kx, y + 25, 0, 5)
+          button(ctx, r, upgradeKind === id ? 'K' : 'G', { textColor: upgradeKind === id ? 'w' : 'K' })
+          hit(r, ['ukind', id])
+          kx += r.w + 3
+        }
+        // Picture, name, features, price, Comprar. Everything bought goes to the bodega.
+        let my = y + 44
+        const forSale = Object.entries(MACHINES).filter(([, m]) => m.price && (m.kind === 'deco') === (upgradeKind === 'decoracion'))
+        const perPage = Math.max(1, Math.floor((h - 44 - 46) / 33))
         const pages = Math.ceil(forSale.length / perPage)
         upgradePage = Math.min(upgradePage, pages - 1)
         for (const [type, m] of forSale.slice(upgradePage * perPage, upgradePage * perPage + perPage)) {
