@@ -1,3 +1,4 @@
+import { ORIGINALS } from './catalog.js'
 // Machines for the shop (upgrades). Bought in "Surtir → Mejoras", kept in the bodega,
 // placed behind the counter. place: 'floor' (free floor tile) or 'table' (back counter tile).
 // Brands are parodies: Kanon (Canon), Rikoh (Ricoh), Deyl (Dell), Epzon (Epson).
@@ -21,6 +22,16 @@ export const MACHINES = {
   escaner: { name: 'Escáner Kanon', kind: 'scanner', place: 'table', price: 1500, wear: 0.3, features: 'Escanea a una USB' },
   encuadernadora: { name: 'Encuadernadora', kind: 'binder', place: 'floor', price: 1200, wear: 0.3, features: 'Espiral' },
   plotter: { name: 'Plotter Epzon', kind: 'plotter', place: 'floor', w: 2, price: 15000, wear: 0.5, features: 'Planos y lonas' },
+  // All-in-one (heavy duty, big floor machines like office copiers): prints from the PC, scans to a USB, copies in color and B/N. One job at
+  // a time. `also`: what it counts as. maxSize: the biggest original its glass takes.
+  'multi-epzon': {
+    name: 'Multifuncional Epzon', kind: 'multi', also: ['printer', 'scanner', 'copier'], place: 'floor', price: 4500,
+    shake: 0.2, speed: 1.4, color: true, duplex: false, maxSize: 'carta', wear: 0.3, features: 'Todo en uno, carta',
+  },
+  'multi-kanon': {
+    name: 'Multifuncional Kanon Pro', kind: 'multi', also: ['printer', 'scanner', 'copier'], place: 'floor', price: 8500,
+    shake: 0, speed: 2, color: true, duplex: true, wear: 0.25, features: 'Todo en uno, oficio',
+  },
   empastadora: { name: 'Empastadora', kind: 'hardcover', place: 'floor', price: 6000, wear: 0.35, features: 'Pasta dura' },
   // A counter section: placed on the floor, it holds one table machine on top.
   mueble: { name: 'Mueble', kind: 'counter', place: 'floor', price: 500, features: 'Más espacio' },
@@ -37,6 +48,10 @@ export const MACHINES = {
   revistero: { name: 'Revistero', kind: 'deco', place: 'decor', price: 250, features: 'Revistas' },
 }
 export const isDecor = (type) => MACHINES[type]?.kind === 'deco'
+// Does this machine work as `kind`? (an all-in-one is a printer, a scanner and a copier)
+export const provides = (type, kind) => MACHINES[type]?.kind === kind || Boolean(MACHINES[type]?.also?.includes(kind))
+// Can this copier (or all-in-one) take this copy job? Color, and the original's size on its glass.
+export const fitsCopy = (model, want) => (!want.color || model.color) && !(model.maxSize === 'carta' && ORIGINALS[want.doc]?.size === 'oficio')
 
 export const SELL_BACK = 0.5 // selling from the bodega pays half of what you paid
 
@@ -55,6 +70,7 @@ export const MAINTENANCE_TASKS = {
   scanner: ['wipe'],
   binder: ['chad'],
   hardcover: ['wipe', 'jam'],
+  multi: ['wipe', 'toner', 'jam'],
 }
 export const PRINT_PRICE = { bn: 3, color: 8 } // per page
 export const PRINT_SECONDS_PER_PAGE = 0.4

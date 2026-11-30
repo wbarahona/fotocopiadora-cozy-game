@@ -61,6 +61,41 @@ export const SCANNER = paint(16, 16, (g) => {
   g.px(13, 13, 'v')
 })
 
+// All-in-one machines (heavy duty, on the floor like office copiers): scanner lid on top, a
+// little control screen, the output tray on the side and paper drawers below.
+// Epzon (carta): light grey, two drawers. Kanon Pro (oficio): dark, taller, with a document
+// feeder on top and three drawers.
+export const MULTI_EPZON = paint(16, 26, (g) => {
+  g.box(1, 4, 14, 4, 'g') // scanner lid
+  g.hline(2, 5, 12, 'G')
+  g.box(0, 7, 16, 19, 'G') // body
+  g.rect(2, 9, 4, 2, 'C') // control screen
+  g.px(8, 10, 'v')
+  g.px(10, 10, 'r')
+  g.rect(13, 12, 3, 2, 'w') // output tray with a sheet
+  for (const y of [15, 20]) {
+    g.box(1, y, 14, 5, 'G') // paper drawers
+    g.hline(5, y + 2, 6, 'g')
+  }
+  g.hline(1, 25, 14, 'k')
+})
+export const MULTI_KANON = paint(16, 30, (g) => {
+  g.box(3, 0, 10, 4, 'K') // document feeder
+  g.hline(4, 1, 8, 'w')
+  g.box(1, 3, 14, 5, 'N') // scanner lid
+  g.hline(2, 4, 12, 'K')
+  g.box(0, 7, 16, 23, 'K') // body
+  g.hline(1, 8, 14, 'g')
+  g.rect(2, 9, 5, 3, 'c') // control screen
+  g.px(9, 10, 'v')
+  g.rect(13, 12, 3, 2, 'w') // output tray
+  for (const y of [15, 19, 23]) {
+    g.box(1, y, 14, 4, 'K') // paper drawers
+    g.hline(5, y + 1, 6, 'g')
+  }
+  g.hline(1, 29, 14, 'k')
+})
+
 // Plotter: wide, on legs, with a roll. queued: a job is waiting (light on).
 const plotter = (queued) =>
   paint(32, 24, (g) => {
@@ -117,7 +152,7 @@ export const EMPASTADORA = paint(16, 26, (g) => {
   g.hline(12, 15, 2, 'u')
 })
 
-const BY_TYPE = { computadora: PC, escaner: SCANNER, encuadernadora: BINDER, mueble: MUEBLE, empastadora: EMPASTADORA }
+const BY_TYPE = { computadora: PC, escaner: SCANNER, encuadernadora: BINDER, mueble: MUEBLE, empastadora: EMPASTADORA, 'multi-epzon': MULTI_EPZON, 'multi-kanon': MULTI_KANON }
 // entry: optional, for decorations that change (plant days, mop held, the fan spinning).
 export const machineSprite = (type, status = 'idle', entry) => {
   if (MACHINES_DECOR.has(type)) return decorSprite(type, entry)

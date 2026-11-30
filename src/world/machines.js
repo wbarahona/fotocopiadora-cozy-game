@@ -1,5 +1,5 @@
 // The shop's machines: placed behind the counter (room objects) or stored in the bodega.
-import { MACHINES, SELL_BACK, isDecor } from '../data/machines.js'
+import { MACHINES, SELL_BACK, isDecor, provides } from '../data/machines.js'
 import { machineSprite } from '../art/machines.js'
 
 const DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]]
@@ -132,11 +132,11 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
 
   return {
     placed: () => shop.machines,
-    ofKind: (kind) => shop.machines.filter((e) => MACHINES[e.type].kind === kind),
+    ofKind: (kind) => shop.machines.filter((e) => provides(e.type, kind)),
     entryOf: (object) => object?.machine ?? null,
     objectOf: (entry) => objects.get(entry.uid),
     // Placed machines of a kind that work (not broken).
-    working: (kind) => shop.machines.filter((e) => MACHINES[e.type].kind === kind && e.status !== 'broken'),
+    working: (kind) => shop.machines.filter((e) => provides(e.type, kind) && e.status !== 'broken'),
     // The machine on a tile: a table machine first (it's on top), then floor ones (wide ones too).
     at: (x, y) => tableItemAt(x, y) ?? shop.machines.find((e) => e.y === y && x >= e.x && x < e.x + widthOf(e.type)) ?? null,
     // A mueble with a machine on it can't be lifted.

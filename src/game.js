@@ -26,7 +26,7 @@ import { createDeliveryMan, deliveryLook } from './entities/deliveryMan.js'
 import { createMachines } from './world/machines.js'
 import { createBodega } from './ui/bodega.js'
 import { createPrintGame } from './minigames/printJob.js'
-import { MACHINES, isDecor, PRINT_PRICE, PRINT_SECONDS_PER_PAGE, SCAN_PRICE, PLOT_PRICE, bindPrice, hardcoverPrice, WARN_AT, STRIKES_TO_BREAK, MIN_WEAR_TO_SERVICE, REPAIR_HOURS, MAINTENANCE_TASKS, repairCost } from './data/machines.js'
+import { MACHINES, isDecor, fitsCopy, PRINT_PRICE, PRINT_SECONDS_PER_PAGE, SCAN_PRICE, PLOT_PRICE, bindPrice, hardcoverPrice, WARN_AT, STRIKES_TO_BREAK, MIN_WEAR_TO_SERVICE, REPAIR_HOURS, MAINTENANCE_TASKS, repairCost } from './data/machines.js'
 import { createScanGame } from './minigames/scanJob.js'
 import { createCardPayment } from './minigames/cardPayment.js'
 import { createBindGame } from './minigames/bindJob.js'
@@ -39,7 +39,7 @@ import { nextGap, firstGap, isStudentTime } from './data/traffic.js'
 import { createSpeech } from './entities/speech.js'
 import { tecnicoLook, withCarriedBox } from './entities/deliveryMan.js'
 import { createCharacter } from './entities/character.js'
-import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, CARD_ASK, CARD_OK, DIRTY_LINES } from './data/dialogue.js'
+import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, CARD_ASK, CARD_OK, DIRTY_LINES, UNDERCHARGED, CLERK_MAJE } from './data/dialogue.js'
 import { drawSprite } from './engine/sprite.js'
 import { caseGoods, shelfBoxes, SHELF_BOXES, GLASS_TOP, GLASS_TOP_SHINE, GLASS_FRONT, GLASS_FRONT_SHINE } from './art/caseGoods.js'
 import { CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
@@ -249,6 +249,7 @@ export function createGame(screen, input, options = {}) {
     if (want.type === 'empastado' && !canDo('empastado')) return 'Ocupa una empastadora.'
     if (want.type === 'copia' && !machines.ofKind('copier').length) return 'No hay fotocopiadora en la tienda.'
     if (want.type === 'copia' && want.color && !hasColorCopier()) return 'Ocupa una copiadora a color.'
+    if (want.type === 'copia' && !machines.working('copier').some((e) => fitsCopy(MACHINES[e.type], { ...want, color: false }))) return 'Ocupa una copiadora tamaño oficio.'
     if (want.type === 'impresion' && !hasPrinting()) return 'Ocupa computadora e impresora.'
     if (want.type === 'escaneo' && !canDo('escaneo')) return 'Ocupa escáner y computadora.'
     if (want.type === 'encuadernado' && !canDo('encuadernado')) return 'Ocupa una encuadernadora.'
@@ -265,6 +266,7 @@ export function createGame(screen, input, options = {}) {
     if (want.type === 'encuadernado' && !canDo('encuadernado')) return 'sinEncuadernadora'
     if (want.type === 'ploteo' && !canDo('ploteo')) return 'sinPlotter'
     if (want.type === 'copia' && want.color && !hasColorCopier()) return 'sinColor'
+    if (want.type === 'copia' && !machines.working('copier').some((e) => fitsCopy(MACHINES[e.type], { ...want, color: false }))) return 'sinOficio'
     if (want.type !== 'compra') return 'otro'
     const item = shop.inventory.find((i) => i.id === want.item)
     if (!item) return 'noVende'
@@ -336,17 +338,20 @@ export function createGame(screen, input, options = {}) {
   function tryCardPayment() {
     const p = cardPayment
     if (!p || minigame || p.customer.busy || clerk.busy || !atRegister(p.customer, 'down') || !atRegister(clerk, 'up')) return
-    const fee = Math.round(p.amount * CARD_FEE)
+    // You type the amount: too much won't go through, too little does (and the shop loses it).
     minigame = createCardPayment(screen, {
       amount: p.amount,
-      fee,
-      onDone: () => {
+      feeRate: CARD_FEE,
+      onDone: (charged, fee) => {
         minigame = null
         cardPayment = null
-        shop.money += p.amount - fee
-        hud.gain(p.amount - fee)
+        shop.money += charged - fee
+        hud.gain(charged - fee)
         deposit() // he's at the register anyway
-        goodbye(p.customer)
+        if (charged >= p.amount) return goodbye(p.customer)
+        speech.say(p.customer, randomLine(UNDERCHARGED), 2)
+        later(1.2, () => p.customer.leave())
+        later(1.8, () => clerk.say(randomLine(CLERK_MAJE), 2))
       },
     })
   }
@@ -398,8 +403,8 @@ export function createGame(screen, input, options = {}) {
   // A machine working by itself on a job until it's ready to collect.
   function startMachine(entry, job, seconds) {
     const kind = MACHINES[entry.type].kind
-    sfx(kind === 'copier' ? 'copier' : kind === 'hardcover' ? 'punch' : 'printer')
-    entry.status = entry.type === 'impresora' ? 'printing' : 'working'
+    sfx(job.kind === 'copy' ? 'copier' : kind === 'hardcover' ? 'punch' : 'printer')
+    entry.status = entry.type === 'impresora' || (kind === 'multi' && job.kind === 'print') ? 'printing' : 'working'
     entry.job = job
     entry.timeLeft = seconds
     job.status = 'working'
@@ -557,9 +562,16 @@ export function createGame(screen, input, options = {}) {
       return true
     }
     if (model.kind === 'copier') {
-      const job = nextJob('copy', (j) => !j.customer.request.color || model.color)
+      const job = nextJob('copy', (j) => fitsCopy(model, j.customer.request))
       if (job) startCopying(job, entry)
       else if (nextJob('copy')) clerk.say('Esta no saca a color.', 2)
+      else return false
+    } else if (model.kind === 'multi') {
+      // All-in-one: copies here; scans here too (with the PC); prints are sent from the PC.
+      const job = nextJob('copy', (j) => fitsCopy(model, j.customer.request))
+      if (job) startCopying(job, entry)
+      else if (has('pc') && nextJob('scan')) startMinigame(createScanGame, nextJob('scan'), entry)
+      else if (nextJob('copy')) clerk.say('Aquí no cabe tamaño oficio.', 2)
       else return false
     } else if (model.kind === 'pc') {
       const job = nextJob('print') ?? nextJob('plot')
@@ -580,7 +592,7 @@ export function createGame(screen, input, options = {}) {
     const at = (entry) => entry && clerk.goTo(room.accessTiles(machines.objectOf(entry)), () => onInteract(clerk, machines.objectOf(entry)))
     if (job.status !== 'todo') return at(shop.machines.find((e) => e.job === job))
     const want = job.customer.request
-    if (job.kind === 'copy') at(machines.working('copier').find((e) => e.status === 'idle' && (!want.color || MACHINES[e.type].color)))
+    if (job.kind === 'copy') at(machines.working('copier').find((e) => e.status === 'idle' && fitsCopy(MACHINES[e.type], want)))
     else if (job.kind === 'print' || job.kind === 'plot') at(machines.working('pc')[0])
     else if (job.kind === 'scan') at(machines.working('scanner')[0])
     else if (job.kind === 'bind') at(machines.working('binder')[0])

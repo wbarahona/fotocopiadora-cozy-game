@@ -18,9 +18,11 @@ export function createPrintGame(screen, { file, pages, color, device = 'Impresor
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const monitor = { x: 14, y: oy + 24, w: W - 28, h: 112 }
   const desk = { x: 0, y: oy + 150, w: W, h: 150 }
-  const port = { x: W - 44, y: oy + 168, w: 12, h: 6 } // on the PC tower
-  const usbHome = { x: 70, y: oy + 220 }
+  // The drive: a 10×22 body with a 6×5 metal plug on top. The port fits the plug exactly.
   const USB = { w: 10, h: 22 }
+  const PLUG = { w: USB.w - 4, h: 5 }
+  const port = { x: W - 41, y: oy + 168, w: PLUG.w, h: 4 } // on the PC tower
+  const usbHome = { x: 70, y: oy + 220 }
   const fileIcon = { x: monitor.x + 18, y: monitor.y + 30, w: 30, h: 30 }
 
   let step = 'usb'
@@ -42,7 +44,7 @@ export function createPrintGame(screen, { file, pages, color, device = 'Impresor
       drag = null
       const tip = { x: usb.x + USB.w / 2, y: usb.y }
       if (Math.abs(tip.x - (port.x + port.w / 2)) < 14 && Math.abs(tip.y - port.y) < 16) {
-        usb = { x: port.x + 1, y: port.y + 2 } // plugged in
+        usb = { x: port.x - 2, y: port.y + port.h } // plugged in: the plug is inside, the body hangs below the port
         step = 'file'
       } else back = { from: { ...usb }, t: 0 }
     }
@@ -115,8 +117,8 @@ export function createPrintGame(screen, { file, pages, color, device = 'Impresor
       }
     }
 
-    // The USB drive (plugged in, or waiting on the desk).
-    fill(ctx, usb.x + 2, usb.y - 4, USB.w - 4, 5, 'G')
+    // The USB drive (plugged in, or waiting on the desk). Plugged in, its metal is inside the port.
+    if (step === 'usb') fill(ctx, usb.x + 2, usb.y - PLUG.h + 1, PLUG.w, PLUG.h, 'G')
     panel(ctx, usb.x, usb.y, USB.w, USB.h, 'b')
     fill(ctx, usb.x + 2, usb.y + 4, USB.w - 4, 2, 'c')
   }

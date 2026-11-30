@@ -10,23 +10,98 @@ const count = (n) => NUMBER_WORDS[n] ?? String(n);
 // students have their own, younger-sounding names.
 export const NAMES = {
   mujer: [
-    "María", "Karla", "Dania", "Mirna", "Glenda", "Suyapa", "Karen", "Dilcia", "Iris",
-    "Jessica", "Yolanda", "Rosa", "Marta", "Cindy", "Wendy", "Lesly", "Lourdes", "Fátima",
-    "Norma", "Reina", "Daysi", "Maritza", "Lorena", "Gabriela", "Alejandra", "Xiomara",
+    "María",
+    "Karla",
+    "Dania",
+    "Mirna",
+    "Glenda",
+    "Suyapa",
+    "Karen",
+    "Dilcia",
+    "Iris",
+    "Jessica",
+    "Yolanda",
+    "Rosa",
+    "Marta",
+    "Cindy",
+    "Wendy",
+    "Lesly",
+    "Lourdes",
+    "Fátima",
+    "Norma",
+    "Reina",
+    "Daysi",
+    "Maritza",
+    "Lorena",
+    "Gabriela",
+    "Alejandra",
+    "Xiomara",
   ],
   hombre: [
-    "José", "Carlos", "Wilmer", "Marvin", "Edwin", "Melvin", "Juan", "Mario", "Nelson",
-    "Allan", "Erick", "Josué", "Fernando", "Danilo", "Elvin", "Denis", "Darwin", "Héctor",
-    "Marlon", "Franklin", "Santos", "Rigoberto", "Óscar", "Javier", "Luis",
+    "José",
+    "Carlos",
+    "Wilmer",
+    "Marvin",
+    "Edwin",
+    "Melvin",
+    "Juan",
+    "Mario",
+    "Nelson",
+    "Allan",
+    "Erick",
+    "Josué",
+    "Fernando",
+    "Danilo",
+    "Elvin",
+    "Denis",
+    "Darwin",
+    "Héctor",
+    "Marlon",
+    "Franklin",
+    "Santos",
+    "Rigoberto",
+    "Óscar",
+    "Javier",
+    "Luis",
   ],
 };
 export const ELDER_NAMES = {
-  mujer: ["Doña Tere", "Doña Chepita", "Doña Mercedes", "Doña Tina", "Doña Juana", "Doña Cande"],
-  hombre: ["Don Chema", "Don Beto", "Don Toño", "Don Lencho", "Don Chepe", "Don Moncho"],
+  mujer: [
+    "Doña Tere",
+    "Doña Chepita",
+    "Doña Mercedes",
+    "Doña Tina",
+    "Doña Juana",
+    "Doña Cande",
+  ],
+  hombre: [
+    "Don Chema",
+    "Don Beto",
+    "Don Toño",
+    "Don Lencho",
+    "Don Chepe",
+    "Don Moncho",
+  ],
 };
 export const STUDENT_NAMES = {
-  mujer: ["Dayana", "Génesis", "Nicol", "Kimberly", "Ashley", "Nahomi", "Yeimi"],
-  hombre: ["Brayan", "Kevin", "Ángel", "Anthony", "Jefferson", "Josué", "Cristian"],
+  mujer: [
+    "Dayana",
+    "Génesis",
+    "Nicol",
+    "Kimberly",
+    "Ashley",
+    "Nahomi",
+    "Yeimi",
+  ],
+  hombre: [
+    "Brayan",
+    "Kevin",
+    "Ángel",
+    "Anthony",
+    "Jefferson",
+    "Josué",
+    "Cristian",
+  ],
 };
 const ELDER_CHANCE = 0.2;
 
@@ -108,6 +183,7 @@ export const CLERK_SORRY = {
     "Disculpe, todavía no hago empastados.",
     "Fíjese que pasta dura no hago, disculpe.",
   ],
+  sinOficio: ["Disculpe, mi máquina no copia tamaño oficio.", "Fíjese que oficio no me cabe en la copiadora."],
   arruinada: [
     "Disculpe, se me arruinó la máquina.",
     "Fíjese que la máquina está arruinada, disculpe.",
@@ -129,14 +205,41 @@ export const ANGRY_LEAVING = [
   "¡No vuelvo más!",
 ];
 // The clerk, when the floor is very dirty.
-export const DIRTY_LINES = ["¡Púchica, qué sucio está esto!", "Ya toca trapear...", "Este piso está hecho un chiquero."];
+export const DIRTY_LINES = [
+  "¡Púchica, qué sucio está el piso por todas partes!",
+  "Ya toca trapear...",
+  "Este piso está hecho un chiquero.",
+];
 
 // Paying by card (at the register, with the bank's POS).
-export const CARD_ASK = ["¿Le puedo pagar con tarjeta?", "¿Agarra tarjeta?", "¿Puedo pagar con tarjeta?"];
-export const CARD_OK = ["¡Claro, pase a la caja!", "¡Sí, cómo no! Pase a la caja."];
+export const CARD_ASK = [
+  "¿Le puedo pagar con tarjeta?",
+  "¿Agarra tarjeta?",
+  "¿Puedo pagar con tarjeta?",
+];
+export const CARD_OK = [
+  "¡Claro, pase a la caja!",
+  "¡Sí, cómo no! Pase a la caja.",
+];
+
+// Charged too little by card: the customer leaves laughing, the clerk notices too late.
+export const UNDERCHARGED = [
+  "¡Jeje, gracias!",
+  "¡Jajaja, gracias, adiós!",
+  "¡Jiji, gracias!",
+];
+export const CLERK_MAJE = [
+  "¡Ay, qué maje!",
+  "¡Púchica, le cobré de menos!",
+  "¡Qué bruto soy!",
+];
 
 // Customer accepts fewer than they asked for (the shop didn't have enough).
-export const PARTIAL_OK = ["Bueno, deme esa.", "Va, deme las que tenga.", "Ni modo, deme esas."];
+export const PARTIAL_OK = [
+  "Bueno, deme esa.",
+  "Va, deme las que tenga.",
+  "Ni modo, deme esas.",
+];
 
 export const STILL_WAITING = [
   "¿Ya están mis copias?",
@@ -191,15 +294,37 @@ const BIND_TEMPLATES = [
 ];
 // Plotter: planos (blueprints) and lonas (banners).
 const PLOT_TEMPLATES = {
-  plano: ["Ocupo imprimir {n}, fíjese.", "¿Me imprime {n}? Los traigo en la memoria."],
-  lona: ["¿Me imprime una lona para un cumpleaños?", "Ocupo una lona para mi negocio, porfa."],
+  plano: [
+    "Ocupo imprimir {n}, fíjese.",
+    "¿Me imprime {n}? Los traigo en la memoria.",
+  ],
+  lona: [
+    "¿Me imprime una lona para un cumpleaños?",
+    "Ocupo una lona para mi negocio, porfa.",
+  ],
 };
 
 // Students (school uniform): school supplies, homework printing and binding, copies for school.
 const STUDENT_ITEMS = [
-  "cartulina-roja", "cartulina-azul", "cartulina-amarilla", "cartulina-verde", "cartulina-blanca",
-  "papel-lustre", "foami", "crayolas", "pega", "resistol", "lapiz", "borrador", "sacapuntas",
-  "regla", "tijera", "marcador", "cuaderno-espiral", "cuaderno-cosido", "folder",
+  "cartulina-roja",
+  "cartulina-azul",
+  "cartulina-amarilla",
+  "cartulina-verde",
+  "cartulina-blanca",
+  "papel-lustre",
+  "foami",
+  "crayolas",
+  "pega",
+  "resistol",
+  "lapiz",
+  "borrador",
+  "sacapuntas",
+  "regla",
+  "tijera",
+  "marcador",
+  "cuaderno-espiral",
+  "cuaderno-cosido",
+  "folder",
 ];
 const STUDENT_ITEM_TEMPLATES = [
   "Ocupo {item} para una maqueta.",
@@ -208,42 +333,97 @@ const STUDENT_ITEM_TEMPLATES = [
   "¿Tiene {item}? La profe nos pidió.",
 ];
 const STUDENT_PRINT_TEMPLATES = {
-  bn: ["¿Me imprime la tarea? Son {pages}.", "Ocupo imprimir un trabajo del colegio, son {pages}."],
-  color: ["¿Me imprime unas imágenes para la tarea? Son {pages}.", "Ocupo imprimir {pages} a color para la escuela."],
+  bn: [
+    "¿Me imprime la tarea? Son {pages}.",
+    "Ocupo imprimir un trabajo del colegio, son {pages}.",
+  ],
+  color: [
+    "¿Me imprime unas imágenes para la tarea? Son {pages}.",
+    "Ocupo imprimir {pages} a color para la escuela.",
+  ],
 };
 const STUDENT_BIND_TEMPLATES = [
   "¿Me encuaderna el trabajo del colegio con espiral? Son {pages}.",
   "Ocupo encuadernar la investigación con espiral, son {pages}.",
 ];
-const STUDENT_COPY_TEMPLATES = ["Ocupo {copies} de {doc}, es para el colegio.", "¿Me saca {copies} de {doc}? Es para la matrícula."];
-const STUDENT_WEIGHTS = { compra: 55, impresion: 20, encuadernado: 10, copia: 15 };
+const STUDENT_COPY_TEMPLATES = [
+  "Ocupo {copies} de {doc}, es para el colegio.",
+  "¿Me saca {copies} de {doc}? Es para la matrícula.",
+];
+const STUDENT_WEIGHTS = {
+  compra: 55,
+  impresion: 20,
+  encuadernado: 10,
+  copia: 15,
+};
 
 function studentRequest(rand, canDo) {
-  const entries = Object.entries(STUDENT_WEIGHTS).map(([t, w]) => [t, t !== "compra" && canDo?.(t) ? w * 2 : w]);
+  const entries = Object.entries(STUDENT_WEIGHTS).map(([t, w]) => [
+    t,
+    t !== "compra" && canDo?.(t) ? w * 2 : w,
+  ]);
   let roll = rand() * entries.reduce((s, [, w]) => s + w, 0);
   let type = "compra";
-  for (const [t, w] of entries) if ((roll -= w) < 0) { type = t; break; }
+  for (const [t, w] of entries)
+    if ((roll -= w) < 0) {
+      type = t;
+      break;
+    }
   if (type === "impresion") {
     const color = rand() < 0.4;
     const pages = between(1, 6, rand);
-    const text = pick(STUDENT_PRINT_TEMPLATES[color ? "color" : "bn"], rand).replace("{pages}", pagesText(pages));
-    return { type, color, pages, file: color ? "FOTOS" : "TRABAJO", text, student: true };
+    const text = pick(
+      STUDENT_PRINT_TEMPLATES[color ? "color" : "bn"],
+      rand,
+    ).replace("{pages}", pagesText(pages));
+    return {
+      type,
+      color,
+      pages,
+      file: color ? "FOTOS" : "TRABAJO",
+      text,
+      student: true,
+    };
   }
   if (type === "encuadernado") {
     const pages = between(10, 40, rand);
-    return { type, pages, text: pick(STUDENT_BIND_TEMPLATES, rand).replace("{pages}", pagesText(pages)), student: true };
+    return {
+      type,
+      pages,
+      text: pick(STUDENT_BIND_TEMPLATES, rand).replace(
+        "{pages}",
+        pagesText(pages),
+      ),
+      student: true,
+    };
   }
   if (type === "copia") {
     const doc = pick(["partida", "constancia"], rand);
     const qty = between(1, 3, rand);
-    const text = pick(STUDENT_COPY_TEMPLATES, rand).replace("{copies}", copiesText(qty)).replace("{doc}", ORIGINALS[doc].label);
-    return { type, doc, color: false, twoSided: false, qty, text, student: true };
+    const text = pick(STUDENT_COPY_TEMPLATES, rand)
+      .replace("{copies}", copiesText(qty))
+      .replace("{doc}", ORIGINALS[doc].label);
+    return {
+      type,
+      doc,
+      color: false,
+      twoSided: false,
+      qty,
+      text,
+      student: true,
+    };
   }
   const wanted = pick(STUDENT_ITEMS, rand);
   const good = GOODS.find((g) => g.id === wanted);
   const qty = between(1, good.max, rand);
   const item = qty === 1 ? good.one : good.many.replace("{n}", count(qty));
-  return { type: "compra", item: good.id, qty, text: pick(STUDENT_ITEM_TEMPLATES, rand).replace("{item}", item), student: true };
+  return {
+    type: "compra",
+    item: good.id,
+    qty,
+    text: pick(STUDENT_ITEM_TEMPLATES, rand).replace("{item}", item),
+    student: true,
+  };
 }
 
 const copiesText = (n) => (n === 1 ? "una copia" : `${count(n)} copias`);
@@ -253,7 +433,15 @@ const planosText = (n) => (n === 1 ? "un plano" : `${count(n)} planos`);
 
 // How often each kind of request shows up. Services the shop can do come twice as often.
 // empastado (hard cover, like a thesis): needs the empastadora.
-const WEIGHTS = { compra: 32, copia: 30, impresion: 14, escaneo: 8, encuadernado: 8, ploteo: 8, empastado: 3 };
+const WEIGHTS = {
+  compra: 32,
+  copia: 30,
+  impresion: 14,
+  escaneo: 8,
+  encuadernado: 8,
+  ploteo: 8,
+  empastado: 3,
+};
 // {color}: the cover the customer wants (azul, negra, vino), always with gold letters.
 const HARDCOVER_TEMPLATES = [
   "¿Me empasta la tesis? Pasta dura {color}, porfa.",
@@ -263,7 +451,10 @@ const HARDCOVER_TEMPLATES = [
 const COVER_COLORS = ["azul", "negra", "vino"];
 
 function pickType(rand, canDo) {
-  const entries = Object.entries(WEIGHTS).map(([t, w]) => [t, canDo?.(t) ? w * 2 : w]);
+  const entries = Object.entries(WEIGHTS).map(([t, w]) => [
+    t,
+    canDo?.(t) ? w * 2 : w,
+  ]);
   let roll = rand() * entries.reduce((s, [, w]) => s + w, 0);
   for (const [t, w] of entries) if ((roll -= w) < 0) return t;
   return "compra";
@@ -279,27 +470,55 @@ function pickType(rand, canDo) {
 //   ploteo:    { kind: 'plano' | 'lona', qty, file }
 // canDo(type): whether the shop has the machines for it (those come more often).
 // student: a student's request (school things) instead of an adult's.
-export function randomRequest(rand = Math.random, canDo, { student = false } = {}) {
+export function randomRequest(
+  rand = Math.random,
+  canDo,
+  { student = false } = {},
+) {
   if (student) return studentRequest(rand, canDo);
   const type = pickType(rand, canDo);
   if (type === "escaneo") {
     const pages = between(1, 5, rand);
-    return { type, pages, text: pick(SCAN_TEMPLATES, rand).replace("{pages}", pagesText(pages)) };
+    return {
+      type,
+      pages,
+      text: pick(SCAN_TEMPLATES, rand).replace("{pages}", pagesText(pages)),
+    };
   }
   if (type === "empastado") {
     const pages = between(60, 150, rand);
     const color = pick(COVER_COLORS, rand);
-    return { type, pages, cover: color, text: pick(HARDCOVER_TEMPLATES, rand).replace("{pages}", pagesText(pages)).replace("{color}", color) };
+    return {
+      type,
+      pages,
+      cover: color,
+      text: pick(HARDCOVER_TEMPLATES, rand)
+        .replace("{pages}", pagesText(pages))
+        .replace("{color}", color),
+    };
   }
   if (type === "encuadernado") {
     const pages = between(10, 80, rand);
-    return { type, pages, text: pick(BIND_TEMPLATES, rand).replace("{pages}", pagesText(pages)) };
+    return {
+      type,
+      pages,
+      text: pick(BIND_TEMPLATES, rand).replace("{pages}", pagesText(pages)),
+    };
   }
   if (type === "ploteo") {
     const kind = rand() < 0.6 ? "plano" : "lona";
     const qty = kind === "plano" ? between(1, 3, rand) : 1;
-    const text = pick(PLOT_TEMPLATES[kind], rand).replace("{n}", planosText(qty));
-    return { type, kind, qty, file: kind === "plano" ? "PLANOS" : "LONA", text };
+    const text = pick(PLOT_TEMPLATES[kind], rand).replace(
+      "{n}",
+      planosText(qty),
+    );
+    return {
+      type,
+      kind,
+      qty,
+      file: kind === "plano" ? "PLANOS" : "LONA",
+      text,
+    };
   }
   if (type === "compra") {
     // Mostly things the shop sells, sometimes things it doesn't.
@@ -335,14 +554,29 @@ export function randomRequest(rand = Math.random, canDo, { student = false } = {
   }
   const color = rand() < 0.35;
   const pages = between(1, 20, rand);
-  const text = pick(PRINT_TEMPLATES[color ? "color" : "bn"], rand).replace("{pages}", pagesText(pages));
-  return { type: "impresion", color, pages, file: color ? "FOTOS" : "TRABAJO", text };
+  const text = pick(PRINT_TEMPLATES[color ? "color" : "bn"], rand).replace(
+    "{pages}",
+    pagesText(pages),
+  );
+  return {
+    type: "impresion",
+    color,
+    pages,
+    file: color ? "FOTOS" : "TRABAJO",
+    text,
+  };
 }
 
 export const randomLine = (list, rand = Math.random) => pick(list, rand);
 export const randomGreeting = (rand = Math.random) => pick(GREETINGS, rand);
 // Students get student names; some adults are "Don" / "Doña".
-export const randomName = (body, rand = Math.random, { student = false } = {}) => {
+export const randomName = (
+  body,
+  rand = Math.random,
+  { student = false } = {},
+) => {
   if (student) return pick(STUDENT_NAMES[body], rand);
-  return rand() < ELDER_CHANCE ? pick(ELDER_NAMES[body], rand) : pick(NAMES[body], rand);
+  return rand() < ELDER_CHANCE
+    ? pick(ELDER_NAMES[body], rand)
+    : pick(NAMES[body], rand);
 };
