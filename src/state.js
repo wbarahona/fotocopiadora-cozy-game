@@ -9,5 +9,7 @@ export function createShopState() {
     machines: [], // placed: { uid, type, x, y, paid, status }
     bodega: [], // stored: { uid, type, paid, wear, strikes }
     repair: null, // técnico on the way: { uid, hoursLeft, state }
+    dirt: {}, // dirty floor tiles: { 'x,y': level 1-3 }
+    plantDays: 0, // days since the plant was watered (yellow at 2, brown at 4, dead at 7)
   }
 }

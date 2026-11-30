@@ -6,6 +6,7 @@ import { findPath, closestReachable } from '../world/pathfinding.js'
 import { buildCharacter, FEET_Y } from '../art/characters/index.js'
 import { createBubble } from './bubble.js'
 import { ANGRY_MARK } from '../art/items.js'
+import { DROP_BUBBLE } from '../art/chores.js'
 import { PALETTE } from '../art/palette.js'
 
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
@@ -25,7 +26,7 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
   let onArrive = null
   let stride = 0 // alternates walk frames
   const bubble = createBubble()
-  let emote = null // 'angry' | null
+  let emote = null // 'angry' | 'thirsty' | null
   let emoteTime = 0
 
   const blocked = (tx, ty) => world.isBlocked(tx, ty, self)
@@ -103,10 +104,11 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
     },
 
     // Is the point (room pixels) on this character's body? Used for taps.
+    // A tap anywhere on the character's frame (16×32, head to feet) counts.
     hitTest(wx, wy) {
       const { px, py } = self.pixel()
-      const top = py + TILE - FEET_Y + HEAD_TOP
-      return wx >= px + 1 && wx <= px + TILE - 2 && wy >= top && wy <= py + TILE - 1
+      const top = py + TILE - FEET_Y
+      return wx >= px && wx < px + TILE && wy >= top && wy < top + 32
     },
 
     get talking() {
@@ -166,6 +168,11 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
         // Pulsing mark beside the top of the head.
         const pop = Math.floor(emoteTime * 4) % 2
         drawSprite(ctx, ANGRY_MARK, cam.x + px + 11 - pop, headY + 1 - pop, PALETTE)
+      }
+      if (emote === 'thirsty' && !bubble.visible) {
+        // A water drop in a little bubble over the head, bobbing.
+        const bob = Math.floor(emoteTime * 3) % 2
+        drawSprite(ctx, DROP_BUBBLE, cam.x + px + 3, headY - 13 - bob, PALETTE)
       }
       bubble.draw(ctx, cam.x + px + TILE / 2, headY, screenWidth)
     },

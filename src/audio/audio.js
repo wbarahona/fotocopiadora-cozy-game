@@ -177,6 +177,21 @@ export function createAudio() {
     sparks: (t, b) => {
       for (let i = 0; i < 9; i++) hiss({ at: t + Math.random() * 1.4, dur: 0.03, vol: 0.08, filter: 'highpass', freq: 5000, bus: b })
     },
+    mop: (t, b) => {
+      for (let i = 0; i < 4; i++) hiss({ at: t + i * 0.3, dur: 0.22, vol: 0.07, filter: 'bandpass', freq: 900, to: 2200, bus: b })
+    },
+    sparkle: (t, b) => {
+      for (const [i, f] of [1568, 2093, 2637].entries()) tone({ type: 'triangle', freq: f, at: t + i * 0.07, dur: 0.18, vol: 0.08, release: 0.15, bus: b })
+    },
+    water: (t, b) => {
+      for (let i = 0; i < 12; i++) hiss({ at: t + i * 0.1, dur: 0.14, vol: 0.06, filter: 'lowpass', freq: 1400 - (i % 3) * 300, bus: b })
+    },
+    bubbles: (t, b) => {
+      for (let i = 0; i < 4; i++) tone({ type: 'sine', freq: 300 + i * 80, to: 600 + i * 90, at: t + i * 0.16, dur: 0.08, vol: 0.09, bus: b })
+    },
+    gulp: (t, b) => {
+      for (let i = 0; i < 2; i++) tone({ type: 'sine', freq: 320, to: 140, at: t + i * 0.28, dur: 0.12, vol: 0.12, bus: b })
+    },
     boxes: (t, b) => {
       hiss({ at: t, dur: 0.15, vol: 0.18, filter: 'lowpass', freq: 500, bus: b })
       tone({ type: 'sine', freq: 95, to: 55, at: t, dur: 0.15, vol: 0.18, bus: b })

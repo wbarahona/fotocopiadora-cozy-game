@@ -128,6 +128,9 @@ export const ANGRY_LEAVING = [
   "¡Qué mal, me voy!",
   "¡No vuelvo más!",
 ];
+// The clerk, when the floor is very dirty.
+export const DIRTY_LINES = ["¡Púchica, qué sucio está esto!", "Ya toca trapear...", "Este piso está hecho un chiquero."];
+
 // Paying by card (at the register, with the bank's POS).
 export const CARD_ASK = ["¿Le puedo pagar con tarjeta?", "¿Agarra tarjeta?", "¿Puedo pagar con tarjeta?"];
 export const CARD_OK = ["¡Claro, pase a la caja!", "¡Sí, cómo no! Pase a la caja."];

@@ -16,7 +16,8 @@ import { createStreet } from './street/street.js'
 import { BAR_H } from './ui/hud.js'
 import { createClock, LAST_CUSTOMER, SHIFT_START } from './world/clock.js'
 import { sampleLighting, createLightMap, lightCone, rgb } from './world/lighting.js'
-import { TUBE, WINDOW_GLASS } from './art/props.js'
+import { TUBE, WINDOW_GLASS, PLANT_STAGES } from './art/props.js'
+import { MOP_IN_BUCKET, BUCKET, MOP_HELD, DIRT, DROP_BUBBLE, WATERING_CAN, CUP, SPARKLE } from './art/chores.js'
 import { createHelpCard } from './ui/helpCard.js'
 import { createCopierGame } from './minigames/copier.js'
 import { copyJobPrice, SUPPLIERS } from './data/catalog.js'
@@ -37,7 +38,7 @@ import { nextGap, firstGap, isStudentTime } from './data/traffic.js'
 import { createSpeech } from './entities/speech.js'
 import { tecnicoLook, withCarriedBox } from './entities/deliveryMan.js'
 import { createCharacter } from './entities/character.js'
-import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, CARD_ASK, CARD_OK } from './data/dialogue.js'
+import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, CARD_ASK, CARD_OK, DIRTY_LINES } from './data/dialogue.js'
 import { drawSprite } from './engine/sprite.js'
 import { caseGoods, shelfBoxes, SHELF_BOXES, GLASS_TOP, GLASS_TOP_SHINE, GLASS_FRONT, GLASS_FRONT_SHINE } from './art/caseGoods.js'
 import { CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
@@ -161,6 +162,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   function removeCustomer(customer) {
+    dirtyFloor()
     speech.forget(customer)
     characters.splice(characters.indexOf(customer), 1)
     customerTimer = nextGap(clock.hours) // the shop stays empty a while before the next one
@@ -315,6 +317,8 @@ export function createGame(screen, input, options = {}) {
 
   // "¿Le puedo pagar con tarjeta?": both walk to the register (customer in front, clerk behind).
   function askCard(customer, amount) {
+    returnMop()
+    chore = null
     cardPayment = { customer, amount }
     customer.state = 'paying'
     speech.say(customer, randomLine(CARD_ASK), 2)
@@ -497,6 +501,10 @@ export function createGame(screen, input, options = {}) {
     closedCard.hide()
     clock.nextDay()
     moneyAtOpen = shop.money
+    shop.plantDays++ // a day without water
+    thirsty = false
+    clerk.setEmote(null)
+    scheduleThirst()
     customerTimer = firstGap()
   }
 
@@ -507,6 +515,7 @@ export function createGame(screen, input, options = {}) {
     console.info('[interact]', character === clerk ? 'clerk' : 'character', '→', object.id)
     if (character !== clerk) return
     if (object === boxes) return unpack()
+    if (choreInteract(object)) return
     if (object === caja) {
       if (cardPayment) return tryCardPayment()
       if (cashInHand) return deposit()
@@ -754,28 +763,205 @@ export function createGame(screen, input, options = {}) {
     if (spots.length) clerk.goTo([spots[0]], () => onHelp(clerk, customer))
   }
 
-  // Waiting customer under a tap (room pixels); the one in front wins.
-  function customerAt(wx, wy) {
-    return characters
-      .filter((c) => (c.waiting || c.state === 'ticket') && c.hitTest(wx, wy))
-      .sort((a, b) => b.pixel().py - a.pixel().py)[0]
+  // What's under a tap (room pixels): a customer anywhere on their body, or an interactable
+  // object anywhere on its drawing. Whatever is drawn in front wins (same order as drawing).
+  function pickAt(wx, wy) {
+    const items = []
+    room.objects.forEach((o, i) => items.push({ y: room.sortY(o), i, o }))
+    characters.forEach((c, i) => items.push({ y: c.pixel().py + TILE, i: 10000 + i, c }))
+    items.sort((a, b) => b.y - a.y || b.i - a.i) // front first
+    for (const it of items) {
+      if (it.c) {
+        if ((it.c.waiting || it.c.state === 'ticket') && it.c.hitTest(wx, wy)) return it
+        continue
+      }
+      if (!it.o.interactable) continue
+      // Its drawing, plus the floor tiles it stands on (table machines are drawn lifted).
+      const o = it.o
+      const sprite = room.spriteOf(o)
+      const { x, y } = room.objectPixel(o, { x: 0, y: 0 })
+      const onSprite = wx >= x && wx < x + sprite[0].length && wy >= y && wy < y + sprite.length
+      const onTiles = wx >= o.x * TILE && wx < (o.x + o.w) * TILE && wy >= o.y * TILE && wy < (o.y + o.h) * TILE
+      if (onSprite || onTiles) return it
+    }
+    return null
   }
 
   function handleWorldTap(wx, wy) {
-    const customer = customerAt(wx, wy)
-    if (customer) return helpCustomer(customer)
+    chore = null // a new tap interrupts mopping, watering or drinking
+    const hit = pickAt(wx, wy)
     const tx = Math.floor(wx / TILE)
     const ty = Math.floor(wy / TILE)
+    // Holding the mop: tapping something else puts it back in its corner (instantly).
+    if (mopHeld && hit) {
+      returnMop()
+      if (hit.o === mopObj) return
+    }
+    if (hit?.c) return helpCustomer(hit.c)
     if (!room.inBounds(tx, ty)) return
     marker.show(tx, ty)
-    const object = room.objectAt(tx, ty)
-    if (object?.interactable) {
-      // Walk to the nearest side it can be used from, then face it and interact.
-      clerk.goTo(room.accessTiles(object), () => onInteract(clerk, object))
-    } else {
-      // Free tile, wall or decoration: go there, or as close as possible.
-      clerk.walkTo(tx, ty)
+    // Walk to the nearest side it can be used from, then face it and interact.
+    if (hit) return clerk.goTo(room.accessTiles(hit.o), () => onInteract(clerk, hit.o))
+    // With the mop, a dirty tile: walk onto it and mop it.
+    if (mopHeld && shop.dirt[`${tx},${ty}`]) return clerk.goTo([{ x: tx, y: ty }], () => startChore('mop', tx, ty, MOP_TIME))
+    // Free tile, wall or decoration: go there, or as close as possible.
+    clerk.walkTo(tx, ty)
+  }
+
+  // ---- Chores: mop and dirt, the plant, thirst ---------------------------------
+  const MOP_TIME = 1.4
+  const WATER_TIME = 1.6
+  const DRINK_TIME = 1.6
+  const DIRT_CHANCE = 0.55 // a customer leaving dirties a tile
+  const DIRTY_COMPLAIN = 6 // dirty tiles before the clerk complains
+  const mopObj = room.objects.find((o) => o.id === 'trapeador')
+  const plantObj = room.objects.find((o) => o.id === 'maceta')
+  const coolerObj = room.objects.find((o) => o.id === 'garrafon')
+  let mopHeld = false
+  let chore = null // { kind: 'mop' | 'water' | 'drink', x, y, t, total }
+  let thirsty = false
+  let thirstAt = [] // game hours when the clerk gets thirsty today
+  let complainIn = 20
+  const sparkles = [] // { x, y (room pixels), t }
+  const plantStage = () => (shop.plantDays >= 7 ? 'dead' : shop.plantDays >= 4 ? 'brown' : shop.plantDays >= 2 ? 'yellow' : 'green')
+  if (mopObj) mopObj.getSprite = () => (mopHeld ? BUCKET : MOP_IN_BUCKET)
+  if (plantObj) plantObj.getSprite = () => PLANT_STAGES[plantStage()]
+
+  // Once or twice a day the clerk gets thirsty.
+  function scheduleThirst() {
+    thirstAt = [10 + Math.random() * 2.5]
+    if (Math.random() < 0.6) thirstAt.push(14 + Math.random() * 3)
+    thirstAt = thirstAt.filter((h) => h > clock.hours)
+  }
+  scheduleThirst()
+
+  // A customer leaving may bring in dirt: a random floor tile in the customer area gets dirtier.
+  function dirtyFloor() {
+    if (Math.random() > DIRT_CHANCE) return
+    const free = []
+    for (let y = 6; y <= 12; y++)
+      for (let x = 1; x <= 10; x++) if (!room.isSolid(x, y) && !room.objectAt(x, y) && !(y === 12 && x >= 4 && x <= 6)) free.push(`${x},${y}`)
+    const key = free[Math.floor(Math.random() * free.length)]
+    if (key) shop.dirt[key] = Math.min(3, (shop.dirt[key] ?? 0) + 1)
+  }
+
+  function returnMop() {
+    mopHeld = false
+    if (chore?.kind === 'mop') chore = null
+  }
+
+  function startChore(kind, x, y, seconds) {
+    chore = { kind, x, y, t: seconds, total: seconds }
+    if (kind === 'mop') sfx('mop')
+    if (kind === 'water') sfx('water')
+    if (kind === 'drink') {
+      sfx('bubbles')
+      later(0.9, () => chore?.kind === 'drink' && sfx('gulp'))
     }
+  }
+
+  function sparkle(x, y) {
+    sparkles.push({ x, y, t: 0.9 })
+    sfx('sparkle')
+  }
+
+  function finishChore(c) {
+    chore = null
+    if (c.kind === 'mop') {
+      delete shop.dirt[`${c.x},${c.y}`]
+      sparkle(c.x * TILE + 8, c.y * TILE + 6)
+    } else if (c.kind === 'water') {
+      shop.plantDays = 0
+      const { x, y } = room.objectPixel(plantObj, { x: 0, y: 0 })
+      sparkle(x + 8, y + 6)
+      clerk.say('¡Listo, aguita!', 1.8)
+    } else if (c.kind === 'drink') {
+      thirsty = false
+      clerk.setEmote(null)
+      sfx('ready')
+      clerk.say('¡Ahh, qué rica!', 1.8)
+    }
+  }
+
+  // Tapping the chore objects.
+  function choreInteract(object) {
+    if (object === mopObj) {
+      mopHeld = true
+      clerk.say('¡A trapear!', 1.4)
+      return true
+    }
+    if (object === plantObj) {
+      if (plantStage() === 'dead') clerk.say('Ya se secó... pobrecita.', 2)
+      else if (shop.plantDays === 0) clerk.say('Ya la regué hoy.', 1.6)
+      else startChore('water', plantObj.x, plantObj.y, WATER_TIME)
+      return true
+    }
+    if (object === coolerObj) {
+      if (thirsty) startChore('drink', coolerObj.x, coolerObj.y, DRINK_TIME)
+      else clerk.say('Todavía no tengo sed.', 1.6)
+      return true
+    }
+    return false
+  }
+
+  function updateChores(dt) {
+    if (chore && clerk.busy) chore = null // walked away
+    if (chore && (chore.t -= dt) <= 0) finishChore(chore)
+    if (!thirsty && thirstAt.length && clock.hours >= thirstAt[0]) {
+      thirstAt.shift()
+      thirsty = true
+      clerk.setEmote('thirsty')
+      clerk.say('¡Qué sed!', 1.6)
+    }
+    if (Object.keys(shop.dirt).length >= DIRTY_COMPLAIN && (complainIn -= dt) <= 0 && !clerk.busy && !clerk.talking) {
+      clerk.say(randomLine(DIRTY_LINES), 2.2)
+      complainIn = 50
+    }
+    for (let i = sparkles.length - 1; i >= 0; i--) if ((sparkles[i].t -= dt) <= 0) sparkles.splice(i, 1)
+  }
+
+  // Dirt under everything, on the floor.
+  function drawDirt(ctx, cam) {
+    for (const [key, level] of Object.entries(shop.dirt)) {
+      const [x, y] = key.split(',').map(Number)
+      drawSprite(ctx, DIRT[(x * 7 + y * 3) % 3][level - 1], cam.x + x * TILE, cam.y + y * TILE)
+    }
+  }
+
+  // The mop in the clerk's hands (swinging side to side while mopping).
+  function drawMopHeld(ctx, cam) {
+    const { px, py } = clerk.pixel()
+    const swing = chore?.kind === 'mop' ? Math.round(Math.sin(time * 16) * 3) : 0
+    drawSprite(ctx, MOP_HELD, cam.x + px + 2 + swing, cam.y + py + TILE - 21)
+  }
+
+  // Over the world (after lighting): the plant's water bubble, watering, drinking, sparkles.
+  function drawChores(ctx, cam) {
+    if (plantObj && shop.plantDays >= 2 && plantStage() !== 'dead' && chore?.kind !== 'water') {
+      const { x, y } = room.objectPixel(plantObj, cam)
+      drawSprite(ctx, DROP_BUBBLE, x + 3, y - 12 - (Math.floor(time * 3) % 2))
+    }
+    if (chore?.kind === 'water') {
+      const { x, y } = room.objectPixel(plantObj, cam)
+      drawSprite(ctx, WATERING_CAN, x - 8, y + 4)
+      ctx.fillStyle = PALETTE.c
+      for (let i = 0; i < 4; i++) {
+        const k = (time * 2.2 + i / 4) % 1
+        ctx.fillRect(Math.round(x - 7 + k * 6), Math.round(y + 6 + k * 10), 1, 2)
+      }
+    }
+    if (chore?.kind === 'drink') {
+      const { px, py } = clerk.pixel()
+      const sip = chore.t < chore.total / 2 // second half: cup up to the mouth
+      drawSprite(ctx, CUP, cam.x + px + 10, cam.y + py + (sip ? -4 : 2))
+      const { x, y } = room.objectPixel(coolerObj, cam)
+      ctx.fillStyle = PALETTE.w
+      for (let i = 0; i < 3; i++) {
+        const k = (time * 1.5 + i / 3) % 1
+        ctx.fillRect(x + 6 + i * 2, Math.round(y + 9 - k * 7), 1, 1) // bubbles rising in the bottle
+      }
+    }
+    for (const s of sparkles) drawSprite(ctx, SPARKLE[Math.floor(s.t * 8) % 2], cam.x + s.x - 3, cam.y + s.y - 3 - Math.round((0.9 - s.t) * 6))
   }
 
   // The view button shows unless you're in the middle of serving someone.
@@ -828,7 +1014,11 @@ export function createGame(screen, input, options = {}) {
     if (result && result !== 'consumed') return onCardAction(result)
     if (result === 'consumed' || card.modal) return
     const chip = tickets.tap(e.x, e.y)
-    if (chip) return goToJob(chip)
+    if (chip) {
+      chore = null
+      returnMop()
+      return goToJob(chip)
+    }
     const cam = camera()
     handleWorldTap(e.x - cam.x, e.y - cam.y)
   }
@@ -961,6 +1151,7 @@ export function createGame(screen, input, options = {}) {
     }
 
     updateMachines(dt)
+    updateChores(dt)
     for (let i = effects.length - 1; i >= 0; i--) if ((effects[i].t -= dt) <= 0) effects.splice(i, 1)
     drawerOpen -= dt
     for (let i = floaters.length - 1; i >= 0; i--) if ((floaters[i].t -= dt) <= 0) floaters.splice(i, 1)
@@ -1035,10 +1226,12 @@ export function createGame(screen, input, options = {}) {
     ctx.fillRect(0, 0, width, height)
 
     room.drawBase(ctx, cam, (c) => drawSky(c, cam, light))
+    drawDirt(ctx, cam)
 
     // Y-sort furniture and characters (by the bottom of their tile) so they overlap correctly.
     const drawables = room.objects.map((o) => ({ y: room.sortY(o), draw: () => room.drawObject(ctx, o, cam, drawCaseGoods) }))
     for (const c of characters) drawables.push({ y: c.pixel().py + TILE, draw: () => c.draw(ctx, cam) })
+    if (mopHeld) drawables.push({ y: clerk.pixel().py + TILE + 0.5, draw: () => drawMopHeld(ctx, cam) })
     drawables.sort((a, b) => a.y - b.y)
     for (const d of drawables) d.draw()
 
@@ -1053,6 +1246,7 @@ export function createGame(screen, input, options = {}) {
 
     drawMachineStatus(ctx, cam)
     drawHeld(ctx, cam)
+    drawChores(ctx, cam)
     for (const f of floaters) {
       const k = 1 - f.t / 1.4
       const w = textWidth(f.text, { bold: true })
@@ -1078,7 +1272,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ pick: (x, y) => pickAt(x, y), chores: () => ({ mopHeld, chore, thirsty, thirstAt, plantStage: plantStage() }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -1094,6 +1288,8 @@ export function createGame(screen, input, options = {}) {
       machines: shop.machines.map(({ uid, type, x, y, paid, status, wear, strikes }) => ({ uid, type, x, y, paid, status: status === 'broken' ? 'broken' : 'idle', wear, strikes })),
       bodega: shop.bodega.map((b) => ({ ...b })),
       delivery: shop.delivery && { supplier: shop.delivery.supplier.id, suppliers: (shop.delivery.suppliers ?? [shop.delivery.supplier]).map((s) => s.id), items: shop.delivery.items, hoursLeft: Math.max(0, shop.delivery.hoursLeft), arrived: ['inShop', 'dropped'].includes(shop.delivery.state) },
+      dirt: { ...shop.dirt },
+      plantDays: shop.plantDays,
       repair: shop.repair && { uid: shop.repair.uid, hoursLeft: shop.repair.state === 'onTheWay' ? Math.max(0, shop.repair.hoursLeft) : 0 },
     }
   }
@@ -1134,4 +1330,6 @@ function applySave(shop, data) {
     shop.delivery = { supplier, suppliers, items, hoursLeft, state: arrived ? 'dropped' : 'onTheWay' }
   }
   if (data.repair) shop.repair = { ...data.repair, state: 'onTheWay' }
+  shop.dirt = { ...(data.dirt ?? {}) }
+  shop.plantDays = data.plantDays ?? 0
 }

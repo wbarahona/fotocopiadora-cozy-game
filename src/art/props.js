@@ -48,44 +48,112 @@ export const SHELF = paint(32, 32, (g) => {
   }
 })
 
-export const PLANT = rows('plant', [
-  '......kk........',
-  '.....kvvk..kk...',
-  '....kvvVk.kvvk..',
-  '..kkkvVvkkvvVk..',
-  '.kvvkkvVkvvVk...',
-  '.kvVVvkvvvVkkk..',
-  '..kvvVvvvVkvvvk.',
-  '...kkvvVvvvvVVk.',
-  '.kkvvvVvvVvvkk..',
-  'kvvVVvvvVvVVvk..',
-  'kvvvvkvvvVvvvvk.',
-  '.kkkkvVvvVkkkk..',
-  '....kvvVvvk.....',
-  '...kkkkkkkkkk...',
-  '..kooooooooook..',
-  '..kllllllllllk..',
-  '...kooooooook...',
-  '...kooooooook...',
-  '...kOooooooOk...',
-  '....kOooooOk....',
-  '....kOOOOOOk....',
-  '.....kkkkkk.....',
-])
+// Filled ellipse (for 3/4 round things: pot rims, bottle ends).
+function ellipse(g, cx, cy, rx, ry, c) {
+  for (let y = -ry; y <= ry; y++)
+    for (let x = -rx; x <= rx; x++) if ((x * x) / (rx * rx + 0.3) + (y * y) / (ry * ry + 0.3) <= 1) g.px(cx + x, cy + y, c)
+}
 
-// Water cooler ("garrafón").
-export const COOLER = paint(16, 26, (g) => {
-  g.box(3, 0, 10, 12, 'c')
-  for (const [x, y] of [[3, 0], [12, 0], [3, 11], [12, 11]]) g.px(x, y, '.')
-  g.rect(4, 6, 8, 5, 'C')
-  g.vline(5, 2, 7, 'w')
-  g.box(6, 11, 4, 3, 'c')
-  g.box(2, 13, 12, 13, 'w')
-  g.vline(12, 14, 11, 'G')
-  g.rect(4, 16, 2, 2, 'b')
-  g.rect(10, 16, 2, 2, 'r')
-  g.hline(4, 21, 8, 'g')
-})
+// Potted plant in 3/4: clay pot with its round mouth seen from above (soil inside), leaves
+// fanning up and out, a couple drooping over the front of the rim.
+// colors: [back leaves, leaves, lit tips] (green, then yellowish, then brown as it dries);
+// dead: bare dry twigs and a fallen leaf.
+function makePlant([back, mid, tip], dead = false) {
+  const W = 16, H = 26, cx = 8, base = 17 // where the leaves come out (pot mouth)
+  // leaves: [angle in degrees (0 = right, -90 = up), length, color], back ones first
+  const LEAVES = dead
+    ? [[-100, 10, back], [-70, 8, back], [-130, 7, back]]
+    : [
+        [-96, 15, back], [-66, 13, back], [-124, 12, back], [-36, 11, mid], [-146, 11, mid],
+        [-82, 12, mid], [-12, 8, mid], [-170, 8, mid], [24, 7, tip], [154, 7, tip],
+      ]
+  const leaves = []
+  for (const [deg, len, c] of LEAVES) {
+    const leafPx = new Map()
+    leaves.push(leafPx)
+    const a = (deg * Math.PI) / 180, dx = Math.cos(a), dy = Math.sin(a)
+    for (let t = 0.15; t <= 1; t += 0.04) {
+      const w = dead ? 0 : Math.sin(Math.PI * t) * 1.3
+      const px = cx + dx * len * t, py = base + dy * len * t
+      for (let o = -w; o <= w; o += 0.5) leafPx.set(`${Math.round(px - dy * o)},${Math.round(py + dx * o)}`, t > 0.55 && c !== back ? tip : c)
+    }
+  }
+  return paint(W, H, (g) => {
+    // pot body (tapers down), dark right side
+    for (let y = 18; y < 25; y++) {
+      const rx = 6 - Math.floor((y - 18) / 3)
+      g.hline(cx - rx, y, rx * 2 + 1, 'o')
+      g.px(cx + rx, y, 'O')
+      g.px(cx + rx - 1, y, 'O')
+      g.px(cx - rx - 1, y, 'k')
+      g.px(cx + rx + 1, y, 'k')
+    }
+    g.hline(cx - 4, 25, 9, 'k')
+    // rim seen from above: outline, lip, soil inside
+    ellipse(g, cx, 17, 7, 3, 'k')
+    ellipse(g, cx, 17, 6, 2, 'l')
+    ellipse(g, cx, 17, 4, 1, 'D')
+    g.hline(cx - 5, 19, 11, 'u') // lit front of the lip
+    // leaves back to front, each with its own dark outline so they read separately
+    const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H
+    for (const leaf of leaves) {
+      for (const key of leaf.keys()) {
+        const [x, y] = key.split(',').map(Number)
+        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]])
+          if (!leaf.has(`${x + ox},${y + oy}`) && inside(x + ox, y + oy)) g.px(x + ox, y + oy, 'k')
+      }
+      for (const [key, c] of leaf) {
+        const [x, y] = key.split(',').map(Number)
+        if (inside(x, y)) g.px(x, y, c)
+      }
+    }
+    if (dead) {
+      g.rect(10, 16, 3, 1, 'd') // a fallen dry leaf on the soil
+      g.px(11, 17, 'D')
+    }
+  })
+}
+export const PLANT_STAGES = {
+  green: makePlant(['V', 'v', 'x']),
+  yellow: makePlant(['J', 'j', 'y']),
+  brown: makePlant(['D', 'd', 'l']),
+  dead: makePlant(['O', 'O', 'O'], true),
+}
+export const PLANT = PLANT_STAGES.green
+
+// Water cooler in 3/4: the upside-down blue garrafón on top (its round bottom faces up,
+// ribs, a highlight), its neck into the white cabinet's top, and the front with the cold and
+// hot taps, a grated drip tray and a little door.
+export const COOLER = rows('cooler', [
+  '....kkkkkkkk....',
+  '...kccwccccCk...',
+  '...kCcccccCCk...',
+  '...kwcccccCCk...',
+  '...kwcccccCCk...',
+  '...kCCCCCCCCk...',
+  '...kwcccccCCk...',
+  '...kwcccccCCk...',
+  '...kCCCCCCCCk...',
+  '...kwcccccCCk...',
+  '....kccccCCk....',
+  '......kCCk......',
+  '..kkkkkkkkkkkk..',
+  '..kwwwgCCgwwwk..',
+  '..kwwwwwwwwwwk..',
+  '..kGGGGGGGGGgk..',
+  '..kGGGGGGGGGgk..',
+  '..kGbbGGGGrrgk..',
+  '..kGgKGGGGKggk..',
+  '..kGGGGGGGGGgk..',
+  '..kGgGgGgGgGgk..',
+  '..kGGGGGGGGGgk..',
+  '..kGggggggggGk..',
+  '..kGgGGGGGGgGk..',
+  '..kGgGGGGGKgGk..',
+  '..kGggggggggGk..',
+  '..kGGGGGGGGGgk..',
+  '..kkkkkkkkkkkk..',
+])
 
 // Waiting bench.
 export const BENCH = paint(32, 16, (g) => {
