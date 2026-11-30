@@ -44,7 +44,7 @@ export function createPrintGame(screen, { file, pages, color, device = 'Impresor
       drag = null
       const tip = { x: usb.x + USB.w / 2, y: usb.y }
       if (Math.abs(tip.x - (port.x + port.w / 2)) < 14 && Math.abs(tip.y - port.y) < 16) {
-        usb = { x: port.x - 2, y: port.y + port.h } // plugged in: the plug is inside, the body hangs below the port
+        usb = { x: port.x - 2, y: port.y - 1 } // plugged in: the plug is inside, the plastic flush against the port (only its top rim shows)
         step = 'file'
       } else back = { from: { ...usb }, t: 0 }
     }

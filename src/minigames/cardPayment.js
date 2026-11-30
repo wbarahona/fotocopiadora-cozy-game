@@ -1,7 +1,7 @@
 // Card payment at the register: the bank's POS terminal (loaned by "BAQ", a wink at a
 // Honduran bank, with its own original logo). Type the amount on the keypad and press green;
 // the customer's card comes to the contactless spot by itself, ¡Ding! Approved.
-// Charging too much: the customer peeks in angry and it won't charge until it's right.
+// Charging too much: the customer complains from off screen and it won't charge until it's right.
 // Charging too little: it goes through (the shop loses the difference).
 import { sfx } from '../audio/audio.js'
 import { fill, panel, contains, drawText, textWidth } from '../ui/draw.js'
@@ -48,21 +48,6 @@ const CARD = paint(34, 22, (g) => {
 })
 
 const money = (n) => `L ${n.toFixed(2)}`
-
-// The customer peeking in from the corner, angry about the price.
-const ANGRY_FACE = paint(22, 20, (g) => {
-  g.disc(11, 11, 9, 'k')
-  g.disc(11, 11, 8, 's')
-  g.rect(3, 3, 16, 5, 'h') // hair
-  g.disc(11, 4, 6, 'h')
-  g.line(6, 9, 9, 11, 'k') // angry brows
-  g.line(16, 9, 13, 11, 'k')
-  g.px(8, 12, 'k')
-  g.px(14, 12, 'k')
-  g.hline(8, 16, 6, 'k') // frown
-  g.px(7, 17, 'k')
-  g.px(14, 17, 'k')
-})
 
 // amount: what the customer owes; feeRate: the bank's cut of what's charged.
 // onDone(charged, fee) when finished (charged can be less than amount, never more).
@@ -233,15 +218,18 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone }) {
 
     // Charged too much: the customer peeks in from the bottom-left corner, complaining.
     if (angry > 0) {
-      const peek = Math.min(1, (ANGRY_TIME - angry) / 0.2)
-      const fx = 2, fy = screen.height - Math.round(36 * peek) // twice as big, rising from the corner
-      drawSpriteScaled(ctx, ANGRY_FACE, fx, fy, 2)
-      drawSprite(ctx, ANGRY_MARK, fx + 38, fy - (Math.floor(time * 4) % 2))
-      const line = `¡Epa! Son L${amount}, no L${typed}.`
-      const lw = textWidth(line) + 8
-      const bx = Math.min(fx + 30, W - lw - 2)
-      panel(ctx, bx, fy - 15, lw, 13, 'w')
-      drawText(ctx, line, bx + 4, fy - 14, 'k')
+      // A voice from off screen: a speech bubble rising from the bottom edge, tail pointing out.
+      const rise = Math.min(1, (ANGRY_TIME - angry) / 0.2)
+      const lines = ['¡Hey, me estás cobrando de más!', '¡No jodás!']
+      const bw = Math.max(...lines.map((l) => textWidth(l))) + 10
+      const bh = lines.length * 10 + 6
+      const bx = 6, by = screen.height - Math.round((bh + 12) * rise)
+      panel(ctx, bx, by, bw, bh, 'w')
+      fill(ctx, bx + 10, by + bh - 1, 6, 1, 'w') // tail, down toward whoever is talking
+      fill(ctx, bx + 11, by + bh, 4, 2, 'w')
+      fill(ctx, bx + 12, by + bh + 2, 2, 3, 'w')
+      lines.forEach((l, i) => drawText(ctx, l, bx + 5, by + 3 + i * 10, i ? 'r' : 'k', { bold: i === 1 }))
+      drawSprite(ctx, ANGRY_MARK, bx + bw - 4, by - 4 - (Math.floor(time * 4) % 2))
     }
   }
 
