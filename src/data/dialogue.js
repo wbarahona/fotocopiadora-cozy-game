@@ -6,36 +6,29 @@ const between = (min, max, rand) => min + Math.floor(rand() * (max - min + 1));
 const NUMBER_WORDS = { 2: "dos", 3: "tres" };
 const count = (n) => NUMBER_WORDS[n] ?? String(n);
 
+// Customer names, common in Honduras. Some adults are older folks ("Don" / "Doña");
+// students have their own, younger-sounding names.
 export const NAMES = {
   mujer: [
-    "María",
-    "Karla",
-    "Yessenia",
-    "Dania",
-    "Gaby",
-    "Lupita",
-    "Doña Tere",
-    "Doña Chepita",
-    "Sofía",
-    "Mirna",
-    "Glenda",
-    "Ana",
+    "María", "Karla", "Dania", "Mirna", "Glenda", "Suyapa", "Karen", "Dilcia", "Iris",
+    "Jessica", "Yolanda", "Rosa", "Marta", "Cindy", "Wendy", "Lesly", "Lourdes", "Fátima",
+    "Norma", "Reina", "Daysi", "Maritza", "Lorena", "Gabriela", "Alejandra", "Xiomara",
   ],
   hombre: [
-    "José",
-    "Carlos",
-    "Kevin",
-    "Wilmer",
-    "Don Chema",
-    "Don Beto",
-    "Luis",
-    "Óscar",
-    "Javier",
-    "Marvin",
-    "Edwin",
-    "Melvin",
+    "José", "Carlos", "Wilmer", "Marvin", "Edwin", "Melvin", "Juan", "Mario", "Nelson",
+    "Allan", "Erick", "Josué", "Fernando", "Danilo", "Elvin", "Denis", "Darwin", "Héctor",
+    "Marlon", "Franklin", "Santos", "Rigoberto", "Óscar", "Javier", "Luis",
   ],
 };
+export const ELDER_NAMES = {
+  mujer: ["Doña Tere", "Doña Chepita", "Doña Mercedes", "Doña Tina", "Doña Juana", "Doña Cande"],
+  hombre: ["Don Chema", "Don Beto", "Don Toño", "Don Lencho", "Don Chepe", "Don Moncho"],
+};
+export const STUDENT_NAMES = {
+  mujer: ["Dayana", "Génesis", "Nicol", "Kimberly", "Ashley", "Nahomi", "Yeimi"],
+  hombre: ["Brayan", "Kevin", "Ángel", "Anthony", "Jefferson", "Josué", "Cristian"],
+};
+const ELDER_CHANCE = 0.2;
 
 export const GREETINGS = [
   "¡Buenas!",
@@ -104,12 +97,16 @@ export const CLERK_SORRY = {
     "Fíjese que no escaneo, disculpe.",
   ],
   sinEncuadernadora: [
-    "Disculpe, todavía no empasto.",
+    "Disculpe, todavía no encuaderno.",
     "Fíjese que no tengo encuadernadora, disculpe.",
   ],
   sinPlotter: [
     "Disculpe, no tengo plotter.",
     "Fíjese que planos no imprimo, disculpe.",
+  ],
+  sinEmpastado: [
+    "Disculpe, todavía no hago empastados.",
+    "Fíjese que pasta dura no hago, disculpe.",
   ],
   arruinada: [
     "Disculpe, se me arruinó la máquina.",
@@ -131,6 +128,10 @@ export const ANGRY_LEAVING = [
   "¡Qué mal, me voy!",
   "¡No vuelvo más!",
 ];
+// Paying by card (at the register, with the bank's POS).
+export const CARD_ASK = ["¿Le puedo pagar con tarjeta?", "¿Agarra tarjeta?", "¿Puedo pagar con tarjeta?"];
+export const CARD_OK = ["¡Claro, pase a la caja!", "¡Sí, cómo no! Pase a la caja."];
+
 // Customer accepts fewer than they asked for (the shop didn't have enough).
 export const PARTIAL_OK = ["Bueno, deme esa.", "Va, deme las que tenga.", "Ni modo, deme esas."];
 
@@ -182,8 +183,8 @@ const SCAN_TEMPLATES = [
 ];
 // Spiral binding.
 const BIND_TEMPLATES = [
-  "¿Me empasta este trabajo? Son {pages}.",
-  "Ocupo empastar un trabajo de {pages}, fíjese.",
+  "¿Me encuaderna este trabajo con espiral? Son {pages}.",
+  "Ocupo encuadernar un trabajo con espiral, son {pages}.",
 ];
 // Plotter: planos (blueprints) and lonas (banners).
 const PLOT_TEMPLATES = {
@@ -207,9 +208,12 @@ const STUDENT_PRINT_TEMPLATES = {
   bn: ["¿Me imprime la tarea? Son {pages}.", "Ocupo imprimir un trabajo del colegio, son {pages}."],
   color: ["¿Me imprime unas imágenes para la tarea? Son {pages}.", "Ocupo imprimir {pages} a color para la escuela."],
 };
-const STUDENT_BIND_TEMPLATES = ["¿Me empasta el trabajo del colegio? Son {pages}.", "Ocupo empastar la investigación, son {pages}."];
+const STUDENT_BIND_TEMPLATES = [
+  "¿Me encuaderna el trabajo del colegio con espiral? Son {pages}.",
+  "Ocupo encuadernar la investigación con espiral, son {pages}.",
+];
 const STUDENT_COPY_TEMPLATES = ["Ocupo {copies} de {doc}, es para el colegio.", "¿Me saca {copies} de {doc}? Es para la matrícula."];
-const STUDENT_WEIGHTS = { compra: 55, impresion: 20, empastado: 10, copia: 15 };
+const STUDENT_WEIGHTS = { compra: 55, impresion: 20, encuadernado: 10, copia: 15 };
 
 function studentRequest(rand, canDo) {
   const entries = Object.entries(STUDENT_WEIGHTS).map(([t, w]) => [t, t !== "compra" && canDo?.(t) ? w * 2 : w]);
@@ -222,7 +226,7 @@ function studentRequest(rand, canDo) {
     const text = pick(STUDENT_PRINT_TEMPLATES[color ? "color" : "bn"], rand).replace("{pages}", pagesText(pages));
     return { type, color, pages, file: color ? "FOTOS" : "TRABAJO", text, student: true };
   }
-  if (type === "empastado") {
+  if (type === "encuadernado") {
     const pages = between(10, 40, rand);
     return { type, pages, text: pick(STUDENT_BIND_TEMPLATES, rand).replace("{pages}", pagesText(pages)), student: true };
   }
@@ -232,7 +236,8 @@ function studentRequest(rand, canDo) {
     const text = pick(STUDENT_COPY_TEMPLATES, rand).replace("{copies}", copiesText(qty)).replace("{doc}", ORIGINALS[doc].label);
     return { type, doc, color: false, twoSided: false, qty, text, student: true };
   }
-  const good = GOODS.find((g) => g.id === pick(STUDENT_ITEMS, rand));
+  const wanted = pick(STUDENT_ITEMS, rand);
+  const good = GOODS.find((g) => g.id === wanted);
   const qty = between(1, good.max, rand);
   const item = qty === 1 ? good.one : good.many.replace("{n}", count(qty));
   return { type: "compra", item: good.id, qty, text: pick(STUDENT_ITEM_TEMPLATES, rand).replace("{item}", item), student: true };
@@ -244,7 +249,9 @@ const pagesText = (n) => (n === 1 ? "una página" : `${count(n)} páginas`);
 const planosText = (n) => (n === 1 ? "un plano" : `${count(n)} planos`);
 
 // How often each kind of request shows up. Services the shop can do come twice as often.
-const WEIGHTS = { compra: 32, copia: 30, impresion: 14, escaneo: 8, empastado: 8, ploteo: 8 };
+// empastado (hard cover, like a thesis): no machine for it yet, so it always gets turned down.
+const WEIGHTS = { compra: 32, copia: 30, impresion: 14, escaneo: 8, encuadernado: 8, ploteo: 8, empastado: 3 };
+const HARDCOVER_TEMPLATES = ["¿Me empasta la tesis? Pasta dura, porfa.", "Ocupo empastar mi tesis en pasta dura, son {pages}."];
 
 function pickType(rand, canDo) {
   const entries = Object.entries(WEIGHTS).map(([t, w]) => [t, canDo?.(t) ? w * 2 : w]);
@@ -258,7 +265,8 @@ function pickType(rand, canDo) {
 //   copia:     { doc, color, twoSided, qty }
 //   impresion: { color, pages, file }
 //   escaneo:   { pages }
-//   empastado: { pages }
+//   encuadernado: { pages } (spiral)
+//   empastado: { pages } (hard cover; the shop can't do it yet)
 //   ploteo:    { kind: 'plano' | 'lona', qty, file }
 // canDo(type): whether the shop has the machines for it (those come more often).
 // student: a student's request (school things) instead of an adult's.
@@ -270,6 +278,10 @@ export function randomRequest(rand = Math.random, canDo, { student = false } = {
     return { type, pages, text: pick(SCAN_TEMPLATES, rand).replace("{pages}", pagesText(pages)) };
   }
   if (type === "empastado") {
+    const pages = between(60, 150, rand);
+    return { type, pages, text: pick(HARDCOVER_TEMPLATES, rand).replace("{pages}", pagesText(pages)) };
+  }
+  if (type === "encuadernado") {
     const pages = between(10, 80, rand);
     return { type, pages, text: pick(BIND_TEMPLATES, rand).replace("{pages}", pagesText(pages)) };
   }
@@ -319,6 +331,8 @@ export function randomRequest(rand = Math.random, canDo, { student = false } = {
 
 export const randomLine = (list, rand = Math.random) => pick(list, rand);
 export const randomGreeting = (rand = Math.random) => pick(GREETINGS, rand);
-// Students don't get "Don"/"Doña" names.
-export const randomName = (body, rand = Math.random, { student = false } = {}) =>
-  pick(student ? NAMES[body].filter((n) => !n.startsWith("Don")) : NAMES[body], rand);
+// Students get student names; some adults are "Don" / "Doña".
+export const randomName = (body, rand = Math.random, { student = false } = {}) => {
+  if (student) return pick(STUDENT_NAMES[body], rand);
+  return rand() < ELDER_CHANCE ? pick(ELDER_NAMES[body], rand) : pick(NAMES[body], rand);
+};

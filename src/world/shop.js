@@ -64,7 +64,7 @@ export const SHOP = {
       y: 5,
       w: 2,
       interactable: true,
-      use: ['up', 'down'],
+      use: ['up'], // the clerk uses it from behind; card customers stand in front (row 6)
       decor: [
         { sprite: P.CASH_BOX, dx: 3, dy: -3 },
         { sprite: P.PAPERS, dx: 18, dy: 2 },

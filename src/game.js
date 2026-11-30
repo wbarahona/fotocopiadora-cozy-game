@@ -25,6 +25,7 @@ import { createBodega } from './ui/bodega.js'
 import { createPrintGame } from './minigames/printJob.js'
 import { MACHINES, PRINT_PRICE, PRINT_SECONDS_PER_PAGE, SCAN_PRICE, PLOT_PRICE, bindPrice, WARN_AT, STRIKES_TO_BREAK, MIN_WEAR_TO_SERVICE, REPAIR_HOURS, MAINTENANCE_TASKS, repairCost } from './data/machines.js'
 import { createScanGame } from './minigames/scanJob.js'
+import { createCardPayment } from './minigames/cardPayment.js'
 import { createBindGame } from './minigames/bindJob.js'
 import { createPlotGame } from './minigames/plotJob.js'
 import { createMaintenanceGame } from './minigames/maintenance.js'
@@ -34,11 +35,12 @@ import { nextGap, firstGap, isStudentTime } from './data/traffic.js'
 import { createSpeech } from './entities/speech.js'
 import { tecnicoLook, withCarriedBox } from './entities/deliveryMan.js'
 import { createCharacter } from './entities/character.js'
-import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK } from './data/dialogue.js'
+import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, CARD_ASK, CARD_OK } from './data/dialogue.js'
 import { drawSprite } from './engine/sprite.js'
-import { caseClutter, CLUTTER_PER_CASE, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
+import { caseGoods, shelfBoxes, SHELF_BOXES, GLASS_TOP, GLASS_TOP_SHINE, GLASS_FRONT, GLASS_FRONT_SHINE } from './art/caseGoods.js'
+import { CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
 import { PALETTE } from './art/palette.js'
-import { drawText as drawLabel } from './ui/draw.js'
+import { drawText as drawLabel, textWidth } from './ui/draw.js'
 
 const BACKGROUND = '#1a1420'
 // How many customers can be in the shop at once. Early game is cozy: one at a time.
@@ -49,7 +51,9 @@ const CARD_BELOW_ROW = 7 // the card sits below this room row, so the characters
 const TUBE_ALPHA = 0.5
 const INDOOR_LIGHT = [222, 216, 200] // the shop's ceiling lights at night: one even, warm light
 const DELIVERY_HOURS = 1 // game hours from ordering to the boxes arriving
-const FULL_STOCK = 90 // total units that make the display cases look packed
+const FULL_STOCK = 200 // total units that fill the back shelf with boxes
+const CARD_CHANCE = 0.25 // adults paying by card (students always pay cash)
+const CARD_FEE = 0.03 // the bank's cut on card payments
 const CHEAT_MONEY = 1000 // dev only: press F
 
 // options.clock: { speed, startHour } (developer URL params, see devParams.js)
@@ -123,7 +127,7 @@ export function createGame(screen, input, options = {}) {
   const jobs = [] // { customer, kind: 'copy' | 'print' | 'scan' | 'bind' | 'plot', status }
   const tickets = createTickets()
   const speech = createSpeech() // customers talk one at a time
-  const JOB_KIND = { copia: 'copy', impresion: 'print', escaneo: 'scan', empastado: 'bind', ploteo: 'plot' }
+  const JOB_KIND = { copia: 'copy', impresion: 'print', escaneo: 'scan', encuadernado: 'bind', ploteo: 'plot' }
   let minigame = null
   // Seconds until the next customer may come in. It restarts when a customer leaves,
   // with a gap that depends on the time of day (src/data/traffic.js).
@@ -220,14 +224,14 @@ export function createGame(screen, input, options = {}) {
   const hasPrinting = () => has('pc') && has('printer')
   // Services the shop can offer now (customers ask for those more often).
   const canDo = (type) =>
-    ({ impresion: hasPrinting(), escaneo: has('scanner') && has('pc'), empastado: has('binder'), ploteo: has('plotter') && has('pc') })[type] ?? false
+    ({ impresion: hasPrinting(), escaneo: has('scanner') && has('pc'), encuadernado: has('binder'), ploteo: has('plotter') && has('pc') })[type] ?? false
 
   const servicePrice = (want) =>
-    want.type === 'escaneo' ? want.pages * SCAN_PRICE : want.type === 'empastado' ? bindPrice(want.pages) : want.qty * PLOT_PRICE[want.kind]
+    want.type === 'escaneo' ? want.pages * SCAN_PRICE : want.type === 'encuadernado' ? bindPrice(want.pages) : want.qty * PLOT_PRICE[want.kind]
 
   // null if the shop can take the job, or why not (shown on the card).
   // The kind of machine a request needs, and whether every one of those is broken.
-  const NEEDS = { copia: 'copier', impresion: 'printer', escaneo: 'scanner', empastado: 'binder', ploteo: 'plotter' }
+  const NEEDS = { copia: 'copier', impresion: 'printer', escaneo: 'scanner', encuadernado: 'binder', ploteo: 'plotter' }
   const allBroken = (want) => {
     const kind = NEEDS[want.type]
     return kind && machines.ofKind(kind).length > 0 && !has(kind)
@@ -235,22 +239,24 @@ export function createGame(screen, input, options = {}) {
 
   function whyNot(want) {
     if (want.type === 'servicio') return 'Todavía no hago eso.'
+    if (want.type === 'empastado') return 'Todavía no hago empastados.'
     if (allBroken(want)) return 'La máquina está arruinada.'
     if (want.type === 'copia' && !machines.ofKind('copier').length) return 'No hay fotocopiadora en la tienda.'
     if (want.type === 'copia' && want.color && !hasColorCopier()) return 'Ocupa una copiadora a color.'
     if (want.type === 'impresion' && !hasPrinting()) return 'Ocupa computadora e impresora.'
     if (want.type === 'escaneo' && !canDo('escaneo')) return 'Ocupa escáner y computadora.'
-    if (want.type === 'empastado' && !canDo('empastado')) return 'Ocupa una encuadernadora.'
+    if (want.type === 'encuadernado' && !canDo('encuadernado')) return 'Ocupa una encuadernadora.'
     if (want.type === 'ploteo' && !canDo('ploteo')) return 'Ocupa plotter y computadora.'
     return null
   }
 
   function rejectReason(want) {
     if (want.type === 'servicio') return 'servicio'
+    if (want.type === 'empastado') return 'sinEmpastado'
     if (allBroken(want)) return 'arruinada'
     if (want.type === 'impresion' && !hasPrinting()) return 'sinImpresora'
     if (want.type === 'escaneo' && !canDo('escaneo')) return 'sinEscaner'
-    if (want.type === 'empastado' && !canDo('empastado')) return 'sinEncuadernadora'
+    if (want.type === 'encuadernado' && !canDo('encuadernado')) return 'sinEncuadernadora'
     if (want.type === 'ploteo' && !canDo('ploteo')) return 'sinPlotter'
     if (want.type === 'copia' && want.color && !hasColorCopier()) return 'sinColor'
     if (want.type !== 'compra') return 'otro'
@@ -262,14 +268,77 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Customer pays, both say thanks, customer leaves.
+  // ---- Payment ----------------------------------------------------------------
+  // Cash is handed over on the spot and stays in the clerk's hand until you tap the register
+  // to deposit it. Some adults pay by card: both go to the register for the bank's POS.
+  let cashInHand = 0
+  let drawerOpen = 0 // seconds the register drawer stays open after a deposit
+  let cardPayment = null // { customer, amount }: walking to the register to pay by card
+  const floaters = [] // "+L 25" rising over someone: { text, x, y (room pixels), t }
+  const caja = room.objects.find((o) => o.id === 'caja')
+
+  function floatText(text, x, y, color = 'y') {
+    floaters.push({ text, x, y, color, t: 1.4 })
+  }
+
   function finish(customer, amount) {
     customer.state = 'served'
     customer.setEmote(null)
-    shop.money += amount
-    hud.gain(amount)
+    if (!customer.student && amount > 0 && !cardPayment && Math.random() < CARD_CHANCE) return askCard(customer, amount)
+    cashInHand += amount
+    const { px, py } = clerk.pixel()
+    floatText(`+L${amount}`, px + 8, py + 2)
+    goodbye(customer)
+  }
+
+  function goodbye(customer) {
     speech.say(customer, randomLine(CUSTOMER_THANKS), 2)
     later(1, () => clerk.say(randomLine(CLERK_THANKS), 2))
     later(1.6, () => customer.leave())
+  }
+
+  // Tap the register: the cash in hand goes into the drawer (and the top bar).
+  function deposit() {
+    if (!cashInHand) return
+    shop.money += cashInHand
+    hud.gain(cashInHand)
+    const { x, y } = room.objectPixel(caja, { x: 0, y: 0 })
+    floatText('¡Clin!', x + 4, y - 6, 'w')
+    drawerOpen = 0.8
+    cashInHand = 0
+  }
+
+  // "¿Le puedo pagar con tarjeta?": both walk to the register (customer in front, clerk behind).
+  function askCard(customer, amount) {
+    cardPayment = { customer, amount }
+    customer.state = 'paying'
+    speech.say(customer, randomLine(CARD_ASK), 2)
+    later(1.2, () => {
+      clerk.say(randomLine(CARD_OK), 2)
+      customer.goTo(room.accessTiles({ ...caja, use: ['down'] }), () => tryCardPayment())
+      clerk.goTo(room.accessTiles(caja), () => onInteract(clerk, caja))
+    })
+  }
+
+  const atRegister = (c, side) => room.accessTiles({ ...caja, use: [side] }).some((t) => t.x === c.tile.x && t.y === c.tile.y)
+
+  // Starts the POS once both are at the register.
+  function tryCardPayment() {
+    const p = cardPayment
+    if (!p || minigame || p.customer.busy || clerk.busy || !atRegister(p.customer, 'down') || !atRegister(clerk, 'up')) return
+    const fee = Math.round(p.amount * CARD_FEE)
+    minigame = createCardPayment(screen, {
+      amount: p.amount,
+      fee,
+      onDone: () => {
+        minigame = null
+        cardPayment = null
+        shop.money += p.amount - fee
+        hud.gain(p.amount - fee)
+        deposit() // he's at the register anyway
+        goodbye(p.customer)
+      },
+    })
   }
 
   const jobPrice = (want) =>
@@ -431,6 +500,11 @@ export function createGame(screen, input, options = {}) {
     console.info('[interact]', character === clerk ? 'clerk' : 'character', '→', object.id)
     if (character !== clerk) return
     if (object === boxes) return unpack()
+    if (object === caja) {
+      if (cardPayment) return tryCardPayment()
+      if (cashInHand) return deposit()
+      return clerk.say(shop.money > 0 ? `Ya hay L${shop.money} en la caja.` : 'La caja está vacía... ¡a vender!', 2)
+    }
     const entry = machines.entryOf(object)
     if (!entry) return
     if (entry.status === 'broken') return askRepair(entry)
@@ -569,6 +643,25 @@ export function createGame(screen, input, options = {}) {
 
   // The finished jobs the clerk is carrying, as a stack of sheets in his hands.
   function drawHeld(ctx, cam) {
+    // Cash in hand: a little bill by the clerk; the register shows a badge to tap.
+    if (cashInHand) {
+      const { px, py } = clerk.pixel()
+      drawSprite(ctx, CASH_BILL, cam.x + px + 9, cam.y + py + TILE - 3) // in his hand
+      const { x, y } = room.objectPixel(caja, cam)
+      const bob = Math.floor(time * 3) % 2
+      ctx.fillStyle = PALETTE.k
+      ctx.fillRect(x + 11, y - 12 + bob, 12, 9)
+      ctx.fillStyle = PALETTE.v
+      ctx.fillRect(x + 12, y - 11 + bob, 10, 7)
+      drawSprite(ctx, CASH_BILL, x + 13, y - 10 + bob)
+    }
+    if (drawerOpen > 0) {
+      const { x, y } = room.objectPixel(caja, cam)
+      ctx.fillStyle = PALETTE.k
+      ctx.fillRect(x + 4, y + 7, 12, 4)
+      ctx.fillStyle = PALETTE.v
+      ctx.fillRect(x + 5, y + 7, 10, 3)
+    }
     const n = jobs.filter((j) => j.status === 'held').length
     if (!n) return
     const { px, py } = clerk.pixel()
@@ -638,7 +731,7 @@ export function createGame(screen, input, options = {}) {
 
   function helpCustomer(customer) {
     if (transaction && transaction.customer !== customer) return
-    if (customer.state === 'leaving' || customer.state === 'served') return
+    if (customer.state === 'leaving' || customer.state === 'served' || customer.state === 'paying') return
     customer.stopTalking()
     speech.forget(customer) // tapped: their turn to talk ends
     const { x, y } = customer.tile
@@ -727,12 +820,26 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Display cases show a jumble of goods: the more total stock, the more crammed they look.
+  // What's in stock, drawn on the furniture: the display cases show their goods behind the
+  // glass (by group and amount), the back shelf has boxes for the total stock.
   function drawCaseGoods(ctx, o, x, y) {
+    if (o.id === 'estante') {
+      const total = shop.inventory.reduce((sum, item) => sum + (item.id === 'kit' ? 0 : item.stock), 0)
+      const count = total > 0 ? Math.max(1, Math.round(Math.min(1, total / FULL_STOCK) * SHELF_BOXES)) : 0
+      for (const [sprite, dx, dy] of shelfBoxes(count)) drawSprite(ctx, sprite, x + dx, y + dy)
+      return
+    }
     const index = counters.indexOf(o)
     if (index < 0) return
-    const total = shop.inventory.reduce((sum, item) => sum + (item.id === 'kit' ? 0 : item.stock), 0)
-    const count = Math.round(Math.min(1, total / FULL_STOCK) * CLUTTER_PER_CASE) - (index % 2)
-    for (const [sprite, dx, dy] of caseClutter(index, Math.max(0, count))) drawSprite(ctx, sprite, x + dx, y + dy)
+    for (const [sprite, dx, dy] of caseGoods(index, shop.inventory)) drawSprite(ctx, sprite, x + dx, y + dy)
+    // The glass goes over the goods: a light tint and a few shine streaks.
+    ctx.globalAlpha = 0.3
+    drawSprite(ctx, GLASS_TOP, x + 2, y + 2)
+    drawSprite(ctx, GLASS_FRONT, x + 2, y + 11)
+    ctx.globalAlpha = 0.65
+    drawSprite(ctx, GLASS_TOP_SHINE, x + 2, y + 2)
+    drawSprite(ctx, GLASS_FRONT_SHINE, x + 2, y + 11)
+    ctx.globalAlpha = 1
   }
 
   // ---- Supplies ---------------------------------------------------------------
@@ -748,7 +855,7 @@ export function createGame(screen, input, options = {}) {
   function placeOrder(order) {
     shop.money -= order.cost
     hud.spend(order.cost)
-    shop.delivery = { supplier: order.supplier, items: order.items, hoursLeft: DELIVERY_HOURS, state: 'onTheWay' }
+    shop.delivery = { supplier: order.supplier, suppliers: order.suppliers, items: order.items, hoursLeft: DELIVERY_HOURS, state: 'onTheWay' }
     supplyCard.clearCart()
     supplyCard.close()
     clerk.say('¡Listo, ya hice el pedido!', 2)
@@ -761,6 +868,7 @@ export function createGame(screen, input, options = {}) {
     const drop = SHOP.deliveryDrops.find((p) => !world.isBlocked(p.box.x, p.box.y) && !world.isBlocked(p.stand.x, p.stand.y)) ?? SHOP.deliveryDrops[0]
     const man = createDeliveryMan({
       supplier: d.supplier,
+      suppliers: d.suppliers,
       world,
       start: SHOP.entrance,
       drop,
@@ -828,6 +936,7 @@ export function createGame(screen, input, options = {}) {
     }
     // Closing time: once the last customer is gone, show the day's summary.
     if (clock.over && !closedCard.visible && !transaction && !jobs.length && characters.length === 1) {
+      deposit() // cash left in hand goes into the register before counting the day
       closedCard.show(clock.day, shop.money - moneyAtOpen)
       save() // autosave between days
     }
@@ -837,6 +946,8 @@ export function createGame(screen, input, options = {}) {
 
     updateMachines(dt)
     for (let i = effects.length - 1; i >= 0; i--) if ((effects[i].t -= dt) <= 0) effects.splice(i, 1)
+    drawerOpen -= dt
+    for (let i = floaters.length - 1; i >= 0; i--) if ((floaters[i].t -= dt) <= 0) floaters.splice(i, 1)
     speech.update(dt)
     for (const c of [...characters]) c.update(dt)
     marker.update(dt)
@@ -925,6 +1036,11 @@ export function createGame(screen, input, options = {}) {
 
     drawMachineStatus(ctx, cam)
     drawHeld(ctx, cam)
+    for (const f of floaters) {
+      const k = 1 - f.t / 1.4
+      const w = textWidth(f.text, { bold: true })
+      drawLabel(ctx, f.text, Math.round(cam.x + f.x - w / 2), Math.round(cam.y + f.y - 12 - k * 10), f.color, { bold: true })
+    }
     marker.draw(ctx, cam)
     for (const c of characters) c.drawBubble(ctx, cam, width)
     card.draw(ctx, cam.y + CARD_BELOW_ROW * TILE + 6)
@@ -945,7 +1061,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -956,11 +1072,11 @@ export function createGame(screen, input, options = {}) {
     return {
       day: nextMorning ? clock.day + 1 : clock.day,
       hours: nextMorning ? SHIFT_START : clock.hours,
-      money: shop.money,
+      money: shop.money + cashInHand + (cardPayment?.amount ?? 0), // cash in hand counts
       stock: Object.fromEntries(shop.inventory.map((i) => [i.id, i.stock])),
       machines: shop.machines.map(({ uid, type, x, y, paid, status, wear, strikes }) => ({ uid, type, x, y, paid, status: status === 'broken' ? 'broken' : 'idle', wear, strikes })),
       bodega: shop.bodega.map((b) => ({ ...b })),
-      delivery: shop.delivery && { supplier: shop.delivery.supplier.id, items: shop.delivery.items, hoursLeft: Math.max(0, shop.delivery.hoursLeft), arrived: ['inShop', 'dropped'].includes(shop.delivery.state) },
+      delivery: shop.delivery && { supplier: shop.delivery.supplier.id, suppliers: (shop.delivery.suppliers ?? [shop.delivery.supplier]).map((s) => s.id), items: shop.delivery.items, hoursLeft: Math.max(0, shop.delivery.hoursLeft), arrived: ['inShop', 'dropped'].includes(shop.delivery.state) },
       repair: shop.repair && { uid: shop.repair.uid, hoursLeft: shop.repair.state === 'onTheWay' ? Math.max(0, shop.repair.hoursLeft) : 0 },
     }
   }
@@ -997,7 +1113,8 @@ function applySave(shop, data) {
   const supplier = data.delivery && SUPPLIERS.find((x) => x.id === data.delivery.supplier)
   if (supplier) {
     const { items, hoursLeft, arrived } = data.delivery
-    shop.delivery = { supplier, items, hoursLeft, state: arrived ? 'dropped' : 'onTheWay' }
+    const suppliers = (data.delivery.suppliers ?? [supplier.id]).map((id) => SUPPLIERS.find((x) => x.id === id)).filter(Boolean)
+    shop.delivery = { supplier, suppliers, items, hoursLeft, state: arrived ? 'dropped' : 'onTheWay' }
   }
   if (data.repair) shop.repair = { ...data.repair, state: 'onTheWay' }
 }

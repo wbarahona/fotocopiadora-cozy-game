@@ -50,13 +50,16 @@ export const tecnicoLook = () => ({
 
 // start: door tile; drop: { box, stand } (see SHOP.deliveryDrops).
 // onDrop(boxTile) puts the boxes down; later(t, fn) schedules; onGone() when he's out.
-export function createDeliveryMan({ supplier, world, start, drop, onDrop, onGone, later, say }) {
+// suppliers: everyone in the order (he names them all); supplier: whose uniform he wears.
+export function createDeliveryMan({ supplier, suppliers = [supplier], world, start, drop, onDrop, onGone, later, say }) {
   const man = withCarriedBox(createCharacter({ look: deliveryLook(supplier), ...start, facing: 'up', world }))
   man.canUseDoor = true
   man.goTo([drop.stand], () => {
     man.carrying = false
     onDrop(drop.box)
-    say(man, `¡Buenas! Aquí le traigo el pedido de ${supplier.name}.`)
+    const names = suppliers.map((s) => s.name)
+    const from = names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names.at(-1)}` : names[0]
+    say(man, `¡Buenas! Aquí le traigo su pedido de ${from}.`)
     later(2.6, () => man.goTo([start], onGone))
   })
   return man

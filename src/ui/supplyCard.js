@@ -17,7 +17,9 @@ export function createSupplyCard(screen, { shop, clock }) {
   let tab = 'catalogo'
   let supplier = SUPPLIERS[0]
   let page = 0
-  let cart = {} // itemId -> packs
+  // One cart per supplier (supplierId -> itemId -> packs); a single order buys them all.
+  let carts = {}
+  const cartOf = (s) => (carts[s.id] ??= {})
   let shake = null // { id, t }
   let hits = [] // { rect, action }
   let bought = 0 // seconds left showing "¡En la bodega!"
@@ -26,7 +28,20 @@ export function createSupplyCard(screen, { shop, clock }) {
 
   const closed = () => clock.hours >= SUPPLIERS_CLOSE
   const pending = () => shop.delivery !== null
-  const total = () => Object.entries(cart).reduce((sum, [id, n]) => sum + packCost(supplier, id) * n, 0)
+  const supplierTotal = (s) => Object.entries(carts[s.id] ?? {}).reduce((sum, [id, n]) => sum + packCost(s, id) * n, 0)
+  const total = () => SUPPLIERS.reduce((sum, s) => sum + supplierTotal(s), 0)
+  const packsIn = (s) => Object.values(carts[s.id] ?? {}).reduce((a, b) => a + b, 0)
+  const inCart = () => SUPPLIERS.filter((s) => packsIn(s) > 0)
+
+  // The whole cart as one order: items merged (in units), the supplier with the biggest
+  // share sends the delivery man.
+  function order() {
+    const items = {}
+    for (const s of inCart())
+      for (const [id, n] of Object.entries(carts[s.id])) if (n > 0) items[id] = (items[id] ?? 0) + n * packSize(s, id)
+    const suppliers = inCart().sort((a, b) => supplierTotal(b) - supplierTotal(a))
+    return { type: 'order', supplier: suppliers[0], suppliers, items, cost: total() }
+  }
   const shakeIt = (id) => {
     shake = { id, t: SHAKE_TIME }
   }
@@ -36,13 +51,13 @@ export function createSupplyCard(screen, { shop, clock }) {
     if (kind === 'close') open = false
     else if (kind === 'tab') tab = arg
     else if (kind === 'supplier') {
-      if (arg !== supplier) cart = {} // one supplier per order
-      supplier = arg
+      supplier = arg // each supplier keeps its own cart
       page = 0
     } else if (kind === 'page') page = arg
     else if (kind === 'upage') upgradePage = arg
     else if (kind === 'plus' || kind === 'minus') {
       if (closed() || pending()) return shakeIt(arg)
+      const cart = cartOf(supplier)
       const n = cart[arg] ?? 0
       if (kind === 'minus') {
         if (n > 0) cart[arg] = n - 1
@@ -62,7 +77,7 @@ export function createSupplyCard(screen, { shop, clock }) {
       return { type: 'buyMachine', machine: type }
     } else if (kind === 'buy') {
       if (closed() || pending() || total() === 0) return shakeIt('buy')
-      return { type: 'order', supplier, items: Object.fromEntries(Object.entries(cart).filter(([, n]) => n > 0).map(([id, n]) => [id, n * packSize(supplier, id)])), cost: total() }
+      return order()
     }
   }
 
@@ -84,7 +99,7 @@ export function createSupplyCard(screen, { shop, clock }) {
     },
     // After an order is placed the cart empties.
     clearCart() {
-      cart = {}
+      carts = {}
     },
     update(dt) {
       if (shake && (shake.t -= dt) <= 0) shake = null
@@ -184,6 +199,15 @@ export function createSupplyCard(screen, { shop, clock }) {
         const r = { x: x + 3 + i * 36, y: y + 25, w: 34, h: 22 }
         if (s === supplier) fill(ctx, r.x - 1, r.y - 1, r.w + 2, r.h + 2, 'y')
         drawSprite(ctx, LOGOS[s.id], r.x + 1, r.y + 1)
+        // Something in this supplier's cart: a yellow dot with how many.
+        const n = packsIn(s)
+        if (n > 0) {
+          const label = String(n)
+          const bw = Math.max(9, textWidth(label) + 3)
+          fill(ctx, r.x + r.w - bw + 2, r.y - 3, bw, 10, 'k')
+          fill(ctx, r.x + r.w - bw + 3, r.y - 2, bw - 2, 8, 'y')
+          drawText(ctx, label, r.x + r.w - bw + 3 + Math.floor((bw - 2 - textWidth(label)) / 2), r.y - 3, 'k')
+        }
         hit(r, ['supplier', s])
       })
 
@@ -221,7 +245,7 @@ export function createSupplyCard(screen, { shop, clock }) {
         const price = n > 1 ? `${n}xL${unitCost(supplier, id)}` : `L${unitCost(supplier, id)}`
         // stepper: [-] qty [+], right-aligned
         const plus = { x: x + w - 17, y: cy, w: 12, h: 12, label: '+' }
-        const qty = String(cart[id] ?? 0)
+        const qty = String(cartOf(supplier)[id] ?? 0)
         const minus = { x: plus.x - 26, y: cy, w: 12, h: 12, label: '-' }
         drawText(ctx, price, minus.x - textWidth(price) - 4 + ox, cy + 2, 'K')
         button(ctx, minus, greyed ? 'g' : 'K', { dx: ox })
@@ -269,6 +293,8 @@ export function createSupplyCard(screen, { shop, clock }) {
         drawText(ctx, 'Los proveedores ya cerraron.', x + 5, by + 2, 'r')
         return
       }
+      const from = inCart().length
+      if (from > 1) drawText(ctx, `De ${from} proveedores`, x + 5, by + 2, 'g')
       const buy = buttonRect('Comprar', 0, by, 70)
       buy.x = x + w - buy.w - 5
       button(ctx, buy, t === 0 ? 'g' : 'v', { dx: dx('buy') })

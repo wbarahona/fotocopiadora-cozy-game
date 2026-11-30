@@ -113,40 +113,6 @@ export const ICONS = Object.fromEntries(
   ITEMS.map(({ id, icon: [kind, color] }) => [id, paint(8, 8, (g) => ICON_PAINTERS[kind](g, color))]),
 )
 
-// ---- Display-case clutter: a jumble of goods; more stock = fuller cases ------------
-const CLUTTER = [
-  paint(7, 4, (g) => g.box(0, 0, 7, 4, 'r')), // notebook
-  paint(7, 4, (g) => g.box(0, 0, 7, 4, 'b')),
-  paint(6, 2, (g) => {
-    g.hline(0, 0, 5, 'w')
-    g.px(5, 0, 'b')
-    g.hline(0, 1, 6, 'G')
-  }), // pen
-  paint(8, 3, (g) => {
-    g.rect(0, 0, 8, 3, 'w')
-    g.hline(0, 1, 8, 'r')
-  }), // ream
-  paint(6, 3, (g) => g.rect(0, 0, 6, 3, 'y')), // cartulina
-  paint(4, 4, (g) => {
-    g.disc(2, 2, 2, 'c')
-    g.px(2, 2, 'w')
-  }), // tape
-  paint(5, 4, (g) => g.box(0, 0, 5, 4, 'v')), // box of clips
-  paint(6, 2, (g) => g.rect(0, 0, 6, 2, 'P')), // eraser/glue
-  paint(3, 5, (g) => g.box(0, 0, 3, 5, 'y')), // resistol
-  paint(7, 3, (g) => g.rect(0, 0, 7, 3, 'l')), // folder
-]
-// Spots inside a case's glass top (sprite pixels), crammed and overlapping.
-const CLUTTER_SPOTS = [
-  [3, 2], [11, 2], [19, 2], [24, 3], [6, 5], [14, 5], [21, 6], [3, 6], [9, 3], [17, 3], [25, 6], [12, 7],
-]
-export const CLUTTER_PER_CASE = CLUTTER_SPOTS.length
-
-// The clutter for one case, in drawing order: [sprite, dx, dy].
-export function caseClutter(caseIndex, count) {
-  return CLUTTER_SPOTS.slice(0, count).map(([dx, dy], i) => [CLUTTER[(i * 3 + caseIndex * 5) % CLUTTER.length], dx, dy])
-}
-
 // ---- Supplier logos (32×20): winks at real Honduran stores, not copies ----------------
 const LW = 32
 const logo = (draw) => paint(LW, 20, draw)
@@ -278,3 +244,10 @@ export const HELD_STACK = [1, 2, 3].map((n) =>
     for (let i = 0; i < n; i++) g.box(i % 2, n - 1 - i, 9, 6, i === n - 1 ? 'w' : 'G')
   }),
 )
+
+// A folded lempira bill (cash in the clerk's hand, and on the register's badge).
+export const CASH_BILL = paint(8, 5, (g) => {
+  g.box(0, 0, 8, 5, 'x', 'V')
+  g.px(3, 2, 'V')
+  g.px(4, 2, 'V')
+})

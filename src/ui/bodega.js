@@ -6,15 +6,28 @@ import { drawSprite } from '../engine/sprite.js'
 import { MACHINES } from '../data/machines.js'
 import { machineSprite } from '../art/machines.js'
 import { PALETTE } from '../art/palette.js'
+import { wrapText } from '../engine/text.js'
 
-const PANEL_H = 74
+const LINE = 10
+const TIPS_TOP = 86 // where the how-to starts (below the selected machine and Vender)
+// How to use this view, shown under the stored machines.
+const HOW_TO = [
+  '- Para ponerlo: toque un equipo, sosténgalo y arrástrelo a la tienda.',
+  '- Para guardarlo: tóquelo en la tienda, sosténgalo y arrástrelo aquí.',
+  '- Toque un equipo guardado para venderlo.',
+]
 const CELL = 36
+const COLLAPSED_H = 20 // the strip left while dragging, so the whole shop shows
+const SLIDE_SPEED = 700 // pixels per second when the card shrinks or grows
 const HOLD_TIME = 0.35 // seconds to hold a placed machine before it lifts
 const DRAG_START = 4 // pixels before a press on a cell becomes a drag
 
 // api: toTile(x, y) → { tx, ty, sx, sy } | null, machines (see world/machines.js),
 // onSold(amount), canLift(entry)
 export function createBodega(screen, { shop, api }) {
+  // The how-to lines decide how tall the card is.
+  const tipLines = HOW_TO.flatMap((tip) => wrapText(tip, screen.width - 16))
+  const PANEL_H = TIPS_TOP + tipLines.length * LINE + 4
   let open = false
   let page = 0
   let selected = null // stored entry picked in the panel
@@ -22,8 +35,11 @@ export function createBodega(screen, { shop, api }) {
   let press = null // { x, y, stored?, placed?, t }
   let drag = null // { entry, from: 'bodega' | 'world', x, y, origin }
   let hits = []
+  // While dragging the card shrinks to a strip (the shop shows whole); tap it to open it again.
+  let collapsed = false
+  let shownH = PANEL_H
 
-  const panelTop = () => screen.height - PANEL_H - 2
+  const panelTop = () => screen.height - Math.round(shownH) - 2
   const onPanel = (y) => y >= panelTop()
 
   function drop(x, y) {
@@ -57,17 +73,25 @@ export function createBodega(screen, { shop, api }) {
       open = true
       selected = null
       confirm = null
+      collapsed = false
+      shownH = PANEL_H
+    },
+    get collapsed() {
+      return collapsed
     },
     close() {
       open = false
     },
 
     update(dt) {
+      const target = collapsed ? COLLAPSED_H : PANEL_H
+      shownH += Math.sign(target - shownH) * Math.min(Math.abs(target - shownH), SLIDE_SPEED * dt)
       // Holding a placed machine lifts it.
       if (press?.placed && !drag && (press.t += dt) >= HOLD_TIME) {
         if (api.canLift(press.placed)) {
           const entry = api.machines.pickUp(press.placed)
           drag = { entry, from: 'world', x: press.x, y: press.y, origin: { x: entry.x, y: entry.y } }
+          collapsed = true
         }
         press = null
       }
@@ -87,6 +111,7 @@ export function createBodega(screen, { shop, api }) {
         }
         const h = hits.find((h) => contains(h.rect, e.x, e.y))
         if (h?.action === 'close') return void (open = false)
+        if (h?.action === 'expand') return void (collapsed = false)
         if (h?.action === 'sell') return void (confirm = selected)
         if (h?.action === 'prev') return void page--
         if (h?.action === 'next') return void page++
@@ -105,6 +130,7 @@ export function createBodega(screen, { shop, api }) {
         else if (press?.stored && Math.hypot(e.x - press.x, e.y - press.y) > DRAG_START) {
           drag = { entry: press.stored, from: 'bodega', x: e.x, y: e.y }
           press = null
+          collapsed = true
         } else if (press?.placed && Math.hypot(e.x - press.x, e.y - press.y) > DRAG_START) press = null
       } else if (e.type === 'up') {
         if (drag) drop(e.x, e.y)
@@ -138,20 +164,30 @@ export function createBodega(screen, { shop, api }) {
         }
       }
 
-      panel(ctx, 2, top, W - 4, PANEL_H, 'w')
+      const h = Math.round(shownH)
+      panel(ctx, 2, top, W - 4, h, drag?.from === 'world' && onPanel(drag.y) ? 'x' : 'w') // green: drop here
       drawText(ctx, 'Bodega', 7, top + 4, 'B', { bold: true })
-      const hint = drag ? 'Suelte para guardar' : 'Arrastre a la tienda'
+      const hint = drag?.from === 'world' ? 'Suelte aquí para guardar' : drag ? 'Suelte en la tienda' : collapsed ? 'Toque para abrir' : 'Arrastre a la tienda'
       drawText(ctx, hint, 7 + textWidth('Bodega', { bold: true }) + 6, top + 4, 'g')
-      const close = buttonRect('X', 0, top + 3)
-      close.x = W - close.w - 6
-      button(ctx, close, 'r')
-      hits.push({ rect: close, action: 'close' })
+      if (!drag) {
+        const close = buttonRect('X', 0, top + 3)
+        close.x = W - close.w - 6
+        button(ctx, close, 'r')
+        hits.push({ rect: close, action: 'close' })
+      }
+      // Shrunk (or still moving): just the title strip; tapping it opens the card again.
+      if (collapsed || h < PANEL_H) {
+        if (collapsed && !drag) hits.push({ rect: { x: 2, y: top, w: W - 4, h }, action: 'expand' })
+        return
+      }
 
       const perPage = Math.floor((W - 24) / CELL)
       const items = shop.bodega
       const pages = Math.max(1, Math.ceil(items.length / perPage))
       page = Math.min(Math.max(0, page), pages - 1)
-      if (!items.length) drawText(ctx, 'Vacía. Compre en Surtir, Mejoras.', 7, top + 30, 'g')
+      if (!items.length) {
+        wrapText('Bodega vacía. Para comprar equipo vaya a Surtir -> Mejoras.', W - 20).forEach((l, i) => drawText(ctx, l, 7, top + 22 + i * LINE, 'g'))
+      }
       items.slice(page * perPage, page * perPage + perPage).forEach((stored, i) => {
         const r = { x: 12 + i * CELL, y: top + 18, w: CELL - 4, h: 32 }
         fill(ctx, r.x, r.y, r.w, r.h, stored === selected ? 't' : 'e')
@@ -174,11 +210,19 @@ export function createBodega(screen, { shop, api }) {
 
       // Selected: its name and Vender.
       if (selected && shop.bodega.includes(selected)) {
-        drawText(ctx, MACHINES[selected.type].name, 7, top + PANEL_H - 15, 'k')
-        const sell = buttonRect(`Vender L${api.machines.sellValue(selected)}`, 0, top + PANEL_H - 18)
+        drawText(ctx, MACHINES[selected.type].name, 7, top + 54, 'k', { bold: true })
+        const sell = buttonRect(`Vender L${api.machines.sellValue(selected)}`, 0, top + 65)
         sell.x = W - sell.w - 6
         button(ctx, sell, 'v')
         hits.push({ rect: sell, action: 'sell' })
+      }
+
+      // How to use it.
+      fill(ctx, 3, top + TIPS_TOP - 4, W - 6, 1, 'G')
+      let hy = top + TIPS_TOP
+      for (const l of tipLines) {
+        drawText(ctx, l, 7, hy, 'K')
+        hy += LINE
       }
 
       // Confirm the sale.

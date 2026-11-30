@@ -28,26 +28,19 @@ export const COPIER = rows('copier', [
   '..KK........KK..',
 ])
 
-// Shelf with reams of paper.
+// Back shelf, empty: the stock boxes are drawn on it by how much stock there is (caseGoods.js).
 export const SHELF = paint(32, 32, (g) => {
   g.box(0, 0, 32, 32, 'O')
   g.rect(1, 1, 30, 3, 'l')
   g.hline(1, 1, 30, 'u')
   g.hline(1, 4, 30, 'k')
   const levels = [
-    { y: 6, h: 7, reams: ['w', 'w', 'P', 'y'] },
-    { y: 15, h: 7, reams: ['c', 'w', 'y', 'P'] },
-    { y: 24, h: 6, reams: ['w', 'G', 'w', 'c'] },
+    { y: 6, h: 7 },
+    { y: 15, h: 7 },
+    { y: 24, h: 6 },
   ]
-  for (const { y, h, reams } of levels) {
+  for (const { y, h } of levels) {
     g.rect(3, y, 26, h, 'K')
-    reams.forEach((c, i) => {
-      const x = 4 + i * 6
-      const rh = h - 1 - (i % 2)
-      const ry = y + h - rh
-      g.rect(x, ry, 5, rh, c)
-      g.hline(x, ry + Math.floor(rh / 2), 5, 'r')
-    })
     if (y + h + 1 < 31) {
       g.hline(1, y + h, 30, 'l')
       g.hline(1, y + h + 1, 30, 'O')
@@ -115,32 +108,23 @@ export const REGISTER_COUNTER = paint(32, 20, (g) => {
   g.vline(16, 12, 5, 'O')
 })
 
-// Empty glass display case ("vitrina"), 2 tiles wide. Goods will go in later.
+// Glass display case ("vitrina"), 2 tiles wide, without its glass: the goods inside and
+// the see-through glass over them are drawn by the game (caseGoods.js).
 export const DISPLAY_CASE = paint(32, 20, (g) => {
   g.rect(0, 0, 32, 20, 'k')
-  // glass top, aluminum frame
+  // aluminum frame; inside floor seen through the top (rows 2-9)
   g.rect(1, 1, 30, 9, 'G')
-  g.rect(2, 2, 28, 7, 'c')
-  g.line(5, 8, 10, 3, 'w')
-  g.line(8, 8, 13, 3, 'w')
-  g.line(21, 8, 24, 5, 'w')
+  g.rect(2, 2, 28, 8, 'q')
+  g.hline(2, 2, 28, 'Q') // back edge
   g.hline(1, 10, 30, 'g')
-  // glass front with an empty shelf inside
-  g.rect(1, 11, 30, 6, 'C')
-  g.hline(2, 13, 28, 'G')
-  g.line(4, 16, 7, 11, 'c')
-  g.line(22, 16, 25, 11, 'c')
+  // inside seen through the front (rows 11-16)
+  g.rect(1, 11, 30, 6, 'g')
+  g.rect(2, 11, 28, 6, 'Q')
   g.vline(1, 11, 6, 'G')
   g.vline(30, 11, 6, 'G')
   // wooden base
   g.rect(1, 17, 30, 2, 'O')
 })
-
-// Where goods sit inside a display case (sprite pixels): 3 columns × 2 rows seen through the glass top.
-export const DISPLAY_SLOTS = [
-  { dx: 3, dy: 2 }, { dx: 12, dy: 2 }, { dx: 21, dy: 2 },
-  { dx: 3, dy: 6 }, { dx: 12, dy: 6 }, { dx: 21, dy: 6 },
-]
 
 export const CASH_BOX = paint(14, 10, (g) => {
   g.box(0, 2, 14, 8, 'g')
