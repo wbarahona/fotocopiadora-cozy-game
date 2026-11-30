@@ -29,8 +29,14 @@ export function buttonRectRight(label, right, y, minW = 0, pad = 6, bold = true)
   return { ...r, x: right - r.w }
 }
 
+// Buttons drawn in the last frame, so a tap on any of them can click (see buttonAt).
+const drawn = []
+export const clearButtons = () => (drawn.length = 0)
+export const buttonAt = (px, py) => drawn.some((r) => contains(r, px, py))
+
 export function button(ctx, r, color, { dx = 0, textColor = 'w' } = {}) {
   const x = r.x + dx
+  drawn.push({ x, y: r.y, w: r.w, h: r.h })
   panel(ctx, x, r.y, r.w, r.h, color)
   fill(ctx, x + 1, r.y + r.h - 2, r.w - 2, 1, 'k') // bottom shade
   const bold = r.bold ?? true

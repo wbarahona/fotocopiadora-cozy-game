@@ -2,6 +2,7 @@
 // One-sided:  drag original to the glass corner → close lid → green button → all copies → open lid → done.
 // Two-sided:  for each copy: corner → close → button → (front) → open → tap to flip → close → button →
 //             (back) → open → one copy done; the original comes back for the next copy.
+import { sfx } from '../audio/audio.js'
 import { fill, panel, contains, drawText, textWidth } from '../ui/draw.js'
 import { ORIGINALS } from '../data/catalog.js'
 
@@ -92,6 +93,7 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
       else if (step === 'press' && contains(button, e.x, e.y)) {
         pressed = 0.15
         step = 'scan'
+        sfx('copier')
         if (autoRun) {
           step = 'done'
           onDone()

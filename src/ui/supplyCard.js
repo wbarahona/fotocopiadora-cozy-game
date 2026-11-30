@@ -1,5 +1,6 @@
 // "Surtir": full-screen card to order supplies. Tabs: Catálogo (suppliers and their goods)
 // and Mejoras (coming soon). One supplier per order; one pending delivery at a time.
+import { sfx } from '../audio/audio.js'
 import { panel, fill, button, buttonRect, contains, drawText, textWidth, BUTTON_H } from './draw.js'
 import { drawSprite } from '../engine/sprite.js'
 import { ICONS, LOGOS } from '../art/items.js'
@@ -44,6 +45,7 @@ export function createSupplyCard(screen, { shop, clock }) {
   }
   const shakeIt = (id) => {
     shake = { id, t: SHAKE_TIME }
+    sfx('nope')
   }
 
   function act(action) {

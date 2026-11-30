@@ -8,12 +8,24 @@ import { drawSprite } from '../engine/sprite.js'
 import { sampleLighting, rgb } from '../world/lighting.js'
 import { createConfirm } from './confirm.js'
 import { hasSave } from '../save.js'
+import { clearButtons, buttonAt } from './draw.js'
+import { getAudio, sfx } from '../audio/audio.js'
 
 // Set by vite.config.js at build time (missing when not built by Vite, e.g. in tests).
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev'
 
 // Clouds: [x, y relative to the title, width, pixels per second].
 const CLOUDS = [[10, -4, 34, 3], [120, 52, 26, 2], [60, 84, 40, 4], [170, 118, 22, 3]]
+
+// A little speaker icon (7×7).
+function drawSpeaker(ctx, x, y) {
+  fill(ctx, x, y + 2, 2, 3, 'w')
+  fill(ctx, x + 2, y + 1, 1, 5, 'w')
+  fill(ctx, x + 3, y, 1, 7, 'w')
+  fill(ctx, x + 5, y + 2, 1, 3, 'w')
+  fill(ctx, x + 6, y + 1, 1, 1, 'w')
+  fill(ctx, x + 6, y + 5, 1, 1, 'w')
+}
 
 // A puffy pixel cloud: flat bottom, bumps on top.
 function drawCloud(ctx, x, y, w) {
@@ -35,8 +47,14 @@ export function createSplash(screen, input, { onContinue, onNew }) {
   let time = 0
 
   function tap(x, y) {
+    // Any tap may start the sound (browsers only allow it after one).
+    const audio = getAudio()
+    const wasOn = audio?.unlocked
+    audio?.unlock()
+    if (buttonAt(x, y)) sfx('tap')
     if (confirm.visible) return confirm.tap(x, y)
     const h = hits.find((h) => contains(h.rect, x, y))
+    if (h?.id === 'music') return wasOn ? audio.setMusic(!audio.settings.music) : audio?.setMusic(true)
     if (h?.id === 'continue') onContinue()
     if (h?.id === 'new') {
       if (saved) confirm.show('Nueva partida', 'Se borra la partida guardada.', onNew)
@@ -47,10 +65,12 @@ export function createSplash(screen, input, { onContinue, onNew }) {
   return {
     update(dt) {
       time += dt
+      getAudio()?.music('intro')
       for (const e of input.consumeEvents()) if (e.type === 'down') tap(e.x, e.y)
     },
     render() {
       const { ctx, width: W, height: H } = screen
+      clearButtons()
       // Dawn sky.
       const light = sampleLighting(8.3)
       for (let y = 0; y < H; y++) {
@@ -61,8 +81,9 @@ export function createSplash(screen, input, { onContinue, onNew }) {
 
       // The shop's street front, big, on its sidewalk; the title centered in the sky above.
       const buttonsTop = H - 62
-      const shopY = Math.max(62, buttonsTop - 192 - 6)
-      const titleY = Math.max(12, Math.floor((shopY - 44) / 2))
+      const TITLE_MIN = 26 // below the music button (top left)
+      const shopY = Math.max(TITLE_MIN + 48, buttonsTop - 192 - 6)
+      const titleY = Math.max(TITLE_MIN, Math.floor((shopY - 44) / 2))
 
       // A few slow clouds.
       for (const [cx, cy, cw, speed] of CLOUDS) {
@@ -99,6 +120,16 @@ export function createSplash(screen, input, { onContinue, onNew }) {
       hits.push({ rect: n, id: 'new' })
       const credit = 'Hecho en Honduras'
       if (by + 30 < H) drawText(ctx, credit, Math.floor((W - textWidth(credit)) / 2), H - 12, 'g')
+      // Music button, top left (sound can only start after a tap).
+      const audio = getAudio()
+      const label = !audio?.unlocked ? 'Activar música' : audio.settings.music ? 'Música: Sí' : 'Música: No'
+      const mb = buttonRect(label, 3, 3, 0, 6)
+      mb.w += 10
+      button(ctx, { ...mb, label: '' }, audio?.unlocked && audio.settings.music ? 'v' : 'K')
+      drawSpeaker(ctx, mb.x + 4, mb.y + 3)
+      drawText(ctx, label, mb.x + 15, mb.y + 1, 'w', { bold: true })
+      hits.push({ rect: mb, id: 'music' })
+
       // Version of this build (from the deploy workflow; "dev" locally), top-right corner.
       drawText(ctx, VERSION, W - textWidth(VERSION) - 3, 2, 'k')
       confirm.draw(ctx)

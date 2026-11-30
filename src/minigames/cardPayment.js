@@ -1,6 +1,7 @@
 // Card payment at the register: the bank's POS terminal (loaned by "BAQ", a wink at a
 // Honduran bank, with its own original logo). Press the green button, the screen shows the
 // amount, the customer's card comes to the NFC spot by itself, ¡Ding! Approved.
+import { sfx } from '../audio/audio.js'
 import { fill, panel, contains, drawText, textWidth } from '../ui/draw.js'
 import { paint, drawSprite } from '../engine/sprite.js'
 
@@ -62,6 +63,7 @@ export function createCardPayment(screen, { amount, fee, onDone }) {
     if (e.type !== 'down' || step !== 'press' || time < SLIDE_IN) return
     if (contains(green, e.x, e.y - slideOffset())) {
       step = 'card'
+      sfx('beep')
       t = 0
     }
   }
@@ -74,6 +76,7 @@ export function createCardPayment(screen, { amount, fee, onDone }) {
       t = 0
     } else if (step === 'processing' && t >= PROCESS_TIME) {
       step = 'approved'
+      sfx('ding')
       t = 0
     } else if (step === 'approved' && t >= APPROVED_TIME) {
       step = 'finished'

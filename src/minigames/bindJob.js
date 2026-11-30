@@ -1,5 +1,6 @@
 // Binder minigame (spiral): square up the pages, pull the lever to punch, put the spiral on,
 // add the clear front and cardboard back covers, close the spiral.
+import { sfx } from '../audio/audio.js'
 import { fill, panel, button, buttonRect, contains, drawText, textWidth } from '../ui/draw.js'
 
 const HEIGHT = 300
@@ -56,6 +57,7 @@ export function createBindGame(screen, { pages, onDone }) {
         if (lev > 0.8) {
           holes = true
           step = 'spiral'
+          sfx('punch')
         }
         lev = 0
       } else if (Math.abs(spiral.x - (stack.x - 6)) < 16 && Math.abs(spiral.y - stack.y) < 24) {

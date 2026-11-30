@@ -1,5 +1,6 @@
 // The card shown while helping a customer: who they are, what they want,
 // and the actions for the current step (offer, sell, copy job).
+import { sfx } from '../audio/audio.js'
 import { panel, fill, button, buttonRect, buttonRectRight, contains, drawText, textWidth } from './draw.js'
 import { wrapText } from '../engine/text.js'
 import { drawSprite } from '../engine/sprite.js'
@@ -29,7 +30,10 @@ export function createHelpCard(screen) {
   const width = () => screen.width - MARGIN * 2
   const innerW = () => width() - PAD * 2
 
-  const shakeIt = (id) => (shake = { id, t: SHAKE_TIME })
+  const shakeIt = (id) => {
+    shake = { id, t: SHAKE_TIME }
+    sfx('nope')
+  }
   // whyNot(request): null if the shop can do it, or the reason it can't (shown when Aceptar is tapped).
   let whyNot = () => null
   const canAccept = () => !whyNot(customer.request)

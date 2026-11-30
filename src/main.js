@@ -6,9 +6,11 @@ import { startLoop } from './engine/loop.js'
 import { loadFont } from './engine/text.js'
 import { readDevParams } from './devParams.js'
 import { loadSave, clearSave } from './save.js'
+import { createAudio, setAudio } from './audio/audio.js'
 
 const screen = createScreen(document.querySelector('#game'))
 const input = createInput(screen)
+setAudio(createAudio()) // music and sound effects (start after the first tap)
 
 // Art that contains text (signs) is built when imported, so load the font first.
 await loadFont()

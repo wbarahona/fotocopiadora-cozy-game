@@ -7,6 +7,8 @@ import { createShopState } from './state.js'
 import { createHud } from './ui/hud.js'
 import { createClosedCard } from './ui/closedCard.js'
 import { createMenu } from './ui/menu.js'
+import { getAudio, sfx } from './audio/audio.js'
+import { clearButtons, buttonAt } from './ui/draw.js'
 import { createInventoryCard } from './ui/inventoryCard.js'
 import { writeSave } from './save.js'
 import { createCornerButton } from './ui/viewButton.js'
@@ -144,6 +146,7 @@ export function createGame(screen, input, options = {}) {
   // ---- Customers ------------------------------------------------------------
 
   function spawnCustomer() {
+    sfx('bell') // the door
     characters.push(
       createCustomer({ ...SHOP.entrance, world, room, counters, canDo, speak: speech.say, student: isStudentTime(clock.hours), onReach: onInteract, onGiveUp, onGone: removeCustomer }),
     )
@@ -286,6 +289,7 @@ export function createGame(screen, input, options = {}) {
     customer.setEmote(null)
     if (!customer.student && amount > 0 && !cardPayment && Math.random() < CARD_CHANCE) return askCard(customer, amount)
     cashInHand += amount
+    sfx('coin')
     const { px, py } = clerk.pixel()
     floatText(`+L${amount}`, px + 8, py + 2)
     goodbye(customer)
@@ -300,6 +304,7 @@ export function createGame(screen, input, options = {}) {
   // Tap the register: the cash in hand goes into the drawer (and the top bar).
   function deposit() {
     if (!cashInHand) return
+    sfx('clin')
     shop.money += cashInHand
     hud.gain(cashInHand)
     const { x, y } = room.objectPixel(caja, { x: 0, y: 0 })
@@ -387,6 +392,7 @@ export function createGame(screen, input, options = {}) {
 
   // A machine working by itself on a job until it's ready to collect.
   function startMachine(entry, job, seconds) {
+    sfx(MACHINES[entry.type].kind === 'copier' ? 'copier' : 'printer')
     entry.status = entry.type === 'impresora' ? 'printing' : 'working'
     entry.job = job
     entry.timeLeft = seconds
@@ -482,6 +488,7 @@ export function createGame(screen, input, options = {}) {
     for (const e of shop.machines) {
       if ((e.status !== 'working' && e.status !== 'printing') || (e.timeLeft -= dt) > 0) continue
       e.status = 'ready'
+      sfx('ready')
       e.job.status = 'ready'
     }
   }
@@ -565,6 +572,7 @@ export function createGame(screen, input, options = {}) {
     if (entry.strikes >= STRIKES_TO_BREAK) {
       entry.status = 'broken'
       effects.push({ kind: 'boom', entry, t: 1.4 })
+      sfx('boom')
       later(0.4, () => clerk.say('¡Púchica, se arruinó la máquina!', 2.5))
     }
   }
@@ -583,6 +591,7 @@ export function createGame(screen, input, options = {}) {
         minigame = null
         entry.wear = 0
         entry.strikes = 0
+        sfx('wrench')
         clerk.say('¡Quedó como nueva!', 2)
       },
     })
@@ -628,6 +637,7 @@ export function createGame(screen, input, options = {}) {
       tech.carrying = false
       tech.say('A ver, ¿qué tiene la máquina?', 2)
       effects.push({ kind: 'sparks', entry, t: 3 })
+      sfx('sparks')
       later(3, () => {
         entry.status = 'idle'
         entry.wear = 0
@@ -772,6 +782,10 @@ export function createGame(screen, input, options = {}) {
   const canSwitchView = () => !minigame && !card.visible && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
 
   function handlePointer(e) {
+    if (e.type === 'down') {
+      getAudio()?.unlock()
+      if (buttonAt(e.x, e.y)) sfx('tap')
+    }
     // Dev cheat: F adds money (only in `npm run dev`, never in a build).
     if (e.type === 'key') {
       if (e.key === 'f' && import.meta.env.DEV) {
@@ -875,6 +889,7 @@ export function createGame(screen, input, options = {}) {
       later,
       say: (c, text) => c.say(text, 3),
       onDrop: (tile) => {
+        sfx('boxes')
         boxes = room.addObject({ id: 'cajas', sprite: BOX_STACK, ...tile, interactable: true, use: ['up', 'down', 'left', 'right'] })
         d.state = 'dropped'
         later(1.4, () => clerk.say('¡Gracias!', 2))
@@ -913,6 +928,7 @@ export function createGame(screen, input, options = {}) {
 
   function update(dt) {
     time += dt
+    getAudio()?.music(view === 'street' ? 'street' : 'shop')
     for (const e of input.consumeEvents()) handlePointer(e)
     hud.update(dt)
     supplyCard.update(dt)
@@ -1003,6 +1019,7 @@ export function createGame(screen, input, options = {}) {
 
   function render() {
     const { ctx, width, height } = screen
+    clearButtons()
     if (minigame) return minigame.draw(ctx)
     if (view === 'street') {
       street.draw(ctx, { topMin: BAR_H + 1 })

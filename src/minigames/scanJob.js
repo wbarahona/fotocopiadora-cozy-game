@@ -1,5 +1,6 @@
 // Scanner minigame: paper to the glass corner, close the lid, press Escanear on the PC,
 // then drag the file into the customer's USB.
+import { sfx } from '../audio/audio.js'
 import { fill, panel, button, buttonRect, contains, drawText, textWidth } from '../ui/draw.js'
 
 const HEIGHT = 300
@@ -40,7 +41,10 @@ export function createScanGame(screen, { pages, onDone }) {
       else if (step === 'close' && contains({ ...lid, h: body.h }, e.x, e.y)) {
         closed = true
         step = 'press'
-      } else if (step === 'press' && scanBtn && contains(scanBtn, e.x, e.y)) step = 'scanning'
+      } else if (step === 'press' && scanBtn && contains(scanBtn, e.x, e.y)) {
+        step = 'scanning'
+        sfx('scan')
+      }
       else if (step === 'save' && contains({ ...file, w: 24, h: 28 }, e.x, e.y)) drag = { what: 'file', ox: e.x - file.x, oy: e.y - file.y }
     } else if (e.type === 'move' && drag) {
       const p = { x: e.x - drag.ox, y: e.y - drag.oy }

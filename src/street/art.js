@@ -53,22 +53,17 @@ export const TUMULO = paint(8, 48, (g) => {
 
 // ---- Lots ---------------------------------------------------------------------
 
-const roofConcrete = (g, h, tank) => {
+const roofConcrete = (g, h) => {
   g.box(0, 0, 64, h, 'q')
   g.rect(1, 1, 62, 2, 'Q')
   for (const [x, y] of [[40, 14], [20, 30], [50, 40], [10, 44]]) g.rect(x, y, 3, 2, 'Q')
-  if (tank) {
-    g.box(6, 6, 14, 14, 'K')
-    g.rect(8, 8, 10, 3, 'N')
-    g.hline(7, 18, 12, 'k')
-  }
 }
 
 // The copier shop: sign, single door and a barred window on each side.
 // day: open, glass windows; night: open, lit inside; closed: door shut, dark.
 const shopFront = (state) =>
   paint(64, 96, (g) => {
-    roofConcrete(g, 58, true)
+    roofConcrete(g, 58)
     g.box(0, 57, 64, 39, 'm')
     g.rect(1, 92, 62, 3, 'M')
     g.box(3, 60, 58, 12, 'w')
@@ -199,30 +194,103 @@ const restaurant = (lit) =>
   })
 export const RESTAURANT = { day: restaurant(false), night: restaurant(true) }
 
-// Houses across the street (seen from behind): yard with rejas, roof, back wall with windows.
-const house = (wall, shade, roof, tank, lit) =>
+// Houses across the street (seen from behind): yard with rejas, then the roof and the back wall.
+// Roofs are zinc sheets "a dos aguas" (two slopes, ridge toward the street, triangular gable on
+// the back wall), new or rusty; one house has a bare slab with an unfinished second floor:
+// half-built columns with rebar sticking up, blocks and sand (TBD).
+const RIDGE = 32
+const ROOF_TOP = (x) => 22 + Math.round((Math.abs(x - RIDGE) * 6) / 32) // far end: peak at the ridge
+const EAVE = (x) => 70 + Math.round((Math.abs(x - RIDGE) * 10) / 32) // near end: gable over the wall
+
+function zincRoof(g, rusty, wall, shade) {
+  for (let x = 0; x < 64; x++) {
+    const left = x < RIDGE
+    for (let y = ROOF_TOP(x); y <= EAVE(x); y++) {
+      // corrugation runs down each slope: lines every 3 px; the left slope gets the light
+      const line = (y - ROOF_TOP(x)) % 3 === 0
+      g.px(x, y, left ? (line ? 'Z' : 'z') : line ? 'g' : 'Z')
+    }
+    g.px(x, ROOF_TOP(x), 'k')
+    g.px(x, EAVE(x), 'k') // eave
+    // triangular gable: the back wall reaches up to the eave
+    for (let y = EAVE(x) + 1; y < 81; y++) g.px(x, y, wall)
+  }
+  if (rusty)
+    for (const [x, y, w, h] of [[6, 34, 6, 4], [14, 52, 5, 3], [40, 30, 7, 5], [50, 56, 6, 4], [24, 62, 4, 3]])
+      for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) if ((xx * 3 + yy * 5) % 4) g.px(xx, yy, xx < RIDGE ? 'd' : 'D')
+  g.vline(RIDGE - 1, ROOF_TOP(RIDGE - 1), EAVE(RIDGE) - ROOF_TOP(RIDGE) + 1, 'G') // ridge cap
+  g.vline(RIDGE, ROOF_TOP(RIDGE), EAVE(RIDGE) - ROOF_TOP(RIDGE) + 1, 'g')
+  g.vline(0, ROOF_TOP(0), EAVE(0) - ROOF_TOP(0), 'k')
+  g.vline(63, ROOF_TOP(63), EAVE(63) - ROOF_TOP(63), 'k')
+  g.hline(RIDGE - 3, EAVE(RIDGE) + 4, 6, shade) // small vent in the gable
+}
+
+// Bare slab with an unfinished second floor.
+function slabRoof(g) {
+  g.box(0, 26, 64, 56, 'q')
+  g.rect(1, 78, 62, 3, 'Q') // slab edge
+  for (const [x, y] of [[12, 40], [44, 58], [30, 34]]) g.rect(x, y, 3, 2, 'Q') // stains
+  // half-built columns: concrete stubs with rusty rebar sticking up
+  for (const [x, y] of [[3, 34], [29, 34], [56, 34], [3, 66], [56, 66]]) {
+    g.box(x, y, 5, 7, 'Q')
+    g.rect(x + 1, y + 1, 3, 2, 'G') // top face
+    for (const [dx, h] of [[0, 6], [2, 8], [4, 5]]) {
+      g.vline(x + dx, y - h, h, 'D')
+      g.px(x + dx, y - h, 'O')
+    }
+    g.px(x + 5, y - 8, 'D') // a bent one
+  }
+  // pile of concrete blocks and a little sand heap
+  for (const [x, y] of [[36, 62], [41, 62], [38, 58]]) {
+    g.box(x, y, 5, 4, 'g')
+    g.px(x + 2, y + 1, 'K')
+  }
+  for (let r = 0; r < 4; r++) g.hline(18 - r * 2, 70 + r, 6 + r * 4, r === 0 ? 'u' : 'l')
+}
+
+// Brick wall face: courses 2 px tall with mortar lines, joints staggered every other course.
+function bricks(g, x, y, w, h) {
+  g.rect(x, y, w, h, 'o') // terracotta
+  for (let yy = y; yy < y + h; yy++) {
+    const course = Math.floor((yy - y) / 2)
+    if ((yy - y) % 2 === 1) g.hline(x, yy, w, 'Q') // grey mortar under each course
+    else for (let xx = x + (course % 2 ? 2 : 0); xx < x + w; xx += 4) g.px(xx, yy, 'Q') // vertical joints
+  }
+}
+
+// A barred gate (seen from the yard side): frame, bars, the street showing through.
+function barredGate(g, x, y, w, h, leaves = 1) {
+  g.rect(x, y, w, h, 'Q')
+  g.box(x, y, w, h, 'Q', 'k')
+  for (let bx = x + 2; bx < x + w - 1; bx += 2) g.vline(bx, y + 1, h - 2, 'k')
+  g.hline(x, y + Math.floor(h / 2), w, 'k') // cross bar
+  if (leaves === 2) g.vline(x + Math.floor(w / 2), y, h, 'k') // two-leaf car gate
+  g.px(x + w - 3, y + Math.floor(h / 2) + 1, 'y') // lock
+}
+
+const house = (wall, shade, roof, lit) =>
   paint(64, 96, (g) => {
-    g.rect(0, 0, 64, 24, 'q')
-    g.rect(4, 8, 10, 10, 'v')
-    g.disc(9, 12, 3, 'V')
-    // reja fence along the sidewalk, gate in the middle
-    g.hline(0, 1, 64, 'k')
-    g.hline(0, 5, 64, 'k')
-    for (let x = 0; x < 64; x += 3) g.vline(x, 1, 5, 'k')
-    g.rect(26, 1, 12, 5, 'N')
-    for (let x = 27; x < 38; x += 2) g.vline(x, 2, 3, shade)
-    // roof
-    if (roof === 'zinc') {
-      g.box(0, 24, 64, 58, 'z')
-      for (let x = 3; x < 62; x += 4) g.vline(x, 25, 56, 'Z')
-    } else {
-      g.box(0, 24, 64, 58, 'q')
-      g.rect(1, 25, 62, 2, 'Q')
+    g.rect(0, 0, 64, 30, 'q') // yard (also behind the roof's sloped top corners)
+    g.rect(37, 8, 22, 22, 'Q') // driveway from the car gate
+    g.rect(6, 12, 10, 10, 'v') // a bit of garden
+    g.disc(11, 16, 3, 'V')
+    // brick front wall along the sidewalk: cap on top, brick face, shadow on the yard
+    g.hline(0, 0, 64, 'k')
+    g.hline(0, 1, 64, 'E')
+    bricks(g, 0, 2, 64, 6)
+    g.hline(0, 8, 64, 'k')
+    g.hline(0, 9, 64, 'Q')
+    barredGate(g, 20, 1, 9, 8) // small gate for people
+    barredGate(g, 36, 1, 24, 8, 2) // car gate
+    // brick walls between the houses, down to the roof
+    for (const x of [0, 61]) {
+      g.rect(x, 0, 3, 30, 'k')
+      g.vline(x + 1, 1, 28, 'E') // cap
+      for (let y = 2; y < 30; y += 2) g.px(x + 1, y, 'o')
+      g.vline(x + 2, 1, 28, 'o') // brick side
     }
-    if (tank) {
-      g.box(44, 30, 14, 14, 'K')
-      g.rect(46, 32, 10, 3, 'N')
-    }
+    if (roof === 'losa') slabRoof(g)
+    else zincRoof(g, roof === 'oxidado', wall, shade)
     // back wall with barred windows
     g.box(0, 81, 64, 15, wall)
     g.rect(1, 92, 62, 3, shade)
@@ -233,14 +301,15 @@ const house = (wall, shade, roof, tank, lit) =>
     }
   })
 
+// [wall, wall shade, roof: 'zinc' | 'oxidado' (rusty zinc) | 'losa' (unfinished slab)]
 const HOUSE_LOOKS = [
-  ['i', 'I', 'zinc', true],
-  ['T', 'U', 'concrete', false],
-  ['j', 'J', 'zinc', false],
-  ['E', 'L', 'concrete', true],
-  ['x', 'X', 'zinc', true],
+  ['i', 'I', 'zinc'],
+  ['T', 'U', 'oxidado'],
+  ['j', 'J', 'losa'],
+  ['E', 'L', 'zinc'],
+  ['x', 'X', 'oxidado'],
 ]
-export const HOUSES = HOUSE_LOOKS.map(([w, s, r, t]) => ({ day: house(w, s, r, t, false), night: house(w, s, r, t, true) }))
+export const HOUSES = HOUSE_LOOKS.map(([w, s, r]) => ({ day: house(w, s, r, false), night: house(w, s, r, true) }))
 
 // ---- Street furniture -----------------------------------------------------------
 
