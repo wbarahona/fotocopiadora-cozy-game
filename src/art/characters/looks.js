@@ -36,6 +36,7 @@ export const BOTTOM_COLOR = {
   caqui: ['#c8b48a', '#a8946a', '#7d6c4b'],
   vino: ['#8e3a4a', '#6c2a38', '#4a1c26'],
   gris: ['#9a9aa4', '#787882', '#55555e'],
+  azulColegio: ['#34457e', '#25325e', '#1a2343'], // school uniform navy (students only)
 }
 
 export const SHOES_COLOR = {
@@ -66,6 +67,32 @@ export const STYLES = {
 
 const pick = (list, rand) => list[Math.floor(rand() * list.length)]
 const pickKey = (obj, rand) => pick(Object.keys(obj), rand)
+const ADULT_BOTTOMS = Object.keys(BOTTOM_COLOR).filter((c) => c !== 'azulColegio')
+
+// Students wear the school uniform: white shirt, navy pants (boys) or navy skirt (girls),
+// black shoes. They're drawn a bit shorter (`short`, see buildCharacter).
+export const STUDENT_STYLES = {
+  hombre: { hair: ['corto', 'rapado'], top: ['camiseta', 'polo'], bottom: ['jeans'] },
+  mujer: { hair: ['cola', 'cola', 'largo'], top: ['blusa', 'polo'], bottom: ['falda'] },
+}
+
+export function studentLook(rand = Math.random, body = rand() < 0.5 ? 'hombre' : 'mujer') {
+  const style = STUDENT_STYLES[body]
+  return {
+    body,
+    skin: pickKey(SKIN, rand),
+    hair: pick(style.hair, rand),
+    hairColor: rand() < 0.75 ? 'negro' : pick(['castanoOscuro', 'castano'], rand),
+    top: pick(style.top, rand),
+    topColor: 'blanco',
+    bottom: pick(style.bottom, rand),
+    bottomColor: 'azulColegio',
+    shoes: 'tenis',
+    shoesColor: 'negro',
+    extras: [],
+    short: true,
+  }
+}
 
 // body: 'hombre' | 'mujer' to force one, or leave it random.
 export function randomLook(rand = Math.random, body = rand() < 0.5 ? 'hombre' : 'mujer') {
@@ -78,7 +105,7 @@ export function randomLook(rand = Math.random, body = rand() < 0.5 ? 'hombre' : 
     top: pick(style.top, rand),
     topColor: pickKey(TOP_COLOR, rand),
     bottom: pick(style.bottom, rand),
-    bottomColor: pickKey(BOTTOM_COLOR, rand),
+    bottomColor: pick(ADULT_BOTTOMS, rand),
     shoes: 'tenis',
     shoesColor: pickKey(SHOES_COLOR, rand),
     extras: [],

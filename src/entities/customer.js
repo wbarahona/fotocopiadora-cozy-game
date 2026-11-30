@@ -1,7 +1,7 @@
 // A customer: walks in greeting, goes to a display case, states a request,
 // waits to be helped, then leaves through the door.
 import { createCharacter } from './character.js'
-import { randomLook } from '../art/characters/looks.js'
+import { randomLook, studentLook } from '../art/characters/looks.js'
 import { randomGreeting, randomRequest, randomName, randomLine, IMPATIENT, ANGRY_LEAVING } from '../data/dialogue.js'
 
 const GREETING_TIME = 2.5
@@ -14,13 +14,15 @@ const GIVE_UP_AFTER = 40
 // onGone(customer) once out the door.
 // canDo(type): which services the shop can offer (customers ask for those more).
 // speak(customer, text, seconds, { optional }): talk through the shared speech queue (one at a time).
-export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp, onGone, canDo, speak, rand = Math.random }) {
-  const look = randomLook(rand)
+// student: a student in uniform (shorter, asks for school things).
+export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp, onGone, canDo, speak, student = false, rand = Math.random }) {
+  const look = student ? studentLook(rand) : randomLook(rand)
   const customer = createCharacter({ look, x, y, facing: 'up', world })
   const entrance = { x, y }
 
-  customer.name = randomName(look.body, rand)
-  customer.request = randomRequest(rand, canDo)
+  customer.student = student
+  customer.name = randomName(look.body, rand, { student })
+  customer.request = randomRequest(rand, canDo, { student })
   customer.canUseDoor = true // the door is walkable for customers only
   customer.state = 'entering' // entering → waiting → leaving
   Object.defineProperty(customer, 'waiting', { get: () => customer.state === 'waiting' })

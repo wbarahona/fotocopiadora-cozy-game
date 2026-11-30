@@ -42,7 +42,6 @@ export const SHOP = {
   startMachines: [{ type: 'copiadora-basica', x: 5, y: 2 }],
   // Where the delivery man leaves the boxes (first free spot), standing next to them.
   deliveryDrops: [{ box: { x: 3, y: 12 }, stand: { x: 4, y: 12, face: 'left' } }, { box: { x: 8, y: 12 }, stand: { x: 7, y: 12, face: 'right' } }],
-  firstCustomerDelay: 2,
 
   // Flat decorations, in pixels.
   decals: [

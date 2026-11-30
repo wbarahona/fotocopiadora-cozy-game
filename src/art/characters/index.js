@@ -34,6 +34,14 @@ function stack(grids) {
   return out.map((r) => r.join(''))
 }
 
+// Shorter characters (students): drop a hair row, a forehead row and a shirt row,
+// then pad the top so the feet stay on the tile.
+const SHORT_DROP = [9, 13, 20]
+function shorten(grid) {
+  const kept = grid.filter((_, y) => !SHORT_DROP.includes(y))
+  return [...SHORT_DROP.map(() => '.'.repeat(FRAME_W)), ...kept]
+}
+
 const cache = new Map()
 
 // Returns { palette, frames: { down: [4 grids], right, up, left } }.
@@ -42,7 +50,11 @@ export function buildCharacter(look) {
   let built = cache.get(key)
   if (built) return built
   const layers = layersFor(look)
-  const frames = Object.fromEntries(DIRS.map((d) => [d, [0, 1, 2, 3].map((c) => stack(layers.map((l) => l[d][c])))]))
+  const frame = (d, c) => {
+    const grid = stack(layers.map((l) => l[d][c]))
+    return look.short ? shorten(grid) : grid
+  }
+  const frames = Object.fromEntries(DIRS.map((d) => [d, [0, 1, 2, 3].map((c) => frame(d, c))]))
   built = { palette: lookPalette(look), frames }
   cache.set(key, built)
   return built

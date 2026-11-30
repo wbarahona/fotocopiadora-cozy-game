@@ -30,17 +30,17 @@ import { createPlotGame } from './minigames/plotJob.js'
 import { createMaintenanceGame } from './minigames/maintenance.js'
 import { createConfirm } from './ui/confirm.js'
 import { createTickets } from './ui/tickets.js'
+import { nextGap, firstGap, isStudentTime } from './data/traffic.js'
 import { createSpeech } from './entities/speech.js'
 import { tecnicoLook, withCarriedBox } from './entities/deliveryMan.js'
 import { createCharacter } from './entities/character.js'
-import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING } from './data/dialogue.js'
+import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK } from './data/dialogue.js'
 import { drawSprite } from './engine/sprite.js'
 import { caseClutter, CLUTTER_PER_CASE, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
 import { PALETTE } from './art/palette.js'
 import { drawText as drawLabel } from './ui/draw.js'
 
 const BACKGROUND = '#1a1420'
-const NEXT_CUSTOMER_DELAY = 3 // seconds between customers coming in
 // How many customers can be in the shop at once. Early game is cozy: one at a time.
 // The rest of the game already supports more (tickets, parallel machines); raise this as the shop grows.
 const MAX_CUSTOMERS = 1
@@ -125,7 +125,9 @@ export function createGame(screen, input, options = {}) {
   const speech = createSpeech() // customers talk one at a time
   const JOB_KIND = { copia: 'copy', impresion: 'print', escaneo: 'scan', empastado: 'bind', ploteo: 'plot' }
   let minigame = null
-  let customerTimer = SHOP.firstCustomerDelay
+  // Seconds until the next customer may come in. It restarts when a customer leaves,
+  // with a gap that depends on the time of day (src/data/traffic.js).
+  let customerTimer = firstGap()
   const timers = [] // { t, fn }
   const later = (t, fn) => timers.push({ t, fn })
 
@@ -139,7 +141,7 @@ export function createGame(screen, input, options = {}) {
 
   function spawnCustomer() {
     characters.push(
-      createCustomer({ ...SHOP.entrance, world, room, counters, canDo, speak: speech.say, onReach: onInteract, onGiveUp, onGone: removeCustomer }),
+      createCustomer({ ...SHOP.entrance, world, room, counters, canDo, speak: speech.say, student: isStudentTime(clock.hours), onReach: onInteract, onGiveUp, onGone: removeCustomer }),
     )
   }
 
@@ -154,6 +156,7 @@ export function createGame(screen, input, options = {}) {
   function removeCustomer(customer) {
     speech.forget(customer)
     characters.splice(characters.indexOf(customer), 1)
+    customerTimer = nextGap(clock.hours) // the shop stays empty a while before the next one
   }
   const customers = () => characters.filter((c) => c.request)
 
@@ -201,10 +204,13 @@ export function createGame(screen, input, options = {}) {
       later(2.6, () => customer.leave())
       transaction = null
     } else if (action.type === 'sell') {
-      action.item.stock -= want.qty
+      // Not enough? Sell what there is; the customer takes it.
+      const qty = Math.min(want.qty, action.item.stock)
+      action.item.stock -= qty
       transaction = null
       card.close()
-      finish(customer, want.qty * action.item.price)
+      if (qty < want.qty) speech.say(customer, randomLine(PARTIAL_OK), 2)
+      finish(customer, qty * action.item.price)
     }
   }
 
@@ -415,7 +421,7 @@ export function createGame(screen, input, options = {}) {
     closedCard.hide()
     clock.nextDay()
     moneyAtOpen = shop.money
-    customerTimer = SHOP.firstCustomerDelay
+    customerTimer = firstGap()
   }
 
   // ---- World taps -------------------------------------------------------------
@@ -818,7 +824,7 @@ export function createGame(screen, input, options = {}) {
     const doorFree = !characters.some((c) => c.occupies(SHOP.entrance.x, SHOP.entrance.y))
     if ((customerTimer -= dt) <= 0 && doorFree && customers().length < MAX_CUSTOMERS && clock.hours < LAST_CUSTOMER) {
       spawnCustomer()
-      customerTimer = NEXT_CUSTOMER_DELAY
+      customerTimer = nextGap(clock.hours) // only matters when more than one fits at once
     }
     // Closing time: once the last customer is gone, show the day's summary.
     if (clock.over && !closedCard.visible && !transaction && !jobs.length && characters.length === 1) {

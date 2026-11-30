@@ -94,7 +94,7 @@ export function createHelpCard(screen) {
           hint = whyNot(customer.request)
           return 'consumed'
         }
-        if (b.id === 'sell') return { type: 'sell', item: selected }
+        if (b.id === 'sell') return { type: 'sell', item: selected, qty: Math.min(selected.stock, customer.request.qty) }
         if (b.id === 'prev' || b.id === 'next') {
           page += b.id === 'next' ? 1 : -1
           return 'consumed'
@@ -104,7 +104,7 @@ export function createHelpCard(screen) {
       for (const r of layout.rows) {
         if (!contains(r, px, py)) continue
         const want = customer.request
-        if (r.item.id === want.item && r.item.stock >= want.qty) selected = r.item
+        if (r.item.id === want.item && r.item.stock > 0) selected = r.item // not enough? sell what there is
         else {
           selected = null
           shakeIt(r.item.id)
@@ -124,7 +124,10 @@ export function createHelpCard(screen) {
 
       // Height of the content for this mode.
       // Sell list: what's in stock, plus what they asked for (so a 0 shows up in red).
-      const listed = inventory.filter((i) => !ITEM[i.id]?.forShop && (i.stock > 0 || i.id === want.item))
+      // The requested item always goes first, so it's never on another page.
+      const listed = inventory
+        .filter((i) => !ITEM[i.id]?.forShop && (i.stock > 0 || i.id === want.item))
+        .sort((a, b) => (b.id === want.item) - (a.id === want.item))
       const pages = Math.max(1, Math.ceil(listed.length / PER_PAGE))
       page = Math.min(Math.max(0, page), pages - 1)
       const pageItems = listed.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE)
@@ -157,7 +160,9 @@ export function createHelpCard(screen) {
         // Columns: name | price | stock | [Vender] (right-aligned).
         // Laid out from the right so price and stock always clear the Vender button.
         const right = x + w - PAD + 2
-        const sellW = buttonRect('Vender', 0, 0, 0, 3, false).w
+        // Not enough in stock still sells what there is (the red number shows how many).
+        const sellLabel = 'Vender'
+        const sellW = buttonRect(sellLabel, 0, 0, 0, 3, false).w
         const stockW = Math.max(0, ...listed.map((i) => textWidth(String(i.stock), { bold: true })))
         const priceW = Math.max(0, ...listed.map((i) => textWidth(`L${i.price}`)))
         const stockX = right - sellW - 4 - stockW
@@ -167,12 +172,13 @@ export function createHelpCard(screen) {
           rows.push(r)
           const dx = dxFor(item.id)
           if (item === selected) fill(ctx, r.x, r.y, r.w, r.h, 't')
+          else if (item.id === want.item) fill(ctx, r.x, r.y, r.w, r.h, 'e') // what they asked for
           if (ICONS[item.id]) drawSprite(ctx, ICONS[item.id], r.x + 2 + dx, y + 2)
           drawText(ctx, item.name, r.x + 12 + dx, y + 1, 'k')
           drawText(ctx, `L${item.price}`, priceX + dx, y + 1, 'K')
           const short = item.id === want.item && item.stock < want.qty
           drawText(ctx, String(item.stock), stockX + dx, y + 1, short ? 'r' : 'B', { bold: true })
-          if (item === selected) buttons.push({ ...buttonRectRight('Vender', right, y - 1, 0, 3, false), id: 'sell' })
+          if (item === selected) buttons.push({ ...buttonRectRight(sellLabel, right, y - 1, 0, 3, false), id: 'sell' })
           y += ROW
         }
         y += 4

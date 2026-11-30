@@ -1,24 +1,26 @@
 // Machines for the shop (upgrades). Bought in "Surtir → Mejoras", kept in the bodega,
 // placed behind the counter. place: 'floor' (free floor tile) or 'table' (back counter tile).
 // Brands are parodies: Kanon (Canon), Rikoh (Ricoh), Deyl (Dell), Epzon (Epson).
+// wear: % added per job. Paced so the básica first warns (70%) after about 2 weeks of
+// normal play (~7 copy jobs a day); better machines last longer.
 export const MACHINES = {
   'copiadora-basica': {
     name: 'Copiadora básica', kind: 'copier', place: 'floor', price: 0,
-    shake: 1, speed: 1, color: false, duplex: false, wear: 8, features: 'Blanco y negro',
+    shake: 1, speed: 1, color: false, duplex: false, wear: 0.7, features: 'Blanco y negro',
   },
   'copiadora-kanon': {
     name: 'Copiadora Kanon', kind: 'copier', place: 'floor', price: 3000,
-    shake: 0.4, speed: 1.6, color: true, duplex: false, wear: 5, features: 'A color, rápida',
+    shake: 0.4, speed: 1.6, color: true, duplex: false, wear: 0.4, features: 'A color, rápida',
   },
   'copiadora-rikoh': {
     name: 'Copiadora Rikoh', kind: 'copier', place: 'floor', price: 9000,
-    shake: 0, speed: 2.5, color: true, duplex: true, wear: 3, features: 'Color, dúplex',
+    shake: 0, speed: 2.5, color: true, duplex: true, wear: 0.25, features: 'Color, dúplex',
   },
   computadora: { name: 'Computadora Deyl', kind: 'pc', place: 'table', price: 3500, features: 'Para imprimir' },
-  impresora: { name: 'Impresora Epzon', kind: 'printer', place: 'table', price: 2500, wear: 5, features: 'Imprime a color' },
-  escaner: { name: 'Escáner Kanon', kind: 'scanner', place: 'table', price: 1500, wear: 4, features: 'Escanea a una USB' },
-  encuadernadora: { name: 'Encuadernadora', kind: 'binder', place: 'floor', price: 1200, wear: 4, features: 'Espiral' },
-  plotter: { name: 'Plotter Epzon', kind: 'plotter', place: 'floor', w: 2, price: 15000, wear: 6, features: 'Planos y lonas' },
+  impresora: { name: 'Impresora Epzon', kind: 'printer', place: 'table', price: 2500, wear: 0.4, features: 'Imprime a color' },
+  escaner: { name: 'Escáner Kanon', kind: 'scanner', place: 'table', price: 1500, wear: 0.3, features: 'Escanea a una USB' },
+  encuadernadora: { name: 'Encuadernadora', kind: 'binder', place: 'floor', price: 1200, wear: 0.3, features: 'Espiral' },
+  plotter: { name: 'Plotter Epzon', kind: 'plotter', place: 'floor', w: 2, price: 15000, wear: 0.5, features: 'Planos y lonas' },
   // A counter section: placed on the floor, it holds one table machine on top.
   mueble: { name: 'Mueble', kind: 'counter', place: 'floor', price: 500, features: 'Más espacio' },
 }
