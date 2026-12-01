@@ -229,7 +229,8 @@ export function createSupplyCard(screen, { shop, clock }) {
       // Supplier name and hours.
       let cy = y + 51
       drawText(ctx, supplier.name, x + 5, cy, 'B', { bold: true })
-      const status = closed() ? 'Cerrado' : 'Abierto hasta 7 p. m.'
+      const roomy = textWidth(supplier.name, { bold: true }) + textWidth('Abierto hasta 7 p. m.') < w - 16
+      const status = closed() ? 'Cerrado' : roomy ? 'Abierto hasta 7 p. m.' : 'Abierto'
       drawText(ctx, status, x + w - textWidth(status) - 5, cy, closed() ? 'r' : 'V')
       cy += 11
       if (supplier.pack > 1) {

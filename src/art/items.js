@@ -102,6 +102,57 @@ const ICON_PAINTERS = {
     g.px(3, 2, '.')
     g.px(4, 2, '.')
   },
+  bag: (g, c) => {
+    g.box(1, 1, 6, 7, c)
+    g.box(2, 4, 4, 3, 'B')
+    g.rect(3, 0, 2, 1, 'k')
+    g.px(4, 5, 'y')
+  },
+  usb: (g, c) => {
+    g.box(2, 2, 4, 6, c)
+    g.rect(3, 0, 2, 2, 'G')
+    g.px(3, 4, 'c')
+  },
+  ink: (g) => {
+    g.box(1, 1, 6, 7, 'K')
+    g.rect(2, 3, 4, 2, 'w')
+    for (const [x, c] of [[2, 'c'], [3, 'r'], [4, 'y']]) g.px(x, 6, c)
+  },
+  case: (g, c) => {
+    g.box(0, 2, 8, 5, c)
+    g.hline(1, 3, 6, 'w')
+    g.px(6, 4, 'k')
+  },
+  paints: (g) => {
+    g.box(0, 3, 8, 5, 'w')
+    for (const [x, c] of [[1, 'r'], [3, 'y'], [5, 'b']]) {
+      g.rect(x, 1, 2, 2, 'k')
+      g.rect(x, 4, 2, 3, c)
+    }
+  },
+  brush: (g, c) => {
+    g.line(0, 7, 4, 3, c)
+    g.rect(4, 2, 2, 2, 'G')
+    g.rect(6, 0, 2, 2, 'O')
+  },
+  square: (g, c) => {
+    for (let y = 0; y < 8; y++) g.hline(0, y, y + 1, y === 7 ? 'k' : c)
+    for (let y = 0; y < 8; y++) g.px(0, y, 'k')
+    g.line(0, 0, 7, 7, 'k')
+    g.rect(2, 5, 2, 1, 'w')
+  },
+  compass: (g, c) => {
+    g.rect(3, 0, 2, 2, 'K')
+    g.line(3, 2, 1, 7, c)
+    g.line(4, 2, 6, 7, c)
+    g.px(6, 7, 'r')
+  },
+  book: (g, c) => {
+    g.box(1, 0, 6, 8, c)
+    g.vline(2, 1, 6, 'k')
+    g.rect(3, 2, 3, 2, 'w')
+    g.hline(2, 7, 5, 'w')
+  },
   calculator: (g) => {
     g.box(1, 0, 6, 8, 'K')
     g.rect(2, 1, 4, 2, 'c')

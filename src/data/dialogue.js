@@ -318,6 +318,22 @@ const PLOT_TEMPLATES = {
 };
 
 // Students (school uniform): school supplies, homework printing and binding, copies for school.
+// What the school asks for (not for a craft).
+const NEEDS = [
+  "libro-naturales",
+  "libro-sociales",
+  "libro-espanol",
+  "mochila",
+  "estuche",
+  "geometrico",
+  "compas",
+];
+const NEED_TEMPLATES = [
+  "¿Tiene {item}? La profe nos pidió.",
+  "¿Me vende {item}? Es para la escuela.",
+  "Mi mami me mandó a comprar {item}.",
+  "Ocupo {item} para el colegio.",
+];
 const STUDENT_ITEMS = [
   "cartulina-roja",
   "cartulina-azul",
@@ -338,6 +354,10 @@ const STUDENT_ITEMS = [
   "cuaderno-espiral",
   "cuaderno-cosido",
   "folder",
+  "crepe",
+  "temperas",
+  "pincel",
+  ...NEEDS,
 ];
 const STUDENT_ITEM_TEMPLATES = [
   "Ocupo {item} para una maqueta.",
@@ -364,6 +384,7 @@ const STUDENT_COPY_TEMPLATES = [
   "¿Me saca {copies} de {doc}? Es para la matrícula.",
 ];
 const STUDENT_WEIGHTS = {
+  raro: 3,
   internet: 25, // only with a ciber
   compra: 55,
   impresion: 20,
@@ -383,6 +404,7 @@ function studentRequest(rand, canDo) {
       type = t;
       break;
     }
+  if (type === "raro") return oddRequest(rand, true);
   if (type === "internet") return internetRequest(rand, true);
   if (type === "impresion") {
     const color = rand() < 0.4;
@@ -436,10 +458,26 @@ function studentRequest(rand, canDo) {
     type: "compra",
     item: good.id,
     qty,
-    text: pick(STUDENT_ITEM_TEMPLATES, rand).replace("{item}", item),
+    text: pick(NEEDS.includes(wanted) ? NEED_TEMPLATES : STUDENT_ITEM_TEMPLATES, rand).replace("{item}", item),
     student: true,
   };
 }
+
+// People who walk into a copy shop for anything. {name}: a neighbor. answers: what the clerk says.
+export const ODD_REQUESTS = [
+  { text: "¿Venden baleadas? ¡Hágame dos con todo!", answers: ["¡Eso es aquí al ladito, donde Tita!", "No, pero ya me dio hambre..."] },
+  { text: "¿Pollo chuco vende?", answers: ["Aquí solo fotocopias, fíjese.", "¡Ojalá! Pero no."] },
+  { text: "¿Sabe dónde es que vive {name}?", answers: ["Fíjese que no sé, disculpe.", "Por aquí no conozco a nadie así."] },
+  { text: "¿Me da chance de cargar el teléfono?", answers: ["Ay, no tengo dónde enchufarlo.", "Disculpe, están todos ocupados."] },
+  { text: "¿Aquí pasa el bus para el centro?", answers: ["Ahí enfrente en la parada, vaya.", "Sí, pero en la parada, aquí no."] },
+  { text: "¿Me cambia un billete de quinientos?", answers: ["Uy no, no tengo tanto sencillo.", "¡Si ni eso hay en la caja!"] },
+  { text: "¿Vende recargas?", answers: ["Fíjese que recargas no.", "No, de eso no manejo."] },
+];
+const oddRequest = (rand, student = false) => {
+  const odd = pick(ODD_REQUESTS, rand);
+  const name = pick(NAMES[rand() < 0.5 ? "mujer" : "hombre"], rand);
+  return { type: "raro", text: odd.text.replace("{name}", name), answer: pick(odd.answers, rand), ...(student && { student: true }) };
+};
 
 const copiesText = (n) => (n === 1 ? "una copia" : `${count(n)} copias`);
 
@@ -449,6 +487,7 @@ const planosText = (n) => (n === 1 ? "un plano" : `${count(n)} planos`);
 // How often each kind of request shows up. Services the shop can do come twice as often.
 // empastado (hard cover, like a thesis): needs the empastadora.
 const WEIGHTS = {
+  raro: 5,
   internet: 9, // only with a ciber
   compra: 32,
   copia: 30,
@@ -483,6 +522,7 @@ function pickType(rand, canDo) {
 //   escaneo:   { pages }
 //   encuadernado: { pages } (spiral)
 //   empastado: { pages, cover } (hard cover in 'azul' | 'negra' | 'vino'; needs the empastadora)
+//   raro:      { answer } (nonsense a copy shop doesn't do: it can only be turned down)
 //   internet:  { minutes, price } (data/ciber.js)
 //   ploteo:    { kind: 'plano' | 'lona', qty, file }
 // canDo(type): whether the shop has the machines for it (those come more often).
@@ -494,6 +534,7 @@ export function randomRequest(
 ) {
   if (student) return studentRequest(rand, canDo);
   const type = pickType(rand, canDo);
+  if (type === "raro") return oddRequest(rand);
   if (type === "internet") return internetRequest(rand);
   if (type === "escaneo") {
     const pages = between(1, 5, rand);
@@ -539,15 +580,7 @@ export function randomRequest(
     };
   }
   if (type === "compra") {
-    // Mostly things the shop sells, sometimes things it doesn't.
-    const sold = GOODS.filter((g) => g.id);
-    const good =
-      rand() < 0.7
-        ? pick(sold, rand)
-        : pick(
-            GOODS.filter((g) => !g.id),
-            rand,
-          );
+    const good = pick(GOODS.filter((g) => !g.kids), rand);
     const qty = between(1, good.max, rand);
     const item = qty === 1 ? good.one : good.many.replace("{n}", count(qty));
     return {

@@ -179,7 +179,7 @@ export function createHelpCard(screen) {
           else if (item.id === want.item) fill(ctx, r.x, r.y, r.w, r.h, 'e') // what they asked for
           if (ICONS[item.id]) drawSprite(ctx, ICONS[item.id], r.x + 2 + dx, y + 2)
           drawText(ctx, item.name, r.x + 12 + dx, y + 1, 'k')
-          drawText(ctx, `L${item.price}`, priceX + dx, y + 1, 'K')
+          drawText(ctx, `L${item.price}`, priceX + priceW - textWidth(`L${item.price}`) + dx, y + 1, 'K') // right-aligned, clear of long names
           const short = item.id === want.item && item.stock < want.qty
           drawText(ctx, String(item.stock), stockX + dx, y + 1, short ? 'r' : 'B', { bold: true })
           if (item === selected) buttons.push({ ...buttonRectRight(sellLabel, right, y - 1, 0, 3, false), id: 'sell' })

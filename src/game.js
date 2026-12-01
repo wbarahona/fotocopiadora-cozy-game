@@ -302,7 +302,7 @@ export function createGame(screen, input, options = {}) {
       customer.state = 'served'
       customer.setEmote(null)
       card.close()
-      clerk.say(randomLine(CLERK_SORRY[rejectReason(want)]), 2.2)
+      clerk.say(want.answer ?? randomLine(CLERK_SORRY[rejectReason(want)]), 2.2)
       later(1.4, () => speech.say(customer, randomLine(REJECTED), 2.5))
       later(2.6, () => customer.leave())
       transaction = null
@@ -340,6 +340,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   function whyNot(want) {
+    if (want.type === 'raro') return 'Ahí sí no le puedo ayudar.'
     if (want.type === 'servicio') return 'Todavía no hago eso.'
     if (allBroken(want)) return 'La máquina está arruinada.'
     if (want.type === 'internet' && !(has('ciber') && has('pc'))) return 'Ocupa computadora y compus.'

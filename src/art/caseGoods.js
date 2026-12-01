@@ -6,11 +6,11 @@ import { paint } from '../engine/sprite.js'
 // Which case shows which goods (left to right).
 export const CASE_GROUPS = [
   // Papel
-  ['resma', 'resma-oficio', 'cartulina-roja', 'cartulina-azul', 'cartulina-amarilla', 'cartulina-verde', 'cartulina-blanca', 'papel-lustre', 'foami', 'folder', 'sobre'],
+  ['resma', 'resma-oficio', 'cartulina-roja', 'cartulina-azul', 'cartulina-amarilla', 'cartulina-verde', 'cartulina-blanca', 'papel-lustre', 'crepe', 'foami', 'folder', 'sobre', 'libro-naturales', 'libro-sociales', 'libro-espanol'],
   // Para escribir
-  ['pluma-azul', 'pluma-roja', 'pluma-negra', 'lapiz', 'marcador', 'fosforescente', 'corrector', 'borrador', 'sacapuntas', 'regla'],
+  ['pluma-azul', 'pluma-roja', 'pluma-negra', 'lapiz', 'marcador', 'fosforescente', 'corrector', 'borrador', 'sacapuntas', 'regla', 'pincel', 'temperas', 'geometrico', 'compas', 'estuche'],
   // Oficina y escuela
-  ['cuaderno-espiral', 'cuaderno-cosido', 'tape', 'masking', 'clips', 'grapas', 'grapadora', 'pega', 'resistol', 'tijera', 'crayolas', 'calculadora'],
+  ['cuaderno-espiral', 'cuaderno-cosido', 'tape', 'masking', 'clips', 'grapas', 'grapadora', 'pega', 'resistol', 'tijera', 'crayolas', 'calculadora', 'mochila', 'usb', 'tinta'],
 ]
 
 // How each item looks: [shape, main color, second color].
@@ -23,6 +23,18 @@ const LOOK = {
   'cartulina-verde': ['sheets', 'v', 'V'],
   'cartulina-blanca': ['sheets', 'w', 'G'],
   'papel-lustre': ['sheets', 'i', 'b'],
+  crepe: ['sheets', 'P', 'i'],
+  'libro-naturales': ['notebook', 'v', 'V'],
+  'libro-sociales': ['notebook', 'o', 'O'],
+  'libro-espanol': ['notebook', 'r', 'R'],
+  pincel: ['pens', 'O'],
+  temperas: ['box', 'w', 'crayons'],
+  geometrico: ['long', 'c', 'C'],
+  compas: ['long', 'g', 'K'],
+  estuche: ['block', 'i', 'I'],
+  mochila: ['box', 'b', 'B'],
+  usb: ['block', 'b', 'G'],
+  tinta: ['box', 'K', 'r'],
   foami: ['sheets', 'T', 'U'],
   folder: ['sheets', 'u', 'l'],
   sobre: ['sheets', 'l', 'o'],

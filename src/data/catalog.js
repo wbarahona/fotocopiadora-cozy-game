@@ -65,6 +65,19 @@ export const ITEMS = [
   { id: 'sacapuntas', name: 'Sacapuntas', price: 8, start: 6, icon: ['sharpener', 'b'], one: 'un sacapuntas', many: '{n} sacapuntas', max: 2 },
   { id: 'crayolas', name: 'Crayolas', price: 45, start: 3, icon: ['crayons', 'y'], one: 'una caja de crayolas', many: '{n} cajas de crayolas', max: 2 },
   { id: 'calculadora', name: 'Calculadora', price: 180, icon: ['calculator', 'K'], one: 'una calculadora', many: '{n} calculadoras', max: 1 },
+  { id: 'mochila', name: 'Mochila', price: 270, start: 1, icon: ['bag', 'b'], one: 'una mochila', many: '{n} mochilas', max: 1 },
+  { id: 'usb', name: 'Memoria USB', price: 108, start: 2, icon: ['usb', 'b'], one: 'una memoria USB', many: '{n} memorias USB', max: 1 },
+  { id: 'tinta', name: 'Tinta impresora', price: 192, start: 1, icon: ['ink', 'k'], one: 'tinta para impresora', many: '{n} cartuchos de tinta', max: 1 },
+  // school
+  { id: 'estuche', name: 'Estuche', price: 60, start: 2, icon: ['case', 'i'], one: 'un estuche', many: '{n} estuches', max: 1 },
+  { id: 'temperas', name: 'Témperas', price: 55, start: 2, icon: ['paints', 'w'], one: 'una caja de témperas', many: '{n} cajas de témperas', max: 1 },
+  { id: 'pincel', name: 'Pincel', price: 15, start: 4, icon: ['brush', 'l'], one: 'un pincel', many: '{n} pinceles', max: 3 },
+  { id: 'geometrico', name: 'J. geométrico', price: 50, start: 2, icon: ['square', 'c'], one: 'un juego geométrico', many: '{n} juegos geométricos', max: 1 },
+  { id: 'compas', name: 'Compás', price: 45, start: 2, icon: ['compass', 'g'], one: 'un compás', many: '{n} compases', max: 1 },
+  { id: 'crepe', name: 'Papel crepé', price: 8, start: 6, icon: ['sheet', 'P'], one: 'un pliego de papel crepé', many: '{n} pliegos de papel crepé', max: 4 },
+  { id: 'libro-naturales', name: 'Libro Naturales', price: 90, start: 2, icon: ['book', 'v'], kids: true, one: 'un Libro de Ciencias Naturales', many: '{n} Libros de Ciencias Naturales', max: 1 },
+  { id: 'libro-sociales', name: 'Libro Sociales', price: 90, start: 2, icon: ['book', 'o'], kids: true, one: 'un Libro de Estudios Sociales', many: '{n} Libros de Estudios Sociales', max: 1 },
+  { id: 'libro-espanol', name: 'Libro Español', price: 90, start: 2, icon: ['book', 'r'], kids: true, one: 'un Libro de Español', many: '{n} Libros de Español', max: 1 },
   // For the shop itself (not for sale to customers): one per machine maintenance.
   { id: 'kit', name: 'Kit mantenimiento', price: 220, start: 4, icon: ['kit', 'r'], forShop: true },
 ]
@@ -73,18 +86,9 @@ export const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]))
 // The shop's stock, one entry per catalog item.
 export const INVENTORY = ITEMS.map(({ id, name, price, start = 0 }) => ({ id, name, price, stock: start }))
 
-// Things customers ask for that no supplier sells (yet).
-const UNSOLD = [
-  { one: 'una memoria USB', many: '{n} memorias USB', max: 2 },
-  { one: 'tinta para impresora', many: '{n} cartuchos de tinta', max: 2 },
-  { one: 'una mochila', many: '{n} mochilas', max: 1 },
-]
-
-// Goods customers ask for, as they'd say them. id: inventory item, or null if nobody sells it.
-export const GOODS = [
-  ...ITEMS.filter((i) => !i.forShop).map(({ id, one, many, max }) => ({ id, one, many, max })),
-  ...UNSOLD.map((g) => ({ id: null, ...g })),
-]
+// Goods customers ask for, as they'd say them. Everything here is sold by some supplier.
+// kids: only students ask for it.
+export const GOODS = ITEMS.filter((i) => !i.forShop).map(({ id, one, many, max, kids = false }) => ({ id, one, many, max, kids }))
 
 // Suppliers (parodies of real Honduran stores). factor: buy price vs. selling price.
 // pack: units per pack (PrecioListo only sells in packs). color: delivery polo/cap (looks.js TOP_COLOR).
@@ -92,23 +96,23 @@ export const GOODS = [
 export const SUPPLIERS = [
   {
     id: 'ofis-dipo', name: 'Ofis Dipo', color: 'rojo', factor: 0.7, pack: 1,
-    items: ITEMS.map((i) => i.id).filter((id) => id !== 'foami' && id !== 'papel-lustre'),
+    items: ITEMS.map((i) => i.id).filter((id) => !['foami', 'papel-lustre', 'crepe'].includes(id)),
   },
   {
-    id: 'precio-listo', name: 'PrecioListo', color: 'azul', factor: 0.5, pack: 10, packs: { resma: 5, 'resma-oficio': 5 },
-    items: ['resma', 'resma-oficio', 'pluma-azul', 'pluma-roja', 'pluma-negra', 'lapiz', 'folder', 'sobre', 'cuaderno-espiral', 'borrador', 'grapas', 'clips'],
+    id: 'precio-listo', name: 'PrecioListo', color: 'azul', factor: 0.5, pack: 10, packs: { resma: 5, 'resma-oficio': 5, usb: 5 },
+    items: ['resma', 'resma-oficio', 'pluma-azul', 'pluma-roja', 'pluma-negra', 'lapiz', 'folder', 'sobre', 'cuaderno-espiral', 'borrador', 'grapas', 'clips', 'usb'],
   },
   {
     id: 'utiles-de-catrachos', name: 'Útiles de Catrachos', color: 'celeste', factor: 0.6, pack: 1,
-    items: ['cuaderno-espiral', 'cuaderno-cosido', 'lapiz', 'pluma-azul', 'pluma-negra', 'pluma-roja', 'borrador', 'sacapuntas', 'regla', 'tijera', 'resistol', 'pega', 'crayolas', 'marcador', 'fosforescente', 'corrector', 'tape'],
+    items: ['cuaderno-espiral', 'cuaderno-cosido', 'lapiz', 'pluma-azul', 'pluma-negra', 'pluma-roja', 'borrador', 'sacapuntas', 'regla', 'tijera', 'resistol', 'pega', 'crayolas', 'marcador', 'fosforescente', 'corrector', 'tape', 'mochila', 'estuche', 'geometrico', 'compas', 'libro-naturales', 'libro-sociales', 'libro-espanol'],
   },
   {
     id: 'abz-escolar', name: 'ABZ Escolar', color: 'amarillo', factor: 0.6, pack: 1,
-    items: ['cartulina-roja', 'cartulina-azul', 'cartulina-amarilla', 'cartulina-verde', 'cartulina-blanca', 'papel-lustre', 'foami', 'crayolas', 'resistol', 'pega', 'tijera', 'marcador'],
+    items: ['cartulina-roja', 'cartulina-azul', 'cartulina-amarilla', 'cartulina-verde', 'cartulina-blanca', 'papel-lustre', 'foami', 'crayolas', 'resistol', 'pega', 'tijera', 'marcador', 'mochila', 'temperas', 'pincel', 'crepe', 'libro-naturales', 'libro-sociales', 'libro-espanol'],
   },
   {
     id: 'dispropa', name: 'Dispropa', color: 'verde', factor: 0.6, pack: 1,
-    items: ['kit', 'resma', 'resma-oficio', 'folder', 'sobre', 'grapas', 'grapadora', 'clips', 'tape', 'masking', 'calculadora', 'corrector'],
+    items: ['kit', 'resma', 'resma-oficio', 'folder', 'sobre', 'grapas', 'grapadora', 'clips', 'tape', 'masking', 'calculadora', 'corrector', 'usb', 'tinta'],
   },
 ]
 export const SUPPLIERS_CLOSE = 19 // 7:00 p. m.
