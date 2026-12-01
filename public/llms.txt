@@ -1,0 +1,18 @@
+# Historia de Fotocopias
+
+> Juego cozy gratis de pixel art para el celular: atienda su propia fotocopiadora en Honduras. Saque copias, imprima, encuaderne, venda útiles y ponga un ciber. Se juega en el navegador, sin instalar nada.
+
+- Nombre: Historia de Fotocopias
+- Género: cozy, simulación de negocio, casual, un jugador
+- Plataforma: navegador web, hecho para el celular en vertical
+- Precio: gratis, sin anuncios, sin compras, sin cuenta
+- Idioma: español de Honduras
+- Autor: Wilmer Barahona (Honduras)
+- Licencia: MIT (la fuente mac's Minecraft tiene licencia OFL)
+- Tecnología: JavaScript sin frameworks, un canvas, Vite; arte y sonido hechos con código
+
+## Enlaces
+
+- [Jugar](https://wbarahona.github.io/fotocopiadora-cozy-game/): el juego
+- [Código](https://github.com/wbarahona/fotocopiadora-cozy-game): repositorio en GitHub
+- [Descripción completa](https://wbarahona.github.io/fotocopiadora-cozy-game/llms-full.txt): qué se hace, cómo se juega y preguntas frecuentes

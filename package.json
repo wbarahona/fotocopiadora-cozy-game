@@ -2,12 +2,15 @@
   "name": "fotocopiadora-cozy-game",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
+  "author": "Wilmer Barahona",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "sheet": "node scripts/sheet-to-code.mjs"
+    "sheet": "node scripts/sheet-to-code.mjs",
+    "icons": "node scripts/make-icons.mjs"
   },
   "devDependencies": {
     "vite": "^8.4.0"

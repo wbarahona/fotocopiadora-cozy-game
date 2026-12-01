@@ -1,0 +1,6 @@
+# Everyone is welcome, AI crawlers too. Crawlers only read this at the root of a domain, so it
+# counts if the game moves to its own.
+User-agent: *
+Allow: /
+
+Sitemap: https://wbarahona.github.io/fotocopiadora-cozy-game/sitemap.xml

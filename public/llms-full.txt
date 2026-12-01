@@ -1,0 +1,62 @@
+# Historia de Fotocopias
+
+> Juego cozy gratis de pixel art para el celular: atienda su propia fotocopiadora en Honduras. Saque copias, imprima, encuaderne, venda útiles y ponga un ciber. Se juega en el navegador, sin instalar nada.
+
+- Nombre: Historia de Fotocopias
+- Género: cozy, simulación de negocio, casual, un jugador
+- Plataforma: navegador web, hecho para el celular en vertical
+- Precio: gratis, sin anuncios, sin compras, sin cuenta
+- Idioma: español de Honduras
+- Autor: Wilmer Barahona (Honduras)
+- Licencia: MIT (la fuente mac's Minecraft tiene licencia OFL)
+- Tecnología: JavaScript sin frameworks, un canvas, Vite; arte y sonido hechos con código
+
+## Qué se hace en el juego
+
+- Copias en blanco y negro y a color, por un lado o de los dos lados: ponga el original en la esquina, baje la tapa y presione el botón verde.
+- Impresiones desde la memoria USB del cliente, escaneos, encuadernado con espiral, empastado de tesis en pasta dura, planos y lonas.
+- Venta de útiles escolares y de oficina: cuadernos, cartulinas, plumas, mochilas, libros y más. Los pedidos llegan con un repartidor.
+- Un ciber: alquile compus por minutos, cóbrele a cada cliente y córtele el servicio al que pone música a todo volumen.
+- Máquinas que se gastan: empieza con equipo chino barato, les da mantenimiento y ahorra para comprar mejores.
+- Pago en efectivo o con tarjeta, estudiantes con uniforme al salir del colegio y clientes que piden hasta baleadas.
+- El día pasa de 8 de la mañana a 8 de la noche, con luz de amanecer, atardecer y noche, y una calle con vida propia.
+- Tareas pequeñas: trapear, regar la planta, tomar agua y sacar el rótulo.
+
+## Cómo se juega
+
+Toque un lugar para caminar, toque a un cliente para atenderlo y toque una máquina para usarla. En los minijuegos, toque lo amarillo y arrástrelo a lo verde (las ayudas se pueden apagar en el menú).
+
+## Preguntas frecuentes
+
+### ¿Es gratis?
+
+Sí. Es gratis, sin anuncios ni compras, y no pide crear una cuenta.
+
+### ¿Hay que instalarlo?
+
+No. Se juega directo en el navegador. Si quiere, puede agregarlo a la pantalla de inicio del celular y se abre como una app.
+
+### ¿Funciona en el celular?
+
+Sí. Está hecho para el celular en vertical, con un dedo: tocar y arrastrar. También funciona en la computadora con el mouse.
+
+### ¿Se guarda la partida?
+
+Sí. Hay una partida guardada en el navegador de su dispositivo. Se guarda sola al cerrar el día y también desde el menú (Salvar). Si borra los datos del navegador, se pierde.
+
+### ¿En qué idioma está?
+
+En español de Honduras.
+
+### ¿Quién lo hizo?
+
+Wilmer Barahona, en Honduras. El código es abierto, con licencia MIT.
+
+## In English
+
+Historia de Fotocopias ("A Photocopy Story") is a free cozy pixel-art browser game, made for phones in portrait, about running a small neighborhood copy shop and internet café in Honduras. You make copies, print, scan, bind, sell school supplies, look after your machines and grow the shop through hands-on minigames. It is in Honduran Spanish, needs no install or account, has no ads, and is open source (MIT). By Wilmer Barahona.
+
+## Enlaces
+
+- [Jugar](https://wbarahona.github.io/fotocopiadora-cozy-game/): el juego
+- [Código](https://github.com/wbarahona/fotocopiadora-cozy-game): repositorio en GitHub
