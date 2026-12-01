@@ -1,6 +1,7 @@
 // Control Ciber, the admin program on the shop's PC: the list of compus on the left, the
 // selected one's screen live in a subwindow, and whoever is waiting for a compu below.
-// Drag their time onto a free compu to start it. 'Terminar sesión' (the program's own button,
+// Drag their time onto a free compu to start it, or the extra time someone asked for onto their
+// own compu. What they send over the network is printed from here, no USB. 'Terminar sesión' (the program's own button,
 // outside the customer's screen) cuts the selected compu's service, after asking. The X closes the program.
 import { fill, panel, button, buttonRect, contains, drawText, textWidth } from '../ui/draw.js'
 import { drawScreen } from '../art/ciber.js'
@@ -9,12 +10,14 @@ import { sfx } from '../audio/audio.js'
 
 const HEIGHT = 300
 const ROW_H = 24
-const STATUS = { libre: 'v', camina: 'y', activa: 'b', fin: 'r', cortada: 'r' }
+const STATUS = { libre: 'v', camina: 'y', activa: 'b', fin: 'r', cortada: 'r', pide: 'y' }
 
 // compus(): [{ id, status: 'libre' | 'camina' | 'activa' | 'fin', name, left (game minutes), activity }]
-// (status can also be 'cortada': cut, walking to pay). cut(compuId) → false if it can't be.
-// waiting(): [{ id, name, minutes }]. assign(waitingId, compuId). time(): the PC's clock.
-export function createCiberControl(screen, { compus, waiting, assign, cut = () => false, clock = () => '', onDone }) {
+// (status can also be 'cortada': cut, walking to pay; or 'pide': asking for something). cut(compuId) → false if it can't be.
+// waiting(): what's pending, oldest first: { id, name } and kind 'sit' { minutes }, 'more' { minutes,
+// compu } or 'print' { pages, color, compu }. assign(id, compuId): the time dropped on a compu.
+// print(id): null, or why it can't print now. clock(): the PC's time.
+export function createCiberControl(screen, { compus, waiting, assign, cut = () => false, print = () => null, clock = () => '', onDone }) {
   const W = screen.width
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const monitor = { x: 5, y: oy + 20, w: W - 10, h: 262 }
@@ -28,7 +31,16 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
   const CARD = { w: 78, h: 26 }
   const cardHome = { x: tray.x + 6, y: tray.y + 20 }
 
+  const printBtn = buttonRect('Imprimir', tray.x + 6, tray.y + tray.h - 19, 84)
+  const nextBtn = buttonRect('>', tray.x + tray.w - 22, tray.y + 3, 18)
+
   let selected = 0
+  let currentId = null // the pending thing shown in the tray ('>' goes through them)
+  let problem = null // { text, t }: why it couldn't print
+  const pending = () => waiting().find((q) => q.id === currentId) ?? waiting()[0] ?? null
+  const draggable = (q) => q && q.kind !== 'print'
+  // Where this time can be dropped.
+  const accepts = (q, c) => (q.kind === 'more' ? c.id === q.compu : c.status === 'libre')
   let drag = null // { id, ox, oy, x, y }
   let shake = 0
   let time = 0
@@ -50,7 +62,8 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
   function pointer(e) {
     if (closed) return
     const rows = compus()
-    const next = waiting()[0]
+    const next = pending()
+    if (drag && !waiting().some((q) => q.id === drag.id)) drag = null // they gave up meanwhile
     if (confirm !== null && at(confirm)?.status !== 'activa') confirm = null // it ended meanwhile
     if (e.type === 'down') {
       if (confirm !== null) {
@@ -74,15 +87,24 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
       if (i >= 0) {
         selected = i
         sfx('tap')
-      } else if (next && contains({ ...cardHome, ...CARD }, e.x, e.y)) drag = { id: next.id, ox: e.x - cardHome.x, oy: e.y - cardHome.y, ...cardHome }
+      } else if (waiting().length > 1 && contains(nextBtn, e.x, e.y)) {
+        const q = waiting()
+        currentId = q[(q.indexOf(q.find((x) => x.id === next.id)) + 1) % q.length].id
+        sfx('tap')
+      } else if (next?.kind === 'print' && contains(printBtn, e.x, e.y)) {
+        const why = print(next.id)
+        problem = why ? { text: why, t: 2.5 } : null
+        sfx(why ? 'nope' : 'ding')
+        if (!why) currentId = null
+      } else if (draggable(next) && contains({ ...cardHome, ...CARD }, e.x, e.y)) drag = { id: next.id, ox: e.x - cardHome.x, oy: e.y - cardHome.y, ...cardHome }
     } else if (e.type === 'move' && drag) Object.assign(drag, { x: e.x - drag.ox, y: e.y - drag.oy })
     else if (e.type === 'up' && drag) {
       Object.assign(drag, { x: e.x - drag.ox, y: e.y - drag.oy }) // a quick flick may end without a last move
       const i = rowUnder(drag)
       const id = drag.id
       drag = null
-      if (i < 0) return
-      if (rows[i].status !== 'libre') {
+      if (i < 0 || !next) return
+      if (!accepts(next, rows[i])) {
         shake = 0.35
         return sfx('nope')
       }
@@ -96,7 +118,8 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
     fill(ctx, 0, 0, W, screen.height, 'k')
     const rows = compus()
     const queue = waiting()
-    const hint = queue.length ? 'Arrastre el tiempo a una compu.' : 'Toque una compu para verla.'
+    const q = pending()
+    const hint = problem?.text ?? (!q ? 'Toque una compu para verla.' : q.kind === 'sit' ? 'Arrastre el tiempo a una compu.' : q.kind === 'more' ? 'Póngale el tiempo a su compu.' : 'Presione Imprimir.')
     drawText(ctx, hint, Math.floor((W - textWidth(hint)) / 2), oy + 4, 'w')
     panel(ctx, monitor.x - 3, monitor.y - 3, monitor.w + 6, monitor.h + 6, 'K')
     fill(ctx, monitor.x, monitor.y, monitor.w, monitor.h, 'C')
@@ -109,7 +132,7 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
       panel(ctx, r.x + dx, r.y, r.w, r.h, i === selected ? 't' : 'f', i === selected ? 'b' : 'g')
       fill(ctx, r.x + dx + 3, r.y + 4, 5, 5, STATUS[c.status])
       drawText(ctx, `Compu ${i + 1}`, r.x + dx + 11, r.y + 1, 'k')
-      const label = c.status === 'activa' ? `${Math.ceil(c.left)} min` : { libre: 'Libre', camina: 'Ya llega', fin: 'Debe', cortada: 'Cortada' }[c.status]
+      const label = c.status === 'activa' ? `${Math.ceil(c.left)} min` : { libre: 'Libre', camina: 'Ya llega', fin: 'Debe', cortada: 'Cortada', pide: 'Pide...' }[c.status]
       drawText(ctx, label, r.x + dx + 11, r.y + 11, c.status === 'fin' || c.status === 'cortada' ? 'r' : 'K')
     })
     if (!rows.length) drawText(ctx, 'Sin compus', list.x + 2, list.y + 4, 'g')
@@ -120,7 +143,7 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
       panel(ctx, sub.x, sub.y, sub.w, sub.h, 'K', 'B')
       fill(ctx, sub.x + 1, sub.y + 1, sub.w - 2, 11, 'B')
       drawText(ctx, `Pantalla ${selected + 1}`, sub.x + 4, sub.y + 1, 'w', { bold: true })
-      drawScreen(ctx, glass, c.status === 'activa' ? c.activity : c.status === 'fin' || c.status === 'cortada' ? c.status : 'libre', time)
+      drawScreen(ctx, glass, c.status === 'activa' || c.status === 'pide' ? c.activity : c.status === 'fin' || c.status === 'cortada' ? c.status : 'libre', time)
       // Who is there.
       if (c.name) drawText(ctx, c.name, sub.x + 2, sub.y + sub.h + 3, 'B', { bold: true })
       if (c.status === 'activa') drawText(ctx, `Quedan ${Math.ceil(c.left)} min`, sub.x + 2, sub.y + sub.h + 14, 'k')
@@ -129,13 +152,25 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
 
     // Whoever is waiting for a compu.
     panel(ctx, tray.x, tray.y, tray.w, tray.h, 'e', 'g')
-    const label = queue.length ? `Espera: ${queue[0].name}` : 'Nadie espera compu'
+    const compuNo = q?.compu === undefined ? '' : ` (Compu ${rows.findIndex((c) => c.id === q.compu) + 1})`
+    const label = !q ? 'Nadie espera compu' : q.kind === 'sit' ? `Espera: ${q.name}` : `${q.name}${compuNo}`
     drawText(ctx, label, tray.x + 6, tray.y + 4, 'K')
+    if (queue.length > 1) button(ctx, nextBtn, 'B')
+    if (q?.kind === 'more') drawText(ctx, 'Más tiempo', tray.x + 90, tray.y + 29, 'B', { bold: true })
+    if (q?.kind === 'print') {
+      // What they sent over the network.
+      panel(ctx, tray.x + 8, tray.y + 18, 22, 28, 'w')
+      fill(ctx, tray.x + 11, tray.y + 22, 16, 3, q.color ? 'r' : 'B')
+      for (let i = 0; i < 4; i++) fill(ctx, tray.x + 11, tray.y + 28 + i * 4, i % 2 ? 11 : 16, 1, 'G')
+      drawText(ctx, `${q.pages} ${q.pages === 1 ? 'página' : 'páginas'}`, tray.x + 36, tray.y + 18, 'k')
+      drawText(ctx, q.color ? 'A color' : 'Blanco y negro', tray.x + 36, tray.y + 28, q.color ? 'r' : 'g')
+      button(ctx, printBtn, 'v')
+    }
     drawTaskbar(ctx, monitor, { window: 'Control Ciber', time: clock() })
-    if (queue.length) {
+    if (draggable(q)) {
       const p = drag ?? cardHome
       panel(ctx, p.x, p.y, CARD.w, CARD.h, 'y', 'O')
-      const m = `${queue[0].minutes} min`
+      const m = `${q.kind === 'more' ? '+' : ''}${q.minutes} min`
       drawText(ctx, m, Math.round(p.x) + Math.floor((CARD.w - textWidth(m, { bold: true })) / 2), Math.round(p.y) + 8, 'k', { bold: true })
     }
     if (confirm === null || at(confirm)?.status !== 'activa') return
@@ -152,9 +187,14 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
   function guide() {
     if (closed) return { busy: true }
     if (confirm !== null && at(confirm)?.status === 'activa') return { touch: [yes, no] }
-    const free = compus().flatMap((c, i) => (c.status === 'libre' ? [rowRect(i)] : []))
-    if (waiting().length && free.length)
-      return { touch: [{ ...(drag ?? cardHome), ...CARD }], goal: free, dragging: drag !== null, over: drag !== null && compus()[rowUnder(drag)]?.status === 'libre' }
+    const q = pending()
+    if (q?.kind === 'print' && !problem) return { touch: [printBtn] }
+    const free = draggable(q) ? compus().flatMap((c, i) => (accepts(q, c) ? [rowRect(i)] : [])) : []
+    if (free.length)
+      return { touch: [{ ...(drag ?? cardHome), ...CARD }], goal: free, dragging: drag !== null, over: drag !== null && rowUnder(drag) >= 0 && accepts(q, compus()[rowUnder(drag)]) }
+    // This one can't be done now: on to the others if one can, otherwise there's nothing left to do.
+    const doable = (x) => (x.kind === 'print' ? !problem : compus().some((c) => accepts(x, c)))
+    if (waiting().some((x) => x.id !== q?.id && doable(x))) return { touch: [nextBtn] }
     return { touch: [closeBtn] }
   }
 
@@ -165,7 +205,8 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
     update(dt) {
       time += dt
       shake = Math.max(0, shake - dt)
+      if (problem && (problem.t -= dt) <= 0) problem = null
     },
-    inspect: () => ({ compus: compus(), waiting: waiting(), rows: compus().map((_, i) => rowRect(i)), card: { ...cardHome, ...CARD }, closeBtn, selected, cutBtn, yes, no, confirm }),
+    inspect: () => ({ compus: compus(), waiting: waiting(), rows: compus().map((_, i) => rowRect(i)), card: { ...cardHome, ...CARD }, closeBtn, selected, cutBtn, yes, no, confirm, printBtn, nextBtn, pending: pending(), problem: problem?.text }),
   }
 }

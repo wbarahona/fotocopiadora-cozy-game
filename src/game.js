@@ -28,7 +28,7 @@ import { createSupplyCard } from './ui/supplyCard.js'
 import { createDeliveryMan, deliveryLook } from './entities/deliveryMan.js'
 import { SCAN_SEAM, PAGE_OUT } from './art/machines.js'
 import { createCiber } from './world/ciber.js'
-import { NOISE_PATIENCE, LAST_INTERNET, chairOf, compuFacing } from './data/ciber.js'
+import { SENT_LINES, NOISE_PATIENCE, LAST_INTERNET, chairOf, compuFacing } from './data/ciber.js'
 import { createCiberControl } from './minigames/ciberControl.js'
 import { SCREEN, GLOW, CHAIR_BACK, NOTE } from './art/ciber.js'
 import { createMachines } from './world/machines.js'
@@ -52,7 +52,7 @@ import { createCharacter } from './entities/character.js'
 import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, CARD_ASK, CARD_OK, DIRTY_LINES, UNDERCHARGED, CLERK_MAJE } from './data/dialogue.js'
 import { drawSprite, outlineOf } from './engine/sprite.js'
 import { caseGoods, shelfBoxes, SHELF_BOXES, GLASS_TOP, GLASS_TOP_SHINE, GLASS_FRONT, GLASS_FRONT_SHINE } from './art/caseGoods.js'
-import { CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
+import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
 import { PALETTE } from './art/palette.js'
 import { drawText as drawLabel, textWidth } from './ui/draw.js'
 
@@ -198,21 +198,55 @@ export function createGame(screen, input, options = {}) {
     speak: (c, text, seconds, opts) => (c.test ? c.say(text, seconds) : speech.say(c, text, seconds, opts)),
     later,
     testing: () => Boolean(test?.on),
+    canPrint: () => ({ any: printersFor({}).length > 0, color: printersFor({ color: true }).length > 0 }),
+    // Printing over the network: a ticket like any other, sent from Control Ciber.
+    onPrintAsk: (s) => jobs.push({ customer: s.customer, kind: 'print', net: true, status: 'todo' }),
+    onPrintDropped: (s) => dropJob(s.customer),
+    waitingForSheets: (s) => jobs.some((j) => j.customer === s.customer),
     payGoals: () => counters.flatMap((c) => room.accessTiles({ ...c, use: ['down'] })), // never at the register: that's for cards
     onLeftCounter: () => (customerTimer = nextGap(clock.hours) * (shop.signOut ? SIGN_GAP : 1)),
   })
 
-  function openCiber() {
+  function dropJob(customer) {
+    const i = jobs.findIndex((j) => j.customer === customer)
+    if (i >= 0) jobs.splice(i, 1)
+  }
+
+  // Control Ciber → Imprimir: null, or why it can't be printed right now.
+  function printFromCiber(job) {
+    const want = job.customer.request
+    if (!jobs.includes(job)) return 'Ya no lo quiere.'
+    const able = printersFor(want)
+    if (!able.length) return want.color ? 'Ocupa impresora a color.' : 'No hay impresora.'
+    const printer = freePrinter(want)
+    if (!printer) return 'La impresora está ocupada.'
+    const run = printRun(want.pages, printSpeed(printer))
+    startMachine(printer, job, run.total, run)
+    ciber.printSent(ciber.sessionOf(job.customer))
+    clerk.say(randomLine(SENT_LINES), 2)
+    return null
+  }
+
+  function openCiber(openedFor = null) {
     const status = (s) => (!s ? 'libre' : s.cut ? 'cortada' : statusOf[s.state])
-    const statusOf = { walking: 'camina', active: 'activa', toPay: 'fin' }
+    const statusOf = { walking: 'camina', active: 'activa', asking: 'pide', toPay: 'fin' }
     minigame = createCiberControl(screen, {
       compus: () => ciber.compus().map((e) => {
         const s = ciber.of(e)
         return { id: e.uid, status: status(s), name: s?.customer.name, left: s?.left, activity: s?.activity }
       }),
       cut: (uid) => ciber.cut(shop.machines.find((e) => e.uid === uid)),
-      waiting: () => (test?.on ? [] : jobs.filter((j) => j.kind === 'ciber')).map((j) => ({ id: j, name: j.customer.name, minutes: j.customer.request.minutes })),
+      waiting: () => {
+        if (test?.on) return []
+        const sit = jobs.filter((j) => j.kind === 'ciber').map((j) => ({ id: j, kind: 'sit', name: j.customer.name, minutes: j.customer.request.minutes }))
+        const more = ciber.sessions.filter((s) => s.ask?.kind === 'more').map((s) => ({ id: s, kind: 'more', name: s.customer.name, minutes: s.ask.minutes, compu: s.entry.uid }))
+        const prints = jobs.filter((j) => j.net && j.status === 'todo').map((j) => ({ id: j, kind: 'print', name: j.customer.name, pages: j.customer.request.pages, color: j.customer.request.color, compu: ciber.sessionOf(j.customer)?.entry.uid }))
+        // The tapped ticket's first, then whoever is already sitting.
+        return [...more, ...prints, ...sit].sort((a, b) => (b.id === openedFor) - (a.id === openedFor))
+      },
+      print: printFromCiber,
       assign(job, uid) {
+        if (job.ask) return ciber.addTime(job) // a session asking for more
         jobs.splice(jobs.indexOf(job), 1)
         ciber.start(job.customer, shop.machines.find((e) => e.uid === uid))
       },
@@ -226,8 +260,14 @@ export function createGame(screen, input, options = {}) {
   // The clerk reached a customer across the counter.
   function onHelp(helper, customer) {
     if (test?.on) return
-    if (customer.state === 'toPay') return finish(customer, ciber.settle(customer)) // their internet time
     const job = jobs.find((j) => j.customer === customer)
+    if (customer.state === 'toPay' && (!job || job.status === 'held')) {
+      // Their internet time, plus what they printed if the clerk has it.
+      const printed = job ? jobPrice(customer.request) : 0
+      if (job) dropJob(customer)
+      return finish(customer, ciber.settle(customer) + printed)
+    }
+    if (customer.ciber && job?.status === 'held') return speech.say(customer, randomLine(STILL_WAITING), 2) // still on the way to the counter
     if (job) {
       // Their job: hand it over if the clerk has it, otherwise they ask how it's going.
       if (job.status === 'held') deliver(job)
@@ -488,6 +528,9 @@ export function createGame(screen, input, options = {}) {
     job.status = 'working'
   }
 
+  // The fastest free printer for this job.
+  const freePrinter = (want) => printersFor(want).filter((p) => p.status === 'idle').sort((a, b) => printSpeed(b) - printSpeed(a))[0]
+
   const pcTime = () => formatTime(clock.hours).split(' ')[0] // on the PC's taskbar
 
   // The Chinese compu boots every time.
@@ -503,7 +546,7 @@ export function createGame(screen, input, options = {}) {
 
   // PC → printer: the printer prints by itself and the prints wait in its tray.
   function startPrinting(job) {
-    const printer = printersFor(job.customer.request).filter((p) => p.status === 'idle').sort((a, b) => printSpeed(b) - printSpeed(a))[0]
+    const printer = freePrinter(job.customer.request)
     if (!printer) return clerk.say('La impresora está ocupada.', 2)
     const { pages, color, file } = job.customer.request
     minigame = createPrintGame(screen, {
@@ -678,7 +721,7 @@ export function createGame(screen, input, options = {}) {
       chipJob = null
       if (!job && !ciber.compus().length) return false
       bootPc(entry, () => {
-        if (!job || job.kind === 'ciber') openCiber()
+        if (!job || job.kind === 'ciber' || job.net) openCiber(job)
         else if (!jobs.includes(job)) return // it's gone
         else if (job.kind === 'print') startPrinting(job)
         else sendToPlotter(job)
@@ -718,7 +761,9 @@ export function createGame(screen, input, options = {}) {
       else if (j.status === 'ready' || j.status === 'queued') entries.add(shop.machines.find((e) => e.job === j))
     }
     entries.delete(undefined)
-    for (const c of characters) if (c.state === 'waiting' || c.state === 'toPay') people.push([c, 'y'])
+    if (ciber.sessions.some((s) => s.ask?.kind === 'more' && !s.customer.test) && best('pc')) entries.add(best('pc'))
+    // (not whoever is waiting for their sheets to print)
+    for (const c of characters) if (c.state === 'waiting' || (c.state === 'toPay' && !jobs.some((j) => j.customer === c))) people.push([c, 'y'])
     return { entries: [...entries], people }
   }
 
@@ -1344,12 +1389,19 @@ export function createGame(screen, input, options = {}) {
         playCiber() {
           if (ciber.sessions.some((s) => s.customer.test)) return openCiber() // someone to cut
           const list = ['activa', 'libre', 'fin', 'activa'].map((status, i) => ({ id: i, status, name: status === 'libre' ? null : ['Karla', '', 'Wendy', 'José'][i], left: 12 + i * 5, activity: ['paginas', '', '', 'juego'][i] }))
-          const queue = [{ id: 0, name: 'María', minutes: 30 }, { id: 1, name: 'Marta', minutes: 60 }]
+          list.push({ id: 4, status: 'pide', name: 'Iris', left: 0, activity: 'chat' }, { id: 5, status: 'pide', name: 'Rosa', left: 0, activity: 'tarea' })
+          const queue = [{ id: 0, kind: 'sit', name: 'María', minutes: 30 }, { id: 1, kind: 'more', name: 'Iris', minutes: 15, compu: 4 }, { id: 2, kind: 'print', name: 'Rosa', pages: 4, color: true, compu: 5 }]
+          const take = (id) => queue.splice(queue.findIndex((q) => q.id === id), 1)[0]
           testPlay(createCiberControl, {
             compus: () => list,
             waiting: () => queue,
-            assign(_, id) {
-              const { name, minutes } = queue.shift()
+            print(id) {
+              const { compu } = take(id)
+              list.find((c) => c.id === compu).status = 'fin'
+              return null
+            },
+            assign(item, id) {
+              const { name, minutes } = take(item)
               Object.assign(list[id], { status: 'activa', name, left: minutes, activity: ['web', 'tarea', 'chat'][Math.floor(Math.random() * 3)] })
             },
             cut(id) {
@@ -1661,14 +1713,29 @@ export function createGame(screen, input, options = {}) {
   function drawCompus(ctx, cam) {
     const notes = []
     for (const e of ciber.compus()) {
+      const asking = ciber.of(e)?.state === 'asking'
       const { x, y } = room.objectPixel(machines.objectOf(e), cam)
       const s = ciber.of(e)
       const on = s?.state === 'active'
       const owes = s?.state === 'toPay'
-      ctx.fillStyle = PALETTE[on ? GLOW[s.activity] : owes ? (Math.floor(time * 3) % 2 ? 'r' : 'R') : 'B']
+      ctx.fillStyle = PALETTE[on ? GLOW[s.activity] : owes ? (Math.floor(time * 3) % 2 ? 'r' : 'R') : asking ? (Math.floor(time * 3) % 2 ? 'y' : 'Y') : 'B']
       const facing = compuFacing(e)
       const glass = SCREEN[facing]
       ctx.fillRect(x + glass.x, y + glass.y, glass.w, glass.h)
+      if (asking) {
+        // A little bubble with what they want: a clock with a plus, or a sheet.
+        const ay = (facing === 'down' ? y + 12 : y - 15) - (Math.floor(time * 3) % 2)
+        ctx.fillStyle = PALETTE.k
+        ctx.fillRect(x + 1, ay, 14, 13)
+        ctx.fillStyle = PALETTE.y
+        ctx.fillRect(x + 2, ay + 1, 12, 11)
+        if (s.ask.kind === 'print') drawSprite(ctx, JOB_ICONS.print, x + 4, ay + 3)
+        else {
+          ctx.fillStyle = PALETTE.k
+          ctx.fillRect(x + 4, ay + 6, 8, 2)
+          ctx.fillRect(x + 7, ay + 3, 2, 8)
+        }
+      }
       if (!on) continue
       if (s.necio?.kind === 'bulla') notes.push([x, y])
       ctx.fillStyle = PALETTE.K // something moving on the screen
@@ -1724,7 +1791,7 @@ export function createGame(screen, input, options = {}) {
     {
       const back = CHAIR_BACK[compuFacing(s.entry)]
       const c = chairOf(s.entry)
-      if (s.state === 'active' && back) drawables.push({ y: (c.y + 1) * TILE + 0.5, draw: () => drawSprite(ctx, back, cam.x + c.x * TILE, cam.y + (c.y + 1) * TILE - back.length) })
+      if ((s.state === 'active' || s.state === 'asking') && back) drawables.push({ y: (c.y + 1) * TILE + 0.5, draw: () => drawSprite(ctx, back, cam.x + c.x * TILE, cam.y + (c.y + 1) * TILE - back.length) })
     }
     if (mopHeld) drawables.push({ y: clerk.pixel().py + TILE + 0.5, draw: () => drawMopHeld(ctx, cam) })
     if (signTrip?.carrying && !clerk.hidden) {

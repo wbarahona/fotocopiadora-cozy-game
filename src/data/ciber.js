@@ -57,3 +57,28 @@ export const CUT_INNOCENT = ['¿Y yo qué hice? ¡No le pago nada!', '¡Abusivo!
 export const CUT_OOPS = ['Ay no, me equivoqué...', 'Púchica, no era esa...']
 export const NEIGHBOR_LINES = ['¡Ay no! ¿Qué está viendo?', '¡Qué asco, mire esa pantalla!']
 export const NEIGHBOR_LEAVES = ['Mejor me voy. ¿Cuánto le debo?', 'Aquí no se puede estar. Cóbreme.']
+
+// ---- When their time is up: some ask for more, or to print what they did -------------------
+export const MORE_CHANCE = 0.2 // once per customer
+export const PRINT_CHANCE = 0.25 // only with a working printer
+export const ASK_ANNOYED = 20 // seconds waiting on their chair for it...
+export const ASK_GIVE_UP = 40 // ...and then they just come to pay what they used
+const MORE_LINES = ['¿Me pone {t} más?', 'Deme {t} más, porfa.', '¡No he terminado! Póngame {t} más.']
+const PRINT_LINES = ['¿Me imprime esto? Son {p}. Ya se lo mandé.', 'Le mandé a imprimir {p}, porfa.', 'Ocupo imprimir {p} de lo que hice.']
+const PRINT_COLOR = ' A color.'
+export const MORE_THANKS = ['¡Gracias!', '¡Buenísimo, gracias!', '¡Cabal, gracias!']
+export const GAVE_UP = ['Mejor déjelo así. ¿Cuánto le debo?', 'Ya no, gracias. Cóbreme.']
+export const SENT_LINES = ['¡Ya le sale!', 'Ya se está imprimiendo.']
+
+export function moreRequest(rand = Math.random) {
+  const minutes = rand() < 0.6 ? 15 : 30
+  return { kind: 'more', minutes, price: CIBER_PRICES[minutes], text: pick(MORE_LINES, rand).replace('{t}', TIMES[minutes]) }
+}
+
+// color: whether the shop can print in color now.
+export function printRequest(color, rand = Math.random) {
+  const inColor = color && rand() < 0.35
+  const pages = 1 + Math.floor(rand() * 8)
+  const p = pages === 1 ? 'una página' : pages === 2 ? 'dos páginas' : pages === 3 ? 'tres páginas' : `${pages} páginas`
+  return { kind: 'print', type: 'impresion', net: true, pages, color: inColor, file: inColor ? 'FOTOS' : 'TRABAJO', text: pick(PRINT_LINES, rand).replace('{p}', p) + (inColor ? PRINT_COLOR : '') }
+}
