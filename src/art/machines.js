@@ -152,6 +152,11 @@ export const EMPASTADORA = paint(16, 26, (g) => {
   g.hline(12, 15, 2, 'u')
 })
 
+// Where each copier's light shows while it copies: the seam under its lid (sprite row), and
+// where finished pages come out of the ones that print (side: to the right, otherwise down).
+export const SCAN_SEAM = { 'copiadora-basica': 6, 'copiadora-kanon': 6, 'copiadora-rikoh': 6, 'multi-epzon': 7, 'multi-kanon': 7 }
+export const PAGE_OUT = { impresora: { x: 4, y: 9 }, 'multi-epzon': { x: 13, y: 11, side: true }, 'multi-kanon': { x: 13, y: 11, side: true } }
+
 const BY_TYPE = { computadora: PC, escaner: SCANNER, encuadernadora: BINDER, mueble: MUEBLE, empastadora: EMPASTADORA, 'multi-epzon': MULTI_EPZON, 'multi-kanon': MULTI_KANON }
 // entry: optional, for decorations that change (plant days, mop held, the fan spinning).
 export const machineSprite = (type, status = 'idle', entry) => {

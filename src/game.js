@@ -14,7 +14,7 @@ import { writeSave } from './save.js'
 import { createCornerButton } from './ui/viewButton.js'
 import { createStreet } from './street/street.js'
 import { BAR_H } from './ui/hud.js'
-import { createClock, LAST_CUSTOMER, SHIFT_START } from './world/clock.js'
+import { createClock, formatTime, LAST_CUSTOMER, SHIFT_START } from './world/clock.js'
 import { sampleLighting, createLightMap, lightCone, rgb } from './world/lighting.js'
 import { TUBE, WINDOW_GLASS } from './art/props.js'
 import { MOP_HELD, DIRT, DROP_BUBBLE, WATERING_CAN, CUP, SPARKLE, SIGN_FOLDED, SIGN_SPOT, SIGN_BUBBLE, SIGN_CARRIED } from './art/chores.js'
@@ -23,6 +23,7 @@ import { createCopierGame } from './minigames/copier.js'
 import { copyJobPrice, SUPPLIERS } from './data/catalog.js'
 import { createSupplyCard } from './ui/supplyCard.js'
 import { createDeliveryMan, deliveryLook } from './entities/deliveryMan.js'
+import { SCAN_SEAM, PAGE_OUT } from './art/machines.js'
 import { createMachines } from './world/machines.js'
 import { createBodega } from './ui/bodega.js'
 import { createPrintGame } from './minigames/printJob.js'
@@ -33,6 +34,7 @@ import { createBindGame } from './minigames/bindJob.js'
 import { createCoverGame } from './minigames/coverJob.js'
 import { createPlotGame } from './minigames/plotJob.js'
 import { createMaintenanceGame } from './minigames/maintenance.js'
+import { createTestMode } from './dev/testMode.js'
 import { createConfirm } from './ui/confirm.js'
 import { createTickets } from './ui/tickets.js'
 import { nextGap, firstGap, isStudentTime } from './data/traffic.js'
@@ -55,6 +57,7 @@ const CARD_BELOW_ROW = 7 // the card sits below this room row, so the characters
 const TUBE_ALPHA = 0.5
 const INDOOR_LIGHT = [222, 216, 200] // the shop's ceiling lights at night: one even, warm light
 const DELIVERY_HOURS = 1 // game hours from ordering to the boxes arriving
+const MIN_SWEEP = 0.4 // seconds: a copied side's light sweep never goes faster
 const FULL_STOCK = 200 // total units that fill the back shelf with boxes
 const CARD_CHANCE = 0.25 // adults paying by card (students always pay cash)
 const CARD_FEE = 0.03 // the bank's cut on card payments
@@ -137,7 +140,13 @@ export function createGame(screen, input, options = {}) {
   // with a gap that depends on the time of day (src/data/traffic.js).
   let customerTimer = firstGap()
   const timers = [] // { t, fn }
-  const later = (t, fn) => timers.push({ t, fn })
+  const testTimers = [] // the test mode has its own, the real ones freeze
+  const later = (t, fn) => (test?.on ? testTimers : timers).push({ t, fn })
+  function runTimers(list, dt) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if ((list[i].t -= dt) <= 0) list.splice(i, 1)[0].fn()
+    }
+  }
 
   // Room centered on screen; extra space stays dark.
   const camera = () => ({
@@ -174,6 +183,7 @@ export function createGame(screen, input, options = {}) {
 
   // The clerk reached a customer across the counter.
   function onHelp(helper, customer) {
+    if (test?.on) return
     const job = jobs.find((j) => j.customer === customer)
     if (job) {
       // Their job: hand it over if the clerk has it, otherwise they ask how it's going.
@@ -394,14 +404,27 @@ export function createGame(screen, input, options = {}) {
           useMachine(entry)
           return
         }
-        const perCopy = twoSided ? 1.6 : color ? 0.6 : 0.35
-        startMachine(entry, job, (qty * perCopy) / model.speed)
+        const run = copyRun(job.customer.request, model)
+        startMachine(entry, job, run.total, run)
       },
     })
   }
 
+  // How a copier shows it's copying by itself: one sweep of light per copied side.
+  function copyRun({ qty, color, twoSided }, model) {
+    const passes = qty * (twoSided ? 2 : 1)
+    const perCopy = twoSided ? 1.6 : color ? 0.6 : 0.35
+    return { kind: 'copy', passes, total: Math.max((qty * perCopy) / model.speed, passes * MIN_SWEEP), t: 0 }
+  }
+  // Printing: one sheet coming out per page.
+  const printRun = (pages) => ({ kind: 'print', passes: pages, total: pages * PRINT_SECONDS_PER_PAGE, t: 0 })
+  // What to draw on a machine now (the test mode shows its own runs while the real ones freeze).
+  const runOf = (entry) => (test?.on ? entry.testRun : entry.status === 'working' || entry.status === 'printing' ? entry.run : null)
+  const sweep = (run) => (run.t / run.total) * run.passes - Math.floor((run.t / run.total) * run.passes)
+
   // A machine working by itself on a job until it's ready to collect.
-  function startMachine(entry, job, seconds) {
+  function startMachine(entry, job, seconds, run = null) {
+    entry.run = run
     const kind = MACHINES[entry.type].kind
     sfx(job.kind === 'copy' ? 'copier' : kind === 'hardcover' ? 'punch' : 'printer')
     entry.status = entry.type === 'impresora' || (kind === 'multi' && job.kind === 'print') ? 'printing' : 'working'
@@ -409,6 +432,8 @@ export function createGame(screen, input, options = {}) {
     entry.timeLeft = seconds
     job.status = 'working'
   }
+
+  const pcTime = () => formatTime(clock.hours).split(' ')[0] // on the PC's taskbar
 
   // PC → printer: the printer prints by itself and the prints wait in its tray.
   function startPrinting(job) {
@@ -419,9 +444,10 @@ export function createGame(screen, input, options = {}) {
       file,
       pages,
       color,
+      time: pcTime(),
       onDone: () => {
         minigame = null
-        startMachine(printer, job, pages * PRINT_SECONDS_PER_PAGE)
+        startMachine(printer, job, pages * PRINT_SECONDS_PER_PAGE, printRun(pages))
       },
     })
   }
@@ -430,6 +456,8 @@ export function createGame(screen, input, options = {}) {
   function startMinigame(create, job, entry) {
     minigame = create(screen, {
       pages: job.customer.request.pages,
+      model: MACHINES[entry.type],
+      time: pcTime(),
       onDone: () => {
         minigame = null
         hold(job)
@@ -462,6 +490,7 @@ export function createGame(screen, input, options = {}) {
       pages: qty,
       color: kind === 'lona',
       device: 'Plotter',
+      time: pcTime(),
       summary: kind === 'plano' ? `${qty} ${qty === 1 ? 'plano' : 'planos'}` : '1 lona',
       onDone: () => {
         minigame = null
@@ -511,6 +540,7 @@ export function createGame(screen, input, options = {}) {
   // Machines working by themselves count down; then the job waits to be collected.
   function updateMachines(dt) {
     for (const e of shop.machines) {
+      if (e.run) e.run.t = Math.min(e.run.total, e.run.t + dt)
       if ((e.status !== 'working' && e.status !== 'printing') || (e.timeLeft -= dt) > 0) continue
       e.status = 'ready'
       sfx('ready')
@@ -535,6 +565,7 @@ export function createGame(screen, input, options = {}) {
   function onInteract(character, object) {
     console.info('[interact]', character === clerk ? 'clerk' : 'character', '→', object.id)
     if (character !== clerk) return
+    if (test?.on) return test.interact(object)
     if (object === boxes) return unpack()
     if (choreInteract(object)) return
     if (object === caja) {
@@ -734,8 +765,22 @@ export function createGame(screen, input, options = {}) {
         }
         ctx.globalAlpha = 1
       }
+      // The light under the lid, one sweep per copied side (after lighting: it glows at night).
+      const run = runOf(entry)
+      if (run?.kind === 'copy' && run.t < run.total) {
+        const seam = y + SCAN_SEAM[entry.type]
+        const lx = x + 2 + Math.round(sweep(run) * 10)
+        ctx.globalAlpha = 0.4
+        ctx.fillStyle = PALETTE.y
+        ctx.fillRect(Math.max(x, lx - 3), seam - 2, Math.min(x + 16, lx + 5) - Math.max(x, lx - 3), 5)
+        ctx.globalAlpha = 1
+        ctx.fillStyle = PALETTE.y
+        ctx.fillRect(x + 2, seam, 12, 1) // light leaking along the whole seam
+        ctx.fillStyle = PALETTE.w
+        ctx.fillRect(lx, seam - 3, 2, 4)
+      }
       // Job badge: blue while working (dots), green when there's work to collect, grey when loaded.
-      const badge = { working: 'c', printing: 'c', ready: 'v', queued: 'G' }[entry.status]
+      const badge = runOf(entry) ? 'c' : { working: 'c', printing: 'c', ready: 'v', queued: 'G' }[entry.status]
       if (badge) {
         const bx = x + 1, by = y - 9
         ctx.fillStyle = PALETTE.k
@@ -743,7 +788,7 @@ export function createGame(screen, input, options = {}) {
         ctx.fillStyle = PALETTE[badge]
         ctx.fillRect(bx, by, 10, 7)
         ctx.fillStyle = PALETTE.w
-        if (entry.status === 'ready') ctx.fillRect(bx + 3, by + 1, 4, 5)
+        if (badge === 'v') ctx.fillRect(bx + 3, by + 1, 4, 5)
         else for (let i = 0; i < 3; i++) if (Math.floor(time * 4) % 3 >= i) ctx.fillRect(bx + 2 + i * 3, by + 3, 2, 2)
       }
       if (entry.status === 'broken') {
@@ -829,7 +874,7 @@ export function createGame(screen, input, options = {}) {
       returnMop()
       if (hit.o?.machine === held) return
     }
-    if (hit?.c) return helpCustomer(hit.c)
+    if (hit?.c) return test?.on ? undefined : helpCustomer(hit.c) // frozen in test mode
     if (!room.inBounds(tx, ty)) return
     marker.show(tx, ty)
     // Walk to the nearest side it can be used from, then face it and interact.
@@ -912,8 +957,8 @@ export function createGame(screen, input, options = {}) {
   scheduleThirst()
 
   // A customer leaving may bring in dirt: a random floor tile in the customer area gets dirtier.
-  function dirtyFloor() {
-    if (Math.random() > DIRT_CHANCE) return
+  function dirtyFloor(chance = DIRT_CHANCE) {
+    if (Math.random() > chance) return
     const free = []
     for (let y = 6; y <= 12; y++)
       for (let x = 1; x <= 10; x++) if (!room.isSolid(x, y) && !room.objectAt(x, y) && !(y === 12 && x >= 4 && x <= 6)) free.push(`${x},${y}`)
@@ -1027,12 +1072,19 @@ export function createGame(screen, input, options = {}) {
     if (chore?.entry && !machines.objectOf(chore.entry)) chore = null // moved while in use
     if (chore?.kind === 'water') {
       const { x, y } = room.objectPixel(machines.objectOf(chore.entry), cam)
-      drawSprite(ctx, WATERING_CAN, x - 8, y + 4)
-      ctx.fillStyle = PALETTE.c
-      for (let i = 0; i < 4; i++) {
-        const k = (time * 2.2 + i / 4) % 1
-        ctx.fillRect(Math.round(x - 7 + k * 6), Math.round(y + 6 + k * 10), 1, 2)
+      // At the plant's top right, pouring from the spout's tip into the center of the pot.
+      const cx = x + Math.floor(room.spriteOf(machines.objectOf(chore.entry))[0].length / 2)
+      const soil = y + 17
+      const can = { x: cx + 3, y: y - 5 + (Math.floor(time * 4) % 2) }
+      const tip = can.y + 10
+      for (let i = 0; i < 5; i++) {
+        const k = (time * 2.2 + i / 5) % 1
+        ctx.fillStyle = i % 2 ? PALETTE.c : PALETTE.w
+        ctx.fillRect(Math.round(can.x - 3 * Math.sqrt(k)), Math.round(tip + k * (soil - tip - 1)), 2, 2)
       }
+      ctx.fillStyle = PALETTE.c
+      ctx.fillRect(cx - 2 + (Math.floor(time * 8) % 2) * 3, soil, 1, 1) // splash on the soil
+      drawSprite(ctx, WATERING_CAN, can.x, can.y)
     }
     if (chore?.kind === 'drink') {
       const { px, py } = clerk.pixel()
@@ -1054,22 +1106,122 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !minigame && !card.visible && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
+  const canSwitchView = () => !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
+
+  // ---- Test mode (dev only, press T): see dev/testMode.js ---------------------------
+  // T freezes the shop and T again goes on exactly where it was.
+  function enterTest() {
+    const real = { minigame, dirt: { ...shop.dirt }, signOut: shop.signOut, thirsty, days: new Map([...shop.machines, ...shop.bodega].map((m) => [m, m.days])) }
+    const stopClerk = () => {
+      returnMop()
+      chore = null
+      marker.hide()
+      clerk.goTo([clerk.tile]) // forget where he was going and what for
+    }
+    stopClerk()
+    minigame = null
+    menu.close()
+    hud.toast('Modo prueba')
+    return () => {
+      stopClerk()
+      testTimers.length = 0
+      for (const m of [...shop.machines, ...shop.bodega]) m.testRun = null
+      clerk.stopTalking()
+      if (signTrip) {
+        signTrip = null
+        clerk.hidden = false
+        clerk.canUseDoor = false
+        clerk.walkTo(SHOP.entrance.x, SHOP.entrance.y - 2)
+      }
+      minigame = real.minigame
+      shop.dirt = real.dirt
+      shop.signOut = real.signOut
+      placeSignObject()
+      thirsty = real.thirsty
+      clerk.setEmote(thirsty ? 'thirsty' : null)
+      for (const [m, days] of real.days) m.days = days
+      menu.close()
+      if (cardPayment && !minigame) clerk.goTo(room.accessTiles(caja), () => onInteract(clerk, caja))
+      hud.toast('Fin de la prueba')
+    }
+  }
+
+  // Chores on demand: even if the plant is watered (or dead) or the clerk isn't thirsty.
+  function testChore(object) {
+    if (object === boxes) return true
+    const entry = object.machine
+    if (entry?.type === 'planta') startChore('water', entry.x, entry.y, WATER_TIME, entry)
+    else if (entry?.type === 'garrafon') startChore('drink', entry.x, entry.y, DRINK_TIME, entry)
+    else {
+      if (entry?.type === 'trapeador') for (let i = 0; i < 5; i++) dirtyFloor(1)
+      return choreInteract(object)
+    }
+    return true
+  }
+
+  function testPlay(create, opts, onDone) {
+    minigame = create(screen, {
+      time: pcTime(),
+      ...opts,
+      onDone: () => {
+        minigame = null
+        onDone ? onDone() : clerk.say('¡Prueba lista!', 1.6)
+      },
+    })
+  }
+
+  const test = import.meta.env.DEV
+    ? createTestMode(screen, {
+        // Not with a full-screen card open, nor (to turn it on) halfway through taking the sign out.
+        canToggle: () => !(supplyCard.visible || inventoryCard.visible || bodega.visible || confirm.visible || closedCard.visible) && (test.on || !signTrip),
+        enter: enterTest,
+        play: testPlay,
+        chore: testChore,
+        entryOf: (object) => machines.entryOf(object),
+        isRegister: (object) => object === caja,
+        // Show a machine copying or printing by itself after its test.
+        showCopying: (entry, want) => (entry.testRun = copyRun(want, MACHINES[entry.type])),
+        showPrinting: (pages) => {
+          const printer = machines.working('printer')[0]
+          if (printer) printer.testRun = printRun(pages)
+        },
+        worn: (entry) => entry.wear >= WARN_AT,
+        feeRate: CARD_FEE,
+      })
+    : null
+
+  function updateTest(dt) {
+    if (view === 'street') return street.update(dt)
+    runTimers(testTimers, dt)
+    if (!minigame && !test.picking) for (const m of shop.machines) if (m.testRun && (m.testRun.t += dt) >= m.testRun.total) m.testRun = null
+    if (!minigame && !test.picking) {
+      updateChores(dt)
+      clerk.update(dt)
+      marker.update(dt)
+      if (marker.tile && !clerk.busy) marker.hide()
+    }
+    minigame?.update(dt)
+  }
 
   function handlePointer(e) {
     if (e.type === 'down') {
       getAudio()?.unlock()
       if (buttonAt(e.x, e.y)) sfx('tap')
     }
-    // Dev cheat: F adds money (only in `npm run dev`, never in a build).
+    // Dev cheats: T test mode; F adds money (only in `npm run dev`, never in a build).
     if (e.type === 'key') {
       if (e.key === 'f' && import.meta.env.DEV) {
         shop.money += CHEAT_MONEY
         hud.gain(CHEAT_MONEY)
       }
+      if (e.key === 't' && import.meta.env.DEV) test.toggle()
       return
     }
     if (minigame) return minigame.pointer(e)
+    if (test?.picking) {
+      if (e.type === 'down') test.tap(e.x, e.y)
+      return
+    }
     if (confirm.visible) {
       if (e.type === 'down') confirm.tap(e.x, e.y)
       return
@@ -1096,6 +1248,10 @@ export function createGame(screen, input, options = {}) {
     }
     if (view === 'street') return street.pointer(e)
     if (e.type !== 'down') return
+    if (test?.on) {
+      const cam = camera()
+      return handleWorldTap(e.x - cam.x, e.y - cam.y) // the card and the tickets wait
+    }
     const closed = closedCard.tap(e.x, e.y)
     if (closed === 'next') return openNextDay()
     if (closed) return
@@ -1116,7 +1272,21 @@ export function createGame(screen, input, options = {}) {
   // Display cases show a jumble of goods: the more total stock, the more crammed they look.
   // What's in stock, drawn on the furniture: the display cases show their goods behind the
   // glass (by group and amount), the back shelf has boxes for the total stock.
+  // The sheet coming out of a machine that's printing (one per page).
+  function drawPageOut(ctx, entry, x, y) {
+    const run = runOf(entry)
+    const out = PAGE_OUT[entry.type]
+    if (run?.kind !== 'print' || run.t >= run.total || !out) return
+    const len = 1 + Math.round(sweep(run) * 6)
+    const [w, h] = out.side ? [len, 4] : [8, len]
+    ctx.fillStyle = PALETTE.k
+    ctx.fillRect(x + out.x - (out.side ? 0 : 1), y + out.y - (out.side ? 1 : 0), w + (out.side ? 1 : 2), h + (out.side ? 2 : 1))
+    ctx.fillStyle = PALETTE.w
+    ctx.fillRect(x + out.x, y + out.y, w, h)
+  }
+
   function drawCaseGoods(ctx, o, x, y) {
+    if (o.machine) return drawPageOut(ctx, o.machine, x, y)
     if (o.id === 'estante') {
       const total = shop.inventory.reduce((sum, item) => sum + (item.id === 'kit' ? 0 : item.stock), 0)
       const count = total > 0 ? Math.max(1, Math.round(Math.min(1, total / FULL_STOCK) * SHELF_BOXES)) : 0
@@ -1216,6 +1386,7 @@ export function createGame(screen, input, options = {}) {
     // Ordering supplies, arranging the bodega, the menu or a question stop time:
     // clock, customers and deliveries wait.
     if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible) return
+    if (test?.on) return updateTest(dt)
     updateDelivery(dt)
     updateRepair(dt)
     if (view === 'street') {
@@ -1240,9 +1411,7 @@ export function createGame(screen, input, options = {}) {
       closedCard.show(clock.day, shop.money - moneyAtOpen)
       save() // autosave between days
     }
-    for (let i = timers.length - 1; i >= 0; i--) {
-      if ((timers[i].t -= dt) <= 0) timers.splice(i, 1)[0].fn()
-    }
+    runTimers(timers, dt)
 
     updateMachines(dt)
     updateChores(dt)
@@ -1309,6 +1478,7 @@ export function createGame(screen, input, options = {}) {
     if (view === 'street') {
       street.draw(ctx, { topMin: BAR_H + 1 })
       hud.draw(ctx)
+      if (test?.on) test.drawTag(ctx, BAR_H)
       viewButton.draw(ctx, 'Tienda')
       menu.hide()
       return
@@ -1352,15 +1522,17 @@ export function createGame(screen, input, options = {}) {
     }
     marker.draw(ctx, cam)
     for (const c of characters) c.drawBubble(ctx, cam, width)
-    card.draw(ctx, cam.y + CARD_BELOW_ROW * TILE + 6)
+    if (!test?.on) card.draw(ctx, cam.y + CARD_BELOW_ROW * TILE + 6)
     hud.draw(ctx)
-    tickets.draw(ctx, jobs)
+    if (test?.on) test.drawTag(ctx, BAR_H)
+    else tickets.draw(ctx, jobs)
     supplyCard.draw(ctx)
     inventoryCard.draw(ctx)
     bodega.draw(ctx)
     closedCard.draw(ctx)
     confirm.draw(ctx)
-    if (canSwitchView()) {
+    test?.drawPicker(ctx)
+    if (canSwitchView() && !test?.picking) {
       viewButton.draw(ctx, 'Calle')
       menu.draw(ctx)
     } else {
@@ -1370,7 +1542,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ pick: (x, y) => pickAt(x, y), chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ test, pick: (x, y) => pickAt(x, y), chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -1398,6 +1570,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   function onMenu(choice) {
+    if (test?.on && (choice === 'salvar' || choice === 'salir')) return hud.toast('Salga de la prueba (T)')
     if (choice === 'inventario') inventoryCard.open()
     if (choice === 'surtir') supplyCard.open()
     if (choice === 'bodega') bodega.open()

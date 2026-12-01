@@ -80,15 +80,18 @@ export const DROP_BUBBLE = paint(11, 12, (g) => {
   g.px(4, 5, 'c')
 })
 
-// Watering can (spout to the left).
-export const WATERING_CAN = paint(12, 9, (g) => {
-  g.box(4, 2, 7, 7, 'v', 'k')
-  g.hline(5, 3, 5, 'x')
-  g.line(4, 4, 0, 1, 'V') // spout
-  g.px(0, 0, 'k')
-  g.box(6, 0, 4, 3, 'v', 'k') // handle
-  g.px(7, 1, '.')
-  g.px(8, 1, '.')
+// Watering can, tipped to pour: the spout points down to the left (its tip is at 0, 9).
+export const WATERING_CAN = paint(14, 11, (g) => {
+  g.box(8, 0, 5, 4, 'V', 'k') // handle
+  g.rect(9, 1, 3, 2, '.')
+  g.box(5, 2, 8, 7, 'v', 'k')
+  g.hline(6, 3, 6, 'x')
+  g.line(5, 5, 1, 8, 'k') // spout, tipped down
+  g.line(5, 6, 1, 9, 'V')
+  g.line(5, 7, 2, 10, 'k')
+  g.px(0, 8, 'k')
+  g.px(0, 9, 'V')
+  g.px(1, 10, 'k')
 })
 
 // The clerk's little cup of water.

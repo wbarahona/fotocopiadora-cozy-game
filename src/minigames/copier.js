@@ -4,6 +4,7 @@
 //             (back) → open → one copy done; the original comes back for the next copy.
 import { sfx } from '../audio/audio.js'
 import { fill, panel, contains, drawText, textWidth } from '../ui/draw.js'
+import { drawLidBrand } from '../art/brands.js'
 import { ORIGINALS } from '../data/catalog.js'
 
 const HEIGHT = 312 // layout height, centered on screen
@@ -258,6 +259,7 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
     if (lidH > 0) {
       panel(ctx, bx + 10, hingeY, body.w - 20, lidH + 2, 'g')
       fill(ctx, bx + 11, hingeY + 1, body.w - 22, 2, 'G')
+      drawLidBrand(ctx, model.brand, { x: bx + 10, y: hingeY, w: body.w - 20, h: lidH + 1 }, LID_MAX)
     }
     const hd = lidHandle()
     const canDragLid = step === 'close' || step === 'open'

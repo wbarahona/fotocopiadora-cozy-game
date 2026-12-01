@@ -1,5 +1,6 @@
 // PC print minigame: plug in the customer's USB, open the file, press Imprimir.
 // The printer then prints by itself (see game.js).
+import { drawTaskbar } from './pcScreen.js'
 import { fill, panel, button, buttonRect, contains, drawText, textWidth } from '../ui/draw.js'
 
 const HEIGHT = 300
@@ -12,8 +13,8 @@ const HINTS = {
 }
 
 // file: name shown on screen. pages, color: the job. device: where it prints ('Impresora' | 'Plotter').
-// summary: what's printed, if not pages (e.g. "2 planos").
-export function createPrintGame(screen, { file, pages, color, device = 'Impresora', summary, onDone }) {
+// time: the game's time, for the taskbar. summary: what's printed, if not pages (e.g. "2 planos").
+export function createPrintGame(screen, { file, pages, color, device = 'Impresora', summary, time: clockText = '', onDone }) {
   const W = screen.width
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const monitor = { x: 14, y: oy + 24, w: W - 28, h: 112 }
@@ -83,8 +84,7 @@ export function createPrintGame(screen, { file, pages, color, device = 'Impresor
     // Monitor and the desktop.
     panel(ctx, monitor.x - 3, monitor.y - 3, monitor.w + 6, monitor.h + 6, 'K')
     fill(ctx, monitor.x, monitor.y, monitor.w, monitor.h, 'C')
-    fill(ctx, monitor.x, monitor.y + monitor.h - 10, monitor.w, 10, 'B')
-    fill(ctx, monitor.x + 2, monitor.y + monitor.h - 8, 14, 6, 'v')
+    drawTaskbar(ctx, monitor, { window: step === 'usb' ? null : 'Memoria USB', time: clockText })
     fill(ctx, W / 2 - 8, monitor.y + monitor.h + 3, 16, 10, 'K')
 
     if (step !== 'usb') {

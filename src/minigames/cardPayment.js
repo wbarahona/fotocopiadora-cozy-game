@@ -5,7 +5,7 @@
 // Charging too little: it goes through (the shop loses the difference).
 import { sfx } from '../audio/audio.js'
 import { fill, panel, contains, drawText, textWidth } from '../ui/draw.js'
-import { paint, drawSprite, drawSpriteScaled } from '../engine/sprite.js'
+import { paint, drawSprite } from '../engine/sprite.js'
 import { ANGRY_MARK } from '../art/items.js'
 
 const HEIGHT = 300
@@ -38,13 +38,31 @@ const LION = paint(LION_ROWS[0].length, LION_ROWS.length, (g) =>
   LION_ROWS.forEach((row, y) => [...row].forEach((c, x) => c !== '.' && g.px(x, y, c))),
 )
 
-// The customer's card (generic, no brand): chip and a stripe.
-const CARD = paint(34, 22, (g) => {
-  g.box(0, 0, 34, 22, 'b', 'k')
-  g.rect(1, 15, 32, 3, 'B')
-  g.box(4, 5, 7, 6, 'y', 'Y') // chip
-  for (let i = 0; i < 3; i++) g.px(26 + i * 2, 8 - i, 'w') // contactless mark
-  g.hline(4, 17, 14, 'G')
+// The customer's card (generic, no brand), about as wide as the terminal like a real one.
+const CARD = paint(104, 66, (g) => {
+  g.box(0, 0, 104, 66, 'b', 'k')
+  for (let y = 1; y < 65; y++) for (let x = 1; x < 103; x++) if (x + y * 1.4 > 128) g.px(x, y, 'B') // darker corner
+  g.hline(2, 1, 100, 'C')
+  for (const [x, y] of [[0, 0], [1, 0], [0, 1], [103, 0], [102, 0], [103, 1], [0, 65], [1, 65], [0, 64], [103, 65], [102, 65], [103, 64]]) g.px(x, y, '.')
+  for (const [x, y] of [[1, 1], [102, 1], [1, 64], [102, 64]]) g.px(x, y, 'k') // rounded corners
+  g.rect(1, 8, 102, 5, 'B') // stripe
+  g.box(10, 20, 17, 13, 'y', 'Y') // chip
+  g.vline(16, 21, 11, 'Y')
+  g.vline(20, 21, 11, 'Y')
+  g.hline(11, 24, 5, 'Y')
+  g.hline(11, 28, 5, 'Y')
+  g.hline(21, 24, 5, 'Y')
+  g.hline(21, 28, 5, 'Y')
+  for (let i = 0; i < 3; i++) {
+    // contactless waves
+    g.vline(33 + i * 4, 24 - i * 2, 5 + i * 4, 'w')
+    g.px(32 + i * 4, 23 - i * 2, 'w')
+    g.px(32 + i * 4, 29 + i * 2, 'w')
+  }
+  for (let n = 0; n < 4; n++) for (let d = 0; d < 4; d++) g.rect(10 + n * 22 + d * 4, 40, 3, 4, 'G') // number
+  g.rect(10, 53, 40, 3, 'C') // name
+  g.disc(86, 55, 5, 'c') // made-up emblem
+  g.disc(92, 55, 5, 'n')
 })
 
 const money = (n) => `L ${n.toFixed(2)}`
@@ -123,8 +141,9 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone }) {
     }
   }
 
-  // Where the card rests: over the bottom of the screen, by the contactless mark.
-  const s0y = () => lcd.y + lcd.h - 12 + slideOffset()
+  // Where the card rests: right under the screen's contactless mark, over the keypad.
+  const cardX = Math.floor((W - CARD[0].length) / 2)
+  const s0y = () => lcd.y + lcd.h - 4 + slideOffset()
 
   // The terminal slides up into view at the start.
   const slideOffset = () => {
@@ -207,9 +226,9 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone }) {
       const k = step === 'card' ? Math.min(1, t / CARD_TIME) : 1
       const ease = 1 - (1 - k) ** 3
       const away = step === 'approved' ? Math.min(1, t / 0.4) : 0
-      const cx = Math.round(W + 4 - (W + 4 - (lcd.x + 14)) * ease + away * 80)
-      const cy = Math.round(s0y() + away * 30)
-      drawSpriteScaled(ctx, CARD, cx, cy, 2) // twice as big: a real card next to the terminal
+      const cx = Math.round(W + 4 - (W + 4 - cardX) * ease + away * (W + 4 - cardX))
+      const cy = Math.round(s0y() + away * 20)
+      drawSprite(ctx, CARD, cx, cy)
     }
     if (step === 'approved' && t < 0.7) {
       const ding = '¡Ding!'
