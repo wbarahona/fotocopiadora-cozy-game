@@ -8,7 +8,8 @@ import { drawLidBrand } from '../art/brands.js'
 import { drawTaskbar, drawWindow, TASKBAR_H } from './pcScreen.js'
 
 const HEIGHT = 300
-const SCAN_TIME = 1.2
+const SCAN_SECONDS = 1.2
+const SLOW_SECONDS = 3 // the Chinese one
 const HINTS = {
   place: 'Ponga el papel en la esquina.',
   close: 'Baje la tapa.',
@@ -24,6 +25,8 @@ const HINTS = {
 export function createScanGame(screen, { pages, model, time: clockText = '', onDone }) {
   const W = screen.width
   const brand = model?.brand ?? 'Kanon'
+  const SCAN_TIME = model?.slow ? SLOW_SECONDS : SCAN_SECONDS
+  const program = brand === 'barata' ? 'Escáner chino' : `${brand.split(' ')[0]} Escáner`
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const body = { x: 22, y: oy + 24, w: W - 44, h: 84 }
   const glass = { x: 32, y: oy + 34, w: W - 64, h: 60 }
@@ -141,7 +144,7 @@ export function createScanGame(screen, { pages, model, time: clockText = '', onD
   function drawPc(ctx) {
     panel(ctx, monitor.x - 3, monitor.y - 3, monitor.w + 6, monitor.h + 6, 'K')
     fill(ctx, monitor.x, monitor.y, monitor.w, monitor.h, 'C')
-    drawWindow(ctx, win, `${brand.split(' ')[0]} Escáner`)
+    drawWindow(ctx, win, program)
     const before = ['place', 'close', 'press'].includes(step)
 
     // Preview: grey until the page comes in, following the light.
@@ -202,7 +205,10 @@ export function createScanGame(screen, { pages, model, time: clockText = '', onD
     fill(ctx, 0, 0, W, screen.height, 'k')
     const hint = HINTS[step] ?? ''
     drawText(ctx, hint, Math.floor((W - textWidth(hint)) / 2), oy + 4, 'w')
+    ctx.save()
+    if (model?.rattle && step === 'scanning') ctx.translate(Math.round(Math.sin(time * 70)), 0) // it rattles
     drawScanner(ctx)
+    ctx.restore()
     drawPc(ctx)
     if (drag?.what === 'paper') drawPaper(ctx)
   }

@@ -52,6 +52,9 @@ const LOGOS = {
   barata: rows('brand barata', BIAN.map((r, i) => [r, YI[i], HUO[i]].join('...').replaceAll('#', 'G'))),
 }
 
+// A drawn logo by itself (for machines without a lid).
+export const brandLogo = (brand) => LOGOS[brand] ?? null
+
 // On a lid hanging from its hinge: lid = { x, y, w, h } as it is now, full = its closed
 // height. The name is in the middle of the closed lid and shows as it comes down.
 export function drawLidBrand(ctx, brand, lid, full) {

@@ -42,6 +42,11 @@ export const SHOP = {
   // Machines and decorations on day one (decorations can be moved, stored and sold too).
   startMachines: [
     { type: 'copiadora-basica', x: 5, y: 2 },
+    { type: 'compu-china', x: 3, y: 2 },
+    { type: 'impresora-china', x: 4, y: 2 },
+    { type: 'mueble', x: 6, y: 2 },
+    { type: 'escaner-chino', x: 6, y: 2 },
+    { type: 'encuadernadora-china', x: 7, y: 2 },
     { type: 'planta', x: 10, y: 2 },
     { type: 'garrafon', x: 10, y: 9 },
     { type: 'banca', x: 1, y: 12 },

@@ -26,7 +26,8 @@ export function createRoom(def) {
   const solid = tiles.map((r) => [...r].map((ch) => ch !== '.'))
   const objectAtTile = new Map() // tile -> objects on it (last one wins: e.g. a PC on a counter)
 
-  const withDefaults = (o) => ({ w: 1, h: 1, solid: true, interactable: false, use: [], decor: [], ...o })
+  // Keeps getters (like a machine's rattling dy), which spreading would freeze.
+  const withDefaults = (o) => Object.defineProperties({ w: 1, h: 1, solid: true, interactable: false, use: [], decor: [] }, Object.getOwnPropertyDescriptors(o))
   const place = (o, on) => {
     for (let j = 0; j < o.h; j++)
       for (let i = 0; i < o.w; i++) {

@@ -18,7 +18,7 @@ const between = (a, b) => a + Math.floor(Math.random() * (b - a + 1))
 const pick = (list) => list[Math.floor(Math.random() * list.length)]
 
 // api (game.js): canToggle(), enter() → restore(), play(create, options, onDone?), chore(object), entryOf(object),
-// testNecio(kind): a made-up necio sits at a free compu. playCiber(): Control Ciber with made-up customers,
+// boot(entry, run): runs it, after the boot screen if that PC is slow. testNecio(kind): a made-up necio sits at a free compu. playCiber(): Control Ciber with made-up customers,
 // showCopying(entry, want), showPrinting(pages): the machine working by itself afterwards,
 // isRegister(object), worn(entry), feeRate.
 export function createTestMode(screen, api) {
@@ -45,12 +45,12 @@ export function createTestMode(screen, api) {
     if (model.kind === 'copier') list.push(...copyTests(entry, model))
     if (model.kind === 'multi') list.push(...copyTests(entry, model), scan)
     if (model.kind === 'scanner') list.push(scan)
-    if (model.kind === 'binder') list.push(['Encuadernar', () => api.play(createBindGame, { pages: between(10, 80) })])
+    if (model.kind === 'binder') list.push(['Encuadernar', () => api.play(createBindGame, { pages: between(10, 80), model })])
     if (model.kind === 'hardcover') list.push(['Empastar', () => api.play(createCoverGame, { pages: between(60, 150), color: pick(Object.keys(COVER_COLORS)) })])
     if (model.kind === 'pc') {
-      const print = (o) => () => api.play(createPrintGame, o, o.device ? undefined : () => api.showPrinting(o.pages))
+      const print = (o) => () => api.boot(entry, () => api.play(createPrintGame, o, o.device ? undefined : () => api.showPrinting(o.pages)))
       list.push(
-        ['Control Ciber', () => api.playCiber()],
+        ['Control Ciber', () => api.boot(entry, () => api.playCiber())],
         ['Cliente con bulla', () => api.testNecio('bulla')],
         ['Cliente que grita', () => api.testNecio('gritos')],
         ['Cliente cochino', () => api.testNecio('paginas')],

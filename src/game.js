@@ -10,7 +10,10 @@ import { createMenu } from './ui/menu.js'
 import { getAudio, sfx } from './audio/audio.js'
 import { clearButtons, buttonAt } from './ui/draw.js'
 import { createInventoryCard } from './ui/inventoryCard.js'
-import { writeSave } from './save.js'
+import { writeSave, backupSave } from './save.js'
+import { giveGift } from './gift.js'
+import { createGiftCard } from './ui/giftCard.js'
+import { createPcBoot } from './minigames/pcBoot.js'
 import { createCornerButton } from './ui/viewButton.js'
 import { createStreet } from './street/street.js'
 import { BAR_H } from './ui/hud.js'
@@ -106,6 +109,7 @@ export function createGame(screen, input, options = {}) {
   let moneyAtOpen = shop.money
   const card = createHelpCard(screen)
   const confirm = createConfirm(screen)
+  const giftCard = createGiftCard(screen) // once, for saves from before the Chinese line
   const counters = room.objects.filter((o) => o.id.startsWith('vitrina'))
   const machines = createMachines({
     room,
@@ -280,6 +284,9 @@ export function createGame(screen, input, options = {}) {
   const canDo = (type) =>
     ({ internet: has('ciber') && has('pc') && clock.hours < LAST_INTERNET, impresion: hasPrinting(), escaneo: has('scanner') && has('pc'), encuadernado: has('binder'), empastado: has('hardcover'), ploteo: has('plotter') && has('pc') })[type] ?? false
 
+  // Printers that can do this job (the Chinese one is B/N only).
+  const printersFor = (want) => machines.working('printer').filter((e) => !want.color || MACHINES[e.type].color)
+
   const servicePrice = (want) =>
     want.type === 'escaneo' ? want.pages * SCAN_PRICE : want.type === 'encuadernado' ? bindPrice(want.pages) : want.type === 'empastado' ? hardcoverPrice(want.pages) : want.qty * PLOT_PRICE[want.kind]
 
@@ -301,6 +308,7 @@ export function createGame(screen, input, options = {}) {
     if (want.type === 'copia' && want.color && !hasColorCopier()) return 'Ocupa una copiadora a color.'
     if (want.type === 'copia' && !machines.working('copier').some((e) => fitsCopy(MACHINES[e.type], { ...want, color: false }))) return 'Ocupa una copiadora tamaño oficio.'
     if (want.type === 'impresion' && !hasPrinting()) return 'Ocupa computadora e impresora.'
+    if (want.type === 'impresion' && !printersFor(want).length) return 'Ocupa impresora a color.'
     if (want.type === 'escaneo' && !canDo('escaneo')) return 'Ocupa escáner y computadora.'
     if (want.type === 'encuadernado' && !canDo('encuadernado')) return 'Ocupa una encuadernadora.'
     if (want.type === 'ploteo' && !canDo('ploteo')) return 'Ocupa plotter y computadora.'
@@ -313,6 +321,7 @@ export function createGame(screen, input, options = {}) {
     if (want.type === 'internet') return !(has('ciber') && has('pc')) ? 'sinCiber' : ciber.free().length ? 'otro' : 'ciberLleno'
     if (want.type === 'empastado' && !canDo('empastado')) return 'sinEmpastado'
     if (want.type === 'impresion' && !hasPrinting()) return 'sinImpresora'
+    if (want.type === 'impresion' && !printersFor(want).length) return 'sinColorImpresora'
     if (want.type === 'escaneo' && !canDo('escaneo')) return 'sinEscaner'
     if (want.type === 'encuadernado' && !canDo('encuadernado')) return 'sinEncuadernadora'
     if (want.type === 'ploteo' && !canDo('ploteo')) return 'sinPlotter'
@@ -460,7 +469,9 @@ export function createGame(screen, input, options = {}) {
     return { kind: 'copy', passes, total: Math.max((qty * perCopy) / model.speed, passes * MIN_SWEEP), t: 0 }
   }
   // Printing: one sheet coming out per page.
-  const printRun = (pages) => ({ kind: 'print', passes: pages, total: pages * PRINT_SECONDS_PER_PAGE, t: 0 })
+  const printRun = (pages, speed = 1) => ({ kind: 'print', passes: pages, total: (pages * PRINT_SECONDS_PER_PAGE) / speed, t: 0 })
+  // Single printers print at their model's speed; the all-in-ones' speed is for copying.
+  const printSpeed = (entry) => (MACHINES[entry.type].kind === 'printer' ? MACHINES[entry.type].speed ?? 1 : 1)
   // What to draw on a machine now (the test mode shows its own runs while the real ones freeze).
   const runOf = (entry) => (test?.on ? entry.testRun : entry.status === 'working' || entry.status === 'printing' ? entry.run : null)
   const sweep = (run) => (run.t / run.total) * run.passes - Math.floor((run.t / run.total) * run.passes)
@@ -470,7 +481,7 @@ export function createGame(screen, input, options = {}) {
     entry.run = run
     const kind = MACHINES[entry.type].kind
     sfx(job.kind === 'copy' ? 'copier' : kind === 'hardcover' ? 'punch' : 'printer')
-    entry.status = entry.type === 'impresora' || (kind === 'multi' && job.kind === 'print') ? 'printing' : 'working'
+    entry.status = kind === 'printer' || (kind === 'multi' && job.kind === 'print') ? 'printing' : 'working'
     entry.job = job
     entry.timeLeft = seconds
     job.status = 'working'
@@ -478,9 +489,20 @@ export function createGame(screen, input, options = {}) {
 
   const pcTime = () => formatTime(clock.hours).split(' ')[0] // on the PC's taskbar
 
+  // The Chinese compu boots every time.
+  function bootPc(entry, run) {
+    if (!MACHINES[entry.type].slow) return run()
+    minigame = createPcBoot(screen, {
+      onDone: () => {
+        minigame = null
+        run()
+      },
+    })
+  }
+
   // PC → printer: the printer prints by itself and the prints wait in its tray.
   function startPrinting(job) {
-    const printer = machines.working('printer').find((p) => p.status === 'idle')
+    const printer = printersFor(job.customer.request).filter((p) => p.status === 'idle').sort((a, b) => printSpeed(b) - printSpeed(a))[0]
     if (!printer) return clerk.say('La impresora está ocupada.', 2)
     const { pages, color, file } = job.customer.request
     minigame = createPrintGame(screen, {
@@ -490,7 +512,8 @@ export function createGame(screen, input, options = {}) {
       time: pcTime(),
       onDone: () => {
         minigame = null
-        startMachine(printer, job, pages * PRINT_SECONDS_PER_PAGE, printRun(pages))
+        const run = printRun(pages, printSpeed(printer))
+        startMachine(printer, job, run.total, run)
       },
     })
   }
@@ -653,9 +676,12 @@ export function createGame(screen, input, options = {}) {
       const job = jobs.includes(chipJob) && ofPc(chipJob) ? chipJob : jobs.find(ofPc)
       chipJob = null
       if (!job && !ciber.compus().length) return false
-      if (!job || job.kind === 'ciber') openCiber()
-      else if (job.kind === 'print') startPrinting(job)
-      else sendToPlotter(job)
+      bootPc(entry, () => {
+        if (!job || job.kind === 'ciber') openCiber()
+        else if (!jobs.includes(job)) return // it's gone
+        else if (job.kind === 'print') startPrinting(job)
+        else sendToPlotter(job)
+      })
     } else if (model.kind === 'plotter' && entry.status === 'queued') startPlotting(entry)
     else if (model.kind === 'scanner' && has('pc') && nextJob('scan')) startMinigame(createScanGame, nextJob('scan'), entry)
     else if (model.kind === 'binder' && nextJob('bind')) startMinigame(createBindGame, nextJob('bind'), entry)
@@ -663,6 +689,9 @@ export function createGame(screen, input, options = {}) {
     else return false
     return true
   }
+
+  // The best machine of a kind first (the Chinese ones only if there's nothing else).
+  const best = (kind) => machines.working(kind).sort((a, b) => (MACHINES[a.type].brand === 'barata') - (MACHINES[b.type].brand === 'barata'))[0]
 
   let chipJob = null // the last tapped chip's job
 
@@ -674,9 +703,9 @@ export function createGame(screen, input, options = {}) {
     if (job.status !== 'todo') return at(shop.machines.find((e) => e.job === job))
     const want = job.customer.request
     if (job.kind === 'copy') at(machines.working('copier').find((e) => e.status === 'idle' && fitsCopy(MACHINES[e.type], want)))
-    else if (job.kind === 'print' || job.kind === 'plot' || job.kind === 'ciber') at(machines.working('pc')[0])
-    else if (job.kind === 'scan') at(machines.working('scanner')[0])
-    else if (job.kind === 'bind') at(machines.working('binder')[0])
+    else if (job.kind === 'print' || job.kind === 'plot' || job.kind === 'ciber') at(best('pc'))
+    else if (job.kind === 'scan') at(best('scanner'))
+    else if (job.kind === 'bind') at(best('binder'))
     else if (job.kind === 'cover') at(machines.working('hardcover').find((e) => e.status === 'idle'))
   }
 
@@ -1183,7 +1212,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
+  const canSwitchView = () => !giftCard.visible && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
 
   // ---- Test mode (dev only, press T): see dev/testMode.js ---------------------------
   // T freezes the shop and T again goes on exactly where it was.
@@ -1255,7 +1284,7 @@ export function createGame(screen, input, options = {}) {
   const test = import.meta.env.DEV
     ? createTestMode(screen, {
         // Not with a full-screen card open, nor (to turn it on) halfway through taking the sign out.
-        canToggle: () => !(supplyCard.visible || inventoryCard.visible || bodega.visible || confirm.visible || closedCard.visible) && (test.on || !signTrip),
+        canToggle: () => !(giftCard.visible || supplyCard.visible || inventoryCard.visible || bodega.visible || confirm.visible || closedCard.visible) && (test.on || !signTrip),
         enter: enterTest,
         play: testPlay,
         chore: testChore,
@@ -1265,7 +1294,7 @@ export function createGame(screen, input, options = {}) {
         showCopying: (entry, want) => (entry.testRun = copyRun(want, MACHINES[entry.type])),
         showPrinting: (pages) => {
           const printer = machines.working('printer')[0]
-          if (printer) printer.testRun = printRun(pages)
+          if (printer) printer.testRun = printRun(pages, printSpeed(printer))
         },
         // A made-up customer walks in and sits at a compu being necio (kind), to find and cut.
         testNecio(kind) {
@@ -1277,6 +1306,7 @@ export function createGame(screen, input, options = {}) {
           characters.push(c)
           ciber.start(c, entry, kind)
         },
+        boot: bootPc,
         // Control Ciber with made-up customers.
         playCiber() {
           if (ciber.sessions.some((s) => s.customer.test)) return openCiber() // someone to cut
@@ -1327,6 +1357,10 @@ export function createGame(screen, input, options = {}) {
         hud.gain(CHEAT_MONEY)
       }
       if (e.key === 't' && import.meta.env.DEV) test.toggle()
+      return
+    }
+    if (giftCard.visible) {
+      if (e.type === 'down') giftCard.tap(e.x, e.y)
       return
     }
     if (minigame) return minigame.pointer(e)
@@ -1494,10 +1528,11 @@ export function createGame(screen, input, options = {}) {
     for (const e of input.consumeEvents()) handlePointer(e)
     hud.update(dt)
     supplyCard.update(dt)
+    giftCard.update(dt)
     bodega.update(dt)
     // Ordering supplies, arranging the bodega, the menu or a question stop time:
     // clock, customers and deliveries wait.
-    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible) return
+    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || giftCard.visible) return
     if (test?.on) return updateTest(dt)
     updateDelivery(dt)
     updateRepair(dt)
@@ -1691,6 +1726,7 @@ export function createGame(screen, input, options = {}) {
     bodega.draw(ctx)
     closedCard.draw(ctx)
     confirm.draw(ctx)
+    giftCard.draw(ctx)
     test?.drawPicker(ctx)
     if (canSwitchView() && !test?.picking) {
       viewButton.draw(ctx, 'Calle')
@@ -1702,7 +1738,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ ciber, room, world, test, pick: (x, y) => pickAt(x, y), chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ giftCard, ciber, room, world, test, pick: (x, y) => pickAt(x, y), chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -1716,6 +1752,7 @@ export function createGame(screen, input, options = {}) {
       money: shop.money + cashInHand + (cardPayment?.amount ?? 0) + ciber.owed(), // cash in hand counts
       stock: Object.fromEntries(shop.inventory.map((i) => [i.id, i.stock])),
       machines: shop.machines.map(({ uid, type, x, y, paid, status, wear, strikes, days }) => ({ uid, type, x, y, paid, status: status === 'broken' ? 'broken' : 'idle', wear, strikes, days })),
+      gift: 1, // already has the Chinese line's gift (src/gift.js)
       decor: 1, // this save has decorations among its machines
       bodega: shop.bodega.map((b) => ({ ...b })),
       delivery: shop.delivery && { supplier: shop.delivery.supplier.id, suppliers: (shop.delivery.suppliers ?? [shop.delivery.supplier]).map((s) => s.id), items: shop.delivery.items, hoursLeft: Math.max(0, shop.delivery.hoursLeft), arrived: ['inShop', 'dropped'].includes(shop.delivery.state) },
@@ -1744,6 +1781,15 @@ export function createGame(screen, input, options = {}) {
   // Delivered boxes in a loaded save wait by the door again.
   if (shop.delivery?.state === 'dropped') {
     boxes = room.addObject({ id: 'cajas', sprite: BOX_STACK, ...SHOP.deliveryDrops[0].box, interactable: true, use: ['up', 'down', 'left', 'right'] })
+  }
+
+  // A save from before the Chinese line: its gift, once. The old save is kept aside first, and
+  // the new one is written right away so it's never given twice nor lost.
+  if (saved && !saved.gift) {
+    backupSave()
+    giftCard.show(giveGift({ shop, machines, shopDef: SHOP, room }))
+    moneyAtOpen = shop.money // the gift isn't part of the day's earnings
+    save()
   }
 
   return { update, render, inspect }

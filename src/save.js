@@ -34,6 +34,16 @@ export function writeSave(data) {
   }
 }
 
+// A copy of the save as it is, kept aside before changing it (see src/gift.js).
+export function backupSave() {
+  try {
+    const raw = storage()?.getItem(KEY)
+    if (raw) storage().setItem(`${KEY}:respaldo`, raw)
+  } catch {
+    // no room for it; the save itself isn't touched
+  }
+}
+
 export function clearSave() {
   try {
     storage()?.removeItem(KEY)

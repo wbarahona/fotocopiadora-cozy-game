@@ -59,7 +59,11 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
         solid: !table, // the counter under it is already solid
         interactable: MACHINES[entry.type].kind !== 'counter',
         use: table ? ['down'] : ['up', 'down', 'left', 'right'],
-        dy: table ? -9 : 0, // sits on top of the counter
+        // Table machines sit on top of the counter; cheap ones rattle while they work.
+        get dy() {
+          const working = MACHINES[entry.type].rattle && (entry.status === 'working' || entry.status === 'printing' || entry.testRun)
+          return (table ? -9 : 0) - (working ? Math.floor((globalThis.performance?.now?.() ?? 0) / 70) % 2 : 0)
+        },
         getSprite: () => machineSprite(entry.type, entry.status),
       }),
     )

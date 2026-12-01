@@ -164,6 +164,10 @@ export const CLERK_SORRY = {
     "Disculpe, mi copiadora no saca a color.",
     "Fíjese que todavía no saco copias a color.",
   ],
+  sinColorImpresora: [
+    "Disculpe, mi impresora no saca a color.",
+    "Fíjese que solo imprimo en blanco y negro.",
+  ],
   sinImpresora: [
     "Disculpe, todavía no imprimo.",
     "Fíjese que no tengo impresora, disculpe.",

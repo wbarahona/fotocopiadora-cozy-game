@@ -11,32 +11,38 @@ export const MACHINES = {
     shake: 1, speed: 1, color: false, duplex: false, wear: 0.7, features: 'Blanco y negro',
   },
   'copiadora-kanon': {
-    name: 'Copiadora Kanon', brand: 'Kanon', kind: 'copier', place: 'floor', price: 3000,
+    name: 'Copiadora Kanon', brand: 'Kanon', kind: 'copier', place: 'floor', price: 1800,
     shake: 0.4, speed: 1.6, color: true, duplex: false, wear: 0.4, features: 'A color, rápida',
   },
   'copiadora-rikoh': {
-    name: 'Copiadora Rikoh', brand: 'Rikoh', kind: 'copier', place: 'floor', price: 9000,
+    name: 'Copiadora Rikoh', brand: 'Rikoh', kind: 'copier', place: 'floor', price: 6000,
     shake: 0, speed: 2.5, color: true, duplex: true, wear: 0.25, features: 'Color, dúplex',
   },
-  computadora: { name: 'Computadora Deyl', kind: 'pc', place: 'table', price: 3500, features: 'Para imprimir' },
-  impresora: { name: 'Impresora Epzon', kind: 'printer', place: 'table', price: 2500, wear: 0.4, features: 'Imprime a color' },
-  escaner: { name: 'Escáner Kanon', brand: 'Kanon', kind: 'scanner', place: 'table', price: 1500, wear: 0.3, features: 'Escanea a una USB' },
-  encuadernadora: { name: 'Encuadernadora', kind: 'binder', place: 'floor', price: 1200, wear: 0.3, features: 'Espiral' },
-  plotter: { name: 'Plotter Epzon', kind: 'plotter', place: 'floor', w: 2, price: 15000, wear: 0.5, features: 'Planos y lonas' },
+  computadora: { name: 'Computadora Deyl', kind: 'pc', place: 'table', price: 1500, features: 'Para imprimir' },
+  impresora: { name: 'Impresora Epzon', kind: 'printer', place: 'table', price: 1200, color: true, wear: 0.4, features: 'Imprime a color' },
+  escaner: { name: 'Escáner Kanon', brand: 'Kanon', kind: 'scanner', place: 'table', price: 800, wear: 0.3, features: 'Escanea a una USB' },
+  encuadernadora: { name: 'Encuadernadora', kind: 'binder', place: 'floor', price: 700, wear: 0.3, features: 'Espiral' },
+  plotter: { name: 'Plotter Epzon', kind: 'plotter', place: 'floor', w: 2, price: 8000, wear: 0.5, features: 'Planos y lonas' },
+  // The Chinese line (便宜货): what a new shop starts with. Cheap, slow (slow: the PC boots every
+  // time, the scanner crawls; speed: printing), B/N only, rattles and wears 4-5 times faster.
+  'compu-china': { name: 'Compu china', brand: 'barata', kind: 'pc', place: 'table', price: 350, slow: true, features: 'Lenta' },
+  'impresora-china': { name: 'Impresora china', brand: 'barata', kind: 'printer', place: 'table', price: 250, color: false, speed: 0.5, rattle: true, wear: 1.6, features: 'Blanco y negro' },
+  'escaner-chino': { name: 'Escáner chino', brand: 'barata', kind: 'scanner', place: 'table', price: 150, slow: true, rattle: true, wear: 1.5, features: 'Lento' },
+  'encuadernadora-china': { name: 'Encuadernadora china', brand: 'barata', kind: 'binder', place: 'floor', price: 200, rattle: true, wear: 1.5, features: 'Espiral' },
   // All-in-one (heavy duty, big floor machines like office copiers): prints from the PC, scans to a USB, copies in color and B/N. One job at
   // a time. `also`: what it counts as. maxSize: the biggest original its glass takes.
   'multi-epzon': {
-    name: 'Multifuncional Epzon', brand: 'Epzon', kind: 'multi', also: ['printer', 'scanner', 'copier'], place: 'floor', price: 4500,
+    name: 'Multifuncional Epzon', brand: 'Epzon', kind: 'multi', also: ['printer', 'scanner', 'copier'], place: 'floor', price: 3200,
     shake: 0.2, speed: 1.4, color: true, duplex: false, maxSize: 'carta', wear: 0.3, features: 'Todo en uno, carta',
   },
   'multi-kanon': {
-    name: 'Multifuncional Kanon Pro', brand: 'Kanon Pro', kind: 'multi', also: ['printer', 'scanner', 'copier'], place: 'floor', price: 8500,
+    name: 'Multifuncional Kanon Pro', brand: 'Kanon Pro', kind: 'multi', also: ['printer', 'scanner', 'copier'], place: 'floor', price: 6000,
     shake: 0, speed: 2, color: true, duplex: true, wear: 0.25, features: 'Todo en uno, oficio',
   },
-  empastadora: { name: 'Empastadora', kind: 'hardcover', place: 'floor', price: 6000, wear: 0.35, features: 'Pasta dura' },
+  empastadora: { name: 'Empastadora', kind: 'hardcover', place: 'floor', price: 3500, wear: 0.35, features: 'Pasta dura' },
   // An internet compu for customers (the ciber): desk and chair (two tiles) in the customer
   // area, turned toward the wall it's against (data/ciber.js). Managed from the PC (minigames/ciberControl.js).
-  ciber: { name: 'Compu de ciber', kind: 'ciber', place: 'ciber', price: 2500, features: 'Para alquilar' },
+  ciber: { name: 'Compu de ciber', kind: 'ciber', place: 'ciber', price: 1500, features: 'Para alquilar' },
   // A counter section: placed on the floor, it holds one table machine on top.
   mueble: { name: 'Mueble', kind: 'counter', place: 'floor', price: 500, features: 'Más espacio' },
 
@@ -65,7 +71,7 @@ export const WARN_AT = 70
 export const STRIKES_TO_BREAK = 3
 export const MIN_WEAR_TO_SERVICE = 20 // below this, maintenance isn't needed yet
 export const REPAIR_HOURS = 2 // game hours for the técnico to arrive
-export const repairCost = (type) => Math.max(300, Math.round(MACHINES[type].price * 0.25))
+export const repairCost = (type) => (MACHINES[type].price ? Math.max(50, Math.round(MACHINES[type].price * 0.25)) : 100)
 // Maintenance tasks by kind of machine (see minigames/maintenance.js).
 export const MAINTENANCE_TASKS = {
   copier: ['wipe', 'toner', 'jam'],

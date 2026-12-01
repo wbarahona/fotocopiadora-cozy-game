@@ -3,6 +3,8 @@
 // and push that edge down into the binder's slot, pull the lever to punch, pull it out
 // (upright again, holes along the left edge), run the spiral along the holes, close.
 import { sfx } from '../audio/audio.js'
+import { brandLogo } from '../art/brands.js'
+import { drawSprite } from '../engine/sprite.js'
 import { fill, panel, button, buttonRect, contains, drawText, textWidth } from '../ui/draw.js'
 
 const HEIGHT = 300
@@ -19,7 +21,8 @@ const HINTS = {
   done: '¡Listo!',
 }
 
-export function createBindGame(screen, { pages, onDone }) {
+// model: the binder (the Chinese one has its logo on the front and rattles).
+export function createBindGame(screen, { pages, model, onDone }) {
   const W = screen.width
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const SHEET = { w: 80, h: 92 }
@@ -47,6 +50,8 @@ export function createBindGame(screen, { pages, onDone }) {
   let t = 0
   let time = 0
   let engaged = false // the spine is in the slot: the pages only slide up and down
+  const logo = brandLogo(model?.brand)
+  let rattle = 0 // seconds left shaking after punching
   let shake = 0 // the spiral says no until it's its turn
   let closeBtn = null
 
@@ -118,6 +123,7 @@ export function createBindGame(screen, { pages, onDone }) {
           holes = true
           step = 'remove'
           sfx('punch')
+          if (model?.rattle) rattle = 0.5
         }
         lev = 0
       } else if (drag.what === 'spiral') {
@@ -141,6 +147,7 @@ export function createBindGame(screen, { pages, onDone }) {
   function update(dt) {
     time += dt
     shake = Math.max(0, shake - dt)
+    rattle = Math.max(0, rattle - dt)
     if (step === 'done' && (t += dt) > 0.7) {
       step = 'finished'
       onDone()
@@ -194,11 +201,16 @@ export function createBindGame(screen, { pages, onDone }) {
     fill(ctx, 0, oy + 140, W, 2, 'l')
 
     // Binder machine: the slot on top (blinking while it waits for the pages) and the lever.
-    panel(ctx, machine.x, machine.y + 10, machine.w, machine.h - 10, 'K')
+    ctx.save()
+    ctx.translate(Math.round(Math.sin(rattle * 60) * 2), 0)
+    panel(ctx, machine.x, machine.y + 10, machine.w, machine.h - 10, model?.rattle ? 'd' : 'K')
+    if (logo) drawSprite(ctx, logo, machine.x + Math.floor((machine.w - logo[0].length) / 2), machine.y + 28)
     fill(ctx, machine.x + 1, machine.y + 4, machine.w - 2, 8, 'g')
     fill(ctx, slot.x, slot.y, slot.w, slot.h, step === 'insert' && Math.floor(time * 2.5) % 2 ? 'y' : 'k')
     fill(ctx, lever.x + 6, lever.y + lev * 30, 4, 30 - lev * 30 + 6, 'g')
     panel(ctx, lever.x, lever.y + lev * 30 - 4, lever.w, 8, step === 'punch' && Math.floor(time * 2.5) % 2 ? 'y' : 'r')
+
+    ctx.restore()
 
     // Pages over the machine; what's inside the slot doesn't show.
     ctx.save()

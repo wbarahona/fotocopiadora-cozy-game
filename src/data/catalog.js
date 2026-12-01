@@ -66,7 +66,7 @@ export const ITEMS = [
   { id: 'crayolas', name: 'Crayolas', price: 45, start: 3, icon: ['crayons', 'y'], one: 'una caja de crayolas', many: '{n} cajas de crayolas', max: 2 },
   { id: 'calculadora', name: 'Calculadora', price: 180, icon: ['calculator', 'K'], one: 'una calculadora', many: '{n} calculadoras', max: 1 },
   // For the shop itself (not for sale to customers): one per machine maintenance.
-  { id: 'kit', name: 'Kit mantenimiento', price: 220, start: 1, icon: ['kit', 'r'], forShop: true },
+  { id: 'kit', name: 'Kit mantenimiento', price: 220, start: 4, icon: ['kit', 'r'], forShop: true },
 ]
 export const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]))
 

@@ -63,6 +63,56 @@ export const SCANNER = paint(16, 16, (g) => {
   g.px(13, 13, 'v')
 })
 
+// The Chinese line: yellowed plastic, patched up, a red sticker on everything.
+const COMPU_CHINA = paint(16, 16, (g) => {
+  g.box(1, 0, 13, 11, 'f') // a fat old tube monitor
+  g.rect(3, 2, 8, 6, 'N')
+  g.hline(4, 3, 3, 'V')
+  g.hline(4, 5, 5, 'V')
+  g.rect(12, 2, 1, 2, 'r')
+  g.rect(12, 6, 1, 3, 'F')
+  g.hline(2, 9, 11, 'e')
+  g.box(0, 12, 15, 4, 'e')
+  for (let x = 2; x < 13; x += 2) g.px(x, 13, 'F')
+})
+const printerChina = (state) =>
+  paint(16, 16, (g) => {
+    if (state !== 'idle') {
+      const top = state === 'ready' ? 0 : 3
+      g.box(4, top, 8, 7 - top, 'w')
+      g.hline(5, top + 2, 6, 'G')
+    }
+    g.box(0, 5, 16, 9, 'f')
+    g.hline(1, 6, 14, 'e')
+    g.rect(3, 8, 10, 2, 'K')
+    g.rect(1, 11, 3, 2, 'r') // sticker
+    g.rect(10, 5, 4, 2, 'G') // a piece of tape holding it together
+    g.px(13, 11, state === 'printing' ? 'v' : 'F')
+    g.box(2, 13, 12, 3, 'F')
+  })
+const PRINTER_CHINA = { idle: printerChina('idle'), printing: printerChina('printing'), ready: printerChina('ready') }
+const SCANNER_CHINA = paint(16, 16, (g) => {
+  g.box(0, 6, 16, 9, 'f')
+  g.box(0, 3, 15, 5, 'e') // a lid that doesn't quite close
+  g.hline(1, 4, 12, 'w')
+  g.rect(2, 9, 11, 2, 'C')
+  g.rect(12, 12, 3, 2, 'r')
+  g.hline(1, 13, 8, 'F')
+})
+const BINDER_CHINA = paint(16, 24, (g) => {
+  g.box(0, 9, 16, 7, 'd') // a crooked little table
+  g.hline(1, 10, 14, 'l')
+  g.rect(1, 16, 2, 8, 'D')
+  g.rect(13, 16, 2, 7, 'D')
+  g.box(2, 3, 12, 8, 'f')
+  g.hline(3, 4, 10, 'e')
+  g.rect(4, 7, 8, 2, 'k')
+  g.rect(3, 5, 2, 1, 'd') // rust
+  g.rect(10, 4, 3, 2, 'r')
+  g.line(13, 4, 15, 0, 'D')
+  g.px(15, 0, 'b')
+})
+
 // All-in-one machines (heavy duty, on the floor like office copiers): scanner lid on top, a
 // little control screen, the output tray on the side and paper drawers below.
 // Epzon (carta): light grey, two drawers. Kanon Pro (oficio): dark, taller, with a document
@@ -157,14 +207,15 @@ export const EMPASTADORA = paint(16, 26, (g) => {
 // Where each copier's light shows while it copies: the seam under its lid (sprite row), and
 // where finished pages come out of the ones that print (side: to the right, otherwise down).
 export const SCAN_SEAM = { 'copiadora-basica': 6, 'copiadora-kanon': 6, 'copiadora-rikoh': 6, 'multi-epzon': 7, 'multi-kanon': 7 }
-export const PAGE_OUT = { impresora: { x: 4, y: 9 }, 'multi-epzon': { x: 13, y: 11, side: true }, 'multi-kanon': { x: 13, y: 11, side: true } }
+export const PAGE_OUT = { 'impresora-china': { x: 4, y: 9 }, impresora: { x: 4, y: 9 }, 'multi-epzon': { x: 13, y: 11, side: true }, 'multi-kanon': { x: 13, y: 11, side: true } }
 
-const BY_TYPE = { computadora: PC, escaner: SCANNER, encuadernadora: BINDER, mueble: MUEBLE, empastadora: EMPASTADORA, 'multi-epzon': MULTI_EPZON, 'multi-kanon': MULTI_KANON }
+const BY_TYPE = { 'compu-china': COMPU_CHINA, 'escaner-chino': SCANNER_CHINA, 'encuadernadora-china': BINDER_CHINA, computadora: PC, escaner: SCANNER, encuadernadora: BINDER, mueble: MUEBLE, empastadora: EMPASTADORA, 'multi-epzon': MULTI_EPZON, 'multi-kanon': MULTI_KANON }
 // entry: optional, for decorations that change (plant days, mop held, the fan spinning).
 export const machineSprite = (type, status = 'idle', entry) => {
   if (MACHINES_DECOR.has(type)) return decorSprite(type, entry)
   if (type === 'ciber') return COMPU[entry?.x ? compuFacing(entry) : 'up']
   if (type === 'impresora') return PRINTER[status] ?? PRINTER.idle
+  if (type === 'impresora-china') return PRINTER_CHINA[status] ?? PRINTER_CHINA.idle
   if (type === 'plotter') return PLOTTER[status] ?? PLOTTER.idle
   return BY_TYPE[type] ?? MACHINE_SPRITES[type]
 }
