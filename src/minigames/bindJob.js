@@ -86,7 +86,7 @@ export function createBindGame(screen, { pages, model, onDone }) {
         // Upright pages are taller than turned ones: keep the finger on them.
         drag = { what: 'paper', ox: e.x - paper.x, oy: Math.min(e.y - paper.y, TURNED.h - 4) }
       }
-      else if (step === 'punch' && contains({ ...lever, y: lever.y + lev * 30 }, e.x, e.y)) drag = { what: 'lever', y0: e.y }
+      else if (step === 'punch' && contains({ ...lever, y: lever.y + lev * 30 - 4, h: lever.h + 4 }, e.x, e.y)) drag = { what: 'lever', y0: e.y }
       else if (!spiralOn && contains({ ...spiral, w: 12, h: SHEET.h }, e.x, e.y)) {
         if (step !== 'spiral') {
           shake = SHAKE
@@ -200,15 +200,15 @@ export function createBindGame(screen, { pages, model, onDone }) {
     fill(ctx, 0, oy + 140, W, 160, 'O') // table
     fill(ctx, 0, oy + 140, W, 2, 'l')
 
-    // Binder machine: the slot on top (blinking while it waits for the pages) and the lever.
+    // Binder machine: the slot on top and the lever.
     ctx.save()
     ctx.translate(Math.round(Math.sin(rattle * 60) * 2), 0)
     panel(ctx, machine.x, machine.y + 10, machine.w, machine.h - 10, model?.rattle ? 'd' : 'K')
     if (logo) drawSprite(ctx, logo, machine.x + Math.floor((machine.w - logo[0].length) / 2), machine.y + 28)
     fill(ctx, machine.x + 1, machine.y + 4, machine.w - 2, 8, 'g')
-    fill(ctx, slot.x, slot.y, slot.w, slot.h, step === 'insert' && Math.floor(time * 2.5) % 2 ? 'y' : 'k')
+    fill(ctx, slot.x, slot.y, slot.w, slot.h, 'k')
     fill(ctx, lever.x + 6, lever.y + lev * 30, 4, 30 - lev * 30 + 6, 'g')
-    panel(ctx, lever.x, lever.y + lev * 30 - 4, lever.w, 8, step === 'punch' && Math.floor(time * 2.5) % 2 ? 'y' : 'r')
+    panel(ctx, lever.x, lever.y + lev * 30 - 4, lever.w, 8, 'r')
 
     ctx.restore()
 
@@ -247,10 +247,29 @@ export function createBindGame(screen, { pages, model, onDone }) {
     }
   }
 
+  // What to touch now and where it goes (see guide.js).
+  function guide() {
+    const dragging = drag !== null
+    const pages = paperRect()
+    if (engaged) pages.h = lip - pages.y // only what sticks out of the slot
+    if (step === 'align') return { touch: [pages] }
+    if (step === 'covers') {
+      const left = [!front && coverHome.front, !back && coverHome.back].filter(Boolean)
+      return { touch: left, goal: [pages], dragging, over: dragging && contains(paperRect(), drag.x, drag.y) }
+    }
+    if (step === 'insert') return { touch: [pages], goal: [slot], dragging, over: engaged, arrow: 'down' }
+    if (step === 'punch') return { touch: [{ ...lever, y: lever.y + lev * 30 - 4, h: 8 }], goal: [{ ...lever, y: lever.y + 26, h: 8 }], dragging, over: lev > 0.8, arrow: 'down' }
+    if (step === 'remove') return { touch: [pages], goal: [{ ...home, ...SHEET }], dragging, over: !engaged, arrow: 'up' }
+    if (step === 'spiral') return { touch: [{ ...spiral, w: 12, h: SHEET.h }], goal: [{ ...spiralTarget(), w: 12, h: SHEET.h }], dragging, over: near(spiral, spiralTarget(), 14, 24) }
+    if (step === 'close') return { touch: closeBtn ? [closeBtn] : [] }
+    return { busy: true }
+  }
+
   return {
     pointer,
     update,
     draw,
+    guide,
     inspect: () => ({ step, paper, home, entry, inSlot, lip, engaged, shake, slot, machine, lever, spiral, spiralHome, spiralTarget: spiralTarget(), covers: coverHome, closeBtn }),
   }
 }

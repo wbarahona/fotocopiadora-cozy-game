@@ -1,6 +1,6 @@
 // Character prefab: collision-aware movement along a path, facing, walk animation, drawing.
 // The clerk and customers are all built from this.
-import { drawSprite } from '../engine/sprite.js'
+import { drawSprite, outlineOf } from '../engine/sprite.js'
 import { TILE } from '../world/room.js'
 import { findPath, closestReachable } from '../world/pathfinding.js'
 import { buildCharacter, FEET_Y } from '../art/characters/index.js'
@@ -168,6 +168,12 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
     pixel() {
       if (!move) return { px: x * TILE, py: y * TILE }
       return { px: (x + (move.tx - x) * move.t) * TILE, py: (y + (move.ty - y) * move.t) * TILE }
+    },
+
+    // The contour of the character as it's drawn now (color: a palette letter).
+    drawOutline(ctx, cam, color) {
+      const { px, py } = self.pixel()
+      drawSprite(ctx, outlineOf(frames[facing][0], color), Math.round(cam.x + px) - 2, Math.round(cam.y + py) + TILE - FEET_Y - 2)
     },
 
     draw(ctx, cam) {

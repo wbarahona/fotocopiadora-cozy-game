@@ -100,7 +100,6 @@ export function createScanGame(screen, { pages, model, time: clockText = '', onD
   }
 
   function drawScanner(ctx) {
-    const blink = Math.floor(time * 3) % 2
     panel(ctx, body.x, body.y, body.w, body.h, 'G')
     panel(ctx, glass.x - 2, glass.y - 2, glass.w + 4, glass.h + 4, 'K')
     fill(ctx, glass.x, glass.y, glass.w, glass.h, 'c')
@@ -121,7 +120,7 @@ export function createScanGame(screen, { pages, model, time: clockText = '', onD
       drawLidBrand(ctx, brand, { x: body.x + 4, y: hingeY, w: body.w - 8, h: lidH + 1 }, LID_MAX)
     }
     const hd = lidHandle()
-    panel(ctx, hd.x, hd.y + 4, hd.w, 8, (step === 'close' || step === 'open') && blink ? 'y' : 'K')
+    panel(ctx, hd.x, hd.y + 4, hd.w, 8, 'K')
     if (step !== 'scanning') return
     // The light sweeps under the lid and leaks around it.
     const lx = glass.x + Math.round((t / SCAN_TIME) * (glass.w - 8))
@@ -164,14 +163,13 @@ export function createScanGame(screen, { pages, model, time: clockText = '', onD
       fill(ctx, steps.x + 14, sy + 16, Math.round(76 * (t / SCAN_TIME)), 6, 'v')
     } else {
       scanBtn = buttonRect('Escanear', steps.x + 14, sy + 12, 76)
-      button(ctx, scanBtn, step === 'press' ? (Math.floor(time * 2.5) % 2 ? 'v' : 'V') : 'G')
+      button(ctx, scanBtn, step === 'press' ? 'v' : 'G')
     }
     drawStep(ctx, 3, 'Guardar', steps.y + 48, step === 'save')
     const u = usbFolder
-    const lit = step === 'save' && Math.floor(time * 2.5) % 2
     fill(ctx, u.x + 1, u.y + 1, 15, 6, 'k') // folder tab
     fill(ctx, u.x + 2, u.y + 2, 13, 5, 'Y')
-    panel(ctx, u.x, u.y + 5, u.w, u.h - 5, before || step === 'scanning' ? 'G' : lit ? 't' : 'y')
+    panel(ctx, u.x, u.y + 5, u.w, u.h - 5, before || step === 'scanning' ? 'G' : 'y')
     drawText(ctx, 'USB', u.x + Math.floor((u.w - textWidth('USB', { bold: true })) / 2), u.y + 12, 'k', { bold: true })
     drawTaskbar(ctx, monitor, { window: 'Escáner', time: clockText })
     if (step === 'save') drawPage(ctx, file, 1)
@@ -213,5 +211,21 @@ export function createScanGame(screen, { pages, model, time: clockText = '', onD
     if (drag?.what === 'paper') drawPaper(ctx)
   }
 
-  return { pointer, update, draw, inspect: () => ({ step, paper, home, glass, lid, lidHandle: lidHandle(), scanBtn, file, usbFolder }) }
+  // What to touch now and where it goes (see guide.js).
+  function guide() {
+    const dragging = drag !== null
+    const onGlass = contains(glass, paper.x + PAPER.w / 2, paper.y + PAPER.h / 2)
+    if (step === 'place') return { touch: [{ ...paper, ...PAPER }], goal: [{ ...corner, ...PAPER }], dragging, over: onGlass }
+    if (step === 'out') return { touch: [{ ...paper, ...PAPER }], goal: [{ ...home, ...PAPER }], dragging, over: !onGlass }
+    if (step === 'press') return { touch: scanBtn ? [scanBtn] : [] }
+    if (step === 'save') return { touch: [{ ...file, ...FILE }], goal: [usbFolder], dragging, over: contains(usbFolder, file.x + FILE.w / 2, file.y + FILE.h / 2) }
+    if (step === 'close' || step === 'open') {
+      const hd = lidHandle()
+      const closing = step === 'close'
+      return { touch: [{ ...hd, y: hd.y + 4, h: 8 }], goal: [{ ...hd, y: hingeY + (closing ? LID_MAX : 0) - 4, h: 8 }], dragging, over: closing === lid > 0.6, arrow: closing ? 'down' : 'up' }
+    }
+    return { busy: true }
+  }
+
+  return { pointer, update, draw, guide, inspect: () => ({ step, paper, home, glass, lid, lidHandle: lidHandle(), scanBtn, file, usbFolder }) }
 }

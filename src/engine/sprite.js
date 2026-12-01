@@ -85,6 +85,25 @@ export function drawSprite(ctx, grid, x, y, palette = PALETTE) {
   ctx.drawImage(bake(grid, palette), Math.round(x), Math.round(y))
 }
 
+// The contour of a sprite's drawing (a colored line around it, with a dark one outside), one
+// grid per sprite and color. It's 4 pixels bigger: draw it at (x - 2, y - 2).
+const outlines = new WeakMap()
+export function outlineOf(grid, color) {
+  let byColor = outlines.get(grid)
+  if (!byColor) outlines.set(grid, (byColor = {}))
+  if (byColor[color]) return byColor[color]
+  const h = grid.length, w = grid[0].length
+  const solid = (x, y) => grid[y]?.[x] !== undefined && grid[y][x] !== '.' && grid[y][x] !== 'x'
+  const near = (x, y, d) => {
+    for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) if (Math.abs(i) + Math.abs(j) <= d && solid(x + i, y + j)) return true
+    return false
+  }
+  return (byColor[color] = paint(w + 4, h + 4, (g) => {
+    for (let y = -2; y < h + 2; y++)
+      for (let x = -2; x < w + 2; x++) if (!solid(x, y)) g.px(x + 2, y + 2, near(x, y, 1) ? color : near(x, y, 2) ? 'k' : '.')
+  }))
+}
+
 // Same, scaled up by a whole number (still crisp: the canvas never smooths pixels).
 export function drawSpriteScaled(ctx, grid, x, y, scale, palette = PALETTE) {
   const canvas = bake(grid, palette)

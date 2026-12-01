@@ -36,6 +36,7 @@ export function createCoverGame(screen, { pages, color, onDone }) {
   let t = 0
   let time = 0
   let pressBtn = null
+  const gluePot = { x: glue.x - 2, y: glue.y - 6, w: glue.w + 4, h: glue.h + 14 } // pot and brush, as drawn
 
   const glueDone = () => glued.size >= book.h * 0.9
 
@@ -45,7 +46,7 @@ export function createCoverGame(screen, { pages, color, onDone }) {
         taps++
         sfx('tap')
         if (taps >= SQUARE_TAPS) step = 'glue'
-      } else if (step === 'glue' && contains(glue, e.x, e.y)) drag = { what: 'brush', x: e.x, y: e.y }
+      } else if (step === 'glue' && contains(gluePot, e.x, e.y)) drag = { what: 'brush', x: e.x, y: e.y }
       else if (step === 'cover') {
         const c = covers.find((c) => contains(c, e.x, e.y))
         if (c) drag = { what: 'cover', cover: c, x: e.x, y: e.y, ox: e.x - c.x, oy: e.y - c.y }
@@ -121,7 +122,6 @@ export function createCoverGame(screen, { pages, color, onDone }) {
       fill(ctx, spine.x, spine.y, spine.w, spine.h, 'G')
       ctx.fillStyle = '#f3d38a'
       for (const yy of glued) ctx.fillRect(spine.x, yy, spine.w, 1)
-      if (step === 'glue' && Math.floor(time * 2.5) % 2) fill(ctx, spine.x - 1, spine.y - 1, 1, spine.h + 2, 'y')
     }
 
     // Glue pot with its brush (or the brush in your hand).
@@ -133,7 +133,7 @@ export function createCoverGame(screen, { pages, color, onDone }) {
     fill(ctx, bx - 1, by + 14, 5, 4, 'u')
 
     // Gold stamp.
-    panel(ctx, stamp.x, stamp.y, stamp.w, stamp.h, step === 'foil' && Math.floor(time * 2.5) % 2 ? 'y' : 'Y')
+    panel(ctx, stamp.x, stamp.y, stamp.w, stamp.h, 'Y')
     fill(ctx, stamp.x + 6, stamp.y + 12, stamp.w - 12, 6, 'y')
     drawText(ctx, 'Oro', stamp.x + Math.floor((stamp.w - textWidth('Oro')) / 2), stamp.y + stamp.h + 2, 'w')
 
@@ -154,5 +154,16 @@ export function createCoverGame(screen, { pages, color, onDone }) {
     }
   }
 
-  return { pointer, update, draw, inspect: () => ({ step, book, spine, glue, covers, stamp, pressBtn, color }) }
+  // What to touch now and where it goes (see guide.js). Never which color: that's the hint's job.
+  function guide() {
+    const dragging = drag !== null
+    if (step === 'square') return { touch: [book] }
+    if (step === 'glue') return { touch: [gluePot], goal: [spine], dragging, over: dragging && Math.abs(drag.x - (spine.x + 3)) < 10 }
+    if (step === 'cover') return { touch: covers, goal: [{ x: spine.x, y: book.y - 2, w: book.w + 10, h: book.h + 4 }], dragging, over: dragging && contains({ x: book.x - 10, y: book.y - 10, w: book.w + 20, h: book.h + 20 }, drag.x, drag.y) }
+    if (step === 'foil') return { touch: [stamp] }
+    if (step === 'press') return { touch: pressBtn ? [pressBtn] : [] }
+    return { busy: true }
+  }
+
+  return { pointer, update, draw, guide, inspect: () => ({ step, book, spine, glue, covers, stamp, pressBtn, color }) }
 }

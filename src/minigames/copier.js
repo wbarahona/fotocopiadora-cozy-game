@@ -262,8 +262,7 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
       drawLidBrand(ctx, model.brand, { x: bx + 10, y: hingeY, w: body.w - 20, h: lidH + 1 }, LID_MAX)
     }
     const hd = lidHandle()
-    const canDragLid = step === 'close' || step === 'open'
-    panel(ctx, hd.x + shake, hd.y + 4, hd.w, 8, canDragLid && Math.floor(time * 3) % 2 ? 'y' : 'K')
+    panel(ctx, hd.x + shake, hd.y + 4, hd.w, 8, 'K')
 
     // Scan light: a bright bar sweeps under the glass; light leaks around the closed lid.
     if (scanning) {
@@ -287,8 +286,7 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
     drawText(ctx, `${color ? 'COLOR' : 'NEGRO'}${twoSided ? ' 2 CARAS' : ''}`, bx + 15, oy + 168, color ? 'y' : 'G')
     panel(ctx, bx + 102, oy + 160, 6, 6, scanning && Math.floor(time * 10) % 2 ? 'y' : 'g')
     const down = pressed > 0 ? 1 : 0
-    const ready = step === 'press'
-    panel(ctx, button.x + shake, button.y + down, button.w, button.h - down, ready && Math.floor(time * 3) % 2 ? 'v' : 'V')
+    panel(ctx, button.x + shake, button.y + down, button.w, button.h - down, 'V')
     fill(ctx, button.x + shake + 3, button.y + down + 3, button.w - 6, 3, 'v')
 
     // Output tray with the copies.
@@ -309,5 +307,21 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
     if (dragging) drawOriginal(ctx, paper.x, paper.y, 'front')
   }
 
-  return { pointer, update, draw }
+  // What to touch now and where it goes (see guide.js).
+  function guide() {
+    if (move || flipT) return { busy: true }
+    const dragging = drag !== null
+    const onPaper = { ...paper, ...paperSize }
+    if (step === 'place') return { touch: [onPaper], goal: [{ ...corner, ...paperSize }], dragging, over: contains(glass, paper.x + paperSize.w / 2, paper.y + paperSize.h / 2) }
+    if (step === 'flip') return { touch: [onPaper] }
+    if (step === 'press') return { touch: [button] }
+    if (step === 'close' || step === 'open') {
+      const hd = lidHandle()
+      const closing = step === 'close'
+      return { touch: [{ ...hd, y: hd.y + 4, h: 8 }], goal: [{ ...hd, y: hingeY + (closing ? LID_MAX : 0) - 4, h: 8 }], dragging, over: closing === lid > 0.6, arrow: closing ? 'down' : 'up' }
+    }
+    return { busy: true }
+  }
+
+  return { pointer, update, draw, guide, inspect: () => ({ step, paper, paperSize, corner, button, lid, lidHandle: lidHandle() }) }
 }

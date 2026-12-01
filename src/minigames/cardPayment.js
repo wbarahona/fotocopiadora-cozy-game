@@ -212,15 +212,6 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone }) {
           drawText(ctx, label, kx + Math.floor((KEY.w - textWidth(label)) / 2), ky + 2, 'K')
         }
       }
-    // The green key blinks while it's waiting for you.
-    if (step === 'type' && typed && Math.floor(time * 3) % 2) {
-      const g = at(green)
-      fill(ctx, g.x - 2, g.y - 2, g.w + 4, 1, 'w')
-      fill(ctx, g.x - 2, g.y + g.h + 1, g.w + 4, 1, 'w')
-      fill(ctx, g.x - 2, g.y - 2, 1, g.h + 4, 'w')
-      fill(ctx, g.x + g.w + 1, g.y - 2, 1, g.h + 4, 'w')
-    }
-
     // The customer's card comes in from the right to the NFC spot, then goes away.
     if (step === 'card' || step === 'processing' || step === 'approved') {
       const k = step === 'card' ? Math.min(1, t / CARD_TIME) : 1
@@ -252,5 +243,12 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone }) {
     }
   }
 
-  return { pointer, update, draw, inspect: () => ({ step, green, amount, typed, charged, fee, angry, keyRects, slide: slideOffset() }) }
+  // What to touch now (see guide.js): the digits, then the green key too. Never which digits.
+  function guide() {
+    if (step !== 'type' || time < SLIDE_IN) return { busy: true }
+    const pad = { x: keys.x, y: keys.y, w: 3 * KEY.w + 2 * KEY.gx, h: 4 * KEY.h + 3 * KEY.gy }
+    return { touch: [typed ? green : pad] }
+  }
+
+  return { pointer, update, draw, guide, inspect: () => ({ step, green, amount, typed, charged, fee, angry, keyRects, slide: slideOffset() }) }
 }

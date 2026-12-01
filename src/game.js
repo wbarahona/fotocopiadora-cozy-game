@@ -41,6 +41,7 @@ import { createBindGame } from './minigames/bindJob.js'
 import { createCoverGame } from './minigames/coverJob.js'
 import { createPlotGame } from './minigames/plotJob.js'
 import { createMaintenanceGame } from './minigames/maintenance.js'
+import { drawGuide, helpOn, flashOn } from './minigames/guide.js'
 import { createTestMode } from './dev/testMode.js'
 import { createConfirm } from './ui/confirm.js'
 import { createTickets } from './ui/tickets.js'
@@ -49,7 +50,7 @@ import { createSpeech } from './entities/speech.js'
 import { tecnicoLook, withCarriedBox } from './entities/deliveryMan.js'
 import { createCharacter } from './entities/character.js'
 import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, CARD_ASK, CARD_OK, DIRTY_LINES, UNDERCHARGED, CLERK_MAJE } from './data/dialogue.js'
-import { drawSprite } from './engine/sprite.js'
+import { drawSprite, outlineOf } from './engine/sprite.js'
 import { caseGoods, shelfBoxes, SHELF_BOXES, GLASS_TOP, GLASS_TOP_SHINE, GLASS_FRONT, GLASS_FRONT_SHINE } from './art/caseGoods.js'
 import { CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
 import { PALETTE } from './art/palette.js'
@@ -695,18 +696,50 @@ export function createGame(screen, input, options = {}) {
 
   let chipJob = null // the last tapped chip's job
 
+  // The machine a job starts at (undefined if it's busy).
+  function machineFor(job) {
+    const want = job.customer.request
+    if (job.kind === 'copy') return machines.working('copier').find((e) => e.status === 'idle' && fitsCopy(MACHINES[e.type], want))
+    if (job.kind === 'print' || job.kind === 'plot' || job.kind === 'ciber') return best('pc')
+    if (job.kind === 'scan') return best('scanner')
+    if (job.kind === 'bind') return best('binder')
+    if (job.kind === 'cover') return machines.working('hardcover').find((e) => e.status === 'idle')
+  }
+
+  // Who and what needs the clerk now, with a flashing contour: yellow for the machine a ticket
+  // goes to and whoever is waiting, green for who gets the finished job in his hands.
+  function guideTargets() {
+    if (!helpOn() || test?.on || clock.over && !characters.some((c) => c.request) || signTrip || card.visible || cardPayment || !canSwitchView() || menu.open) return { entries: [], people: [] }
+    const entries = new Set()
+    const people = []
+    for (const j of jobs) {
+      if (j.status === 'held') people.push([j.customer, 'x'])
+      else if (j.status === 'todo') entries.add(machineFor(j))
+      else if (j.status === 'ready' || j.status === 'queued') entries.add(shop.machines.find((e) => e.job === j))
+    }
+    entries.delete(undefined)
+    for (const c of characters) if (c.state === 'waiting' || c.state === 'toPay') people.push([c, 'y'])
+    return { entries: [...entries], people }
+  }
+
+  function drawShopGuide(ctx, cam) {
+    if (!flashOn(time)) return
+    const { entries, people } = guideTargets()
+    for (const e of entries) {
+      const o = machines.objectOf(e)
+      const { x, y } = room.objectPixel(o, cam)
+      drawSprite(ctx, outlineOf(room.spriteOf(o), 'y'), x - 2, y - 2)
+    }
+    for (const [c, color] of people) c.drawOutline(ctx, cam, color)
+  }
+
   // Tapping a chip: send the clerk where that job needs him next.
   function goToJob(job) {
     chipJob = job
     if (job.status === 'held') return helpCustomer(job.customer)
     const at = (entry) => entry && clerk.goTo(room.accessTiles(machines.objectOf(entry)), () => onInteract(clerk, machines.objectOf(entry)))
     if (job.status !== 'todo') return at(shop.machines.find((e) => e.job === job))
-    const want = job.customer.request
-    if (job.kind === 'copy') at(machines.working('copier').find((e) => e.status === 'idle' && fitsCopy(MACHINES[e.type], want)))
-    else if (job.kind === 'print' || job.kind === 'plot' || job.kind === 'ciber') at(best('pc'))
-    else if (job.kind === 'scan') at(best('scanner'))
-    else if (job.kind === 'bind') at(best('binder'))
-    else if (job.kind === 'cover') at(machines.working('hardcover').find((e) => e.status === 'idle'))
+    at(machineFor(job))
   }
 
   // ---- Wear, maintenance, repairs --------------------------------------------
@@ -1661,7 +1694,11 @@ export function createGame(screen, input, options = {}) {
   function render() {
     const { ctx, width, height } = screen
     clearButtons()
-    if (minigame) return minigame.draw(ctx)
+    if (minigame) {
+      minigame.draw(ctx)
+      drawGuide(ctx, minigame.guide?.(), time)
+      return
+    }
     if (view === 'street') {
       street.draw(ctx, { topMin: BAR_H + 1 })
       hud.draw(ctx)
@@ -1710,6 +1747,7 @@ export function createGame(screen, input, options = {}) {
     drawMachineStatus(ctx, cam)
     drawHeld(ctx, cam)
     drawChores(ctx, cam)
+    drawShopGuide(ctx, cam)
     for (const f of floaters) {
       const k = 1 - f.t / 1.4
       const w = textWidth(f.text, { bold: true })
@@ -1738,7 +1776,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ giftCard, ciber, room, world, test, pick: (x, y) => pickAt(x, y), chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ guideTargets, giftCard, ciber, room, world, test, pick: (x, y) => pickAt(x, y), chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 

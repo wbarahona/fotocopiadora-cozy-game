@@ -118,7 +118,6 @@ export function createMaintenanceGame(screen, { tasks, name, onDone }) {
     drawText(ctx, name, Math.floor((W - textWidth(name, { bold: true })) / 2), oy + 4, 'G', { bold: true })
     const hint = HINTS[step] ?? ''
     drawText(ctx, hint, Math.floor((W - textWidth(hint)) / 2), oy + 16, 'w')
-    const blink = Math.floor(time * 2.5) % 2
 
     // Trash bin (used by toner and chad).
     if (step === 'tonerOut' || step === 'chad') {
@@ -141,7 +140,6 @@ export function createMaintenanceGame(screen, { tasks, name, onDone }) {
     if (step === 'tonerOut' || step === 'tonerIn') {
       panel(ctx, slot.x - 6, slot.y - 6, slot.w + 12, slot.h + 12, 'G')
       fill(ctx, slot.x, slot.y, slot.w, slot.h, 'k')
-      if (step === 'tonerIn' && blink) fill(ctx, slot.x, slot.y - 2, slot.w, 1, 'y')
       if (oldCart) {
         panel(ctx, oldCart.x, oldCart.y, CART.w, CART.h, 'K')
         fill(ctx, oldCart.x + 4, oldCart.y + 4, 20, 3, 'D') // dusty
@@ -159,7 +157,6 @@ export function createMaintenanceGame(screen, { tasks, name, onDone }) {
       // the crumpled sheet, pulled down as you drag
       const sy = rollers.y + rollers.h - 2 + jamPull
       for (let i = 0; i < 5; i++) fill(ctx, rollers.x + 24 + (i % 2) * 3, sy - 20 + i * 12, rollers.w - 54, 12, i % 2 ? 'G' : 'w')
-      if (blink) fill(ctx, rollers.x + 24, sy + 42, rollers.w - 50, 1, 'y')
     }
 
     if (step === 'chad') {
@@ -168,5 +165,23 @@ export function createMaintenanceGame(screen, { tasks, name, onDone }) {
     }
   }
 
-  return { pointer, update, draw, inspect: () => ({ step, glass, spots, slot, bin, oldCart, newCart, rollers, tray, CART, TRAY }) }
+  // What to touch now and where it goes (see guide.js).
+  function guide() {
+    const dragging = drag !== null
+    const inBin = (p, size) => contains(bin, p.x + size.w / 2, p.y + size.h / 2)
+    if (step === 'wipe') {
+      const left = spots.map((s) => ({ x: s.x - 5, y: s.y - 5, w: 10, h: 10 }))
+      return { touch: left, goal: dragging ? left : [], dragging }
+    }
+    if (step === 'tonerOut') return { touch: [{ ...oldCart, ...CART }], goal: [bin], dragging, over: inBin(oldCart, CART) || oldCart.y > slot.y + 50 }
+    if (step === 'tonerIn') return { touch: [{ ...newCart, ...CART }], goal: [slot], dragging, over: contains(slot, newCart.x + CART.w / 2, newCart.y + CART.h / 2) }
+    if (step === 'jam') {
+      const top = rollers.y + rollers.h
+      return { touch: [{ x: rollers.x + 24, y: top + 1, w: rollers.w - 51, h: 37 + jamPull }], goal: [{ x: rollers.x + 24, y: top + 100, w: rollers.w - 51, h: 8 }], dragging, over: jamPull > 60, arrow: 'down' }
+    }
+    if (step === 'chad') return { touch: [{ ...tray, ...TRAY }], goal: [bin], dragging, over: inBin(tray, TRAY) }
+    return { busy: true }
+  }
+
+  return { pointer, update, draw, guide, inspect: () => ({ step, glass, spots, slot, bin, oldCart, newCart, rollers, tray, CART, TRAY }) }
 }

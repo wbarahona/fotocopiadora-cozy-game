@@ -40,6 +40,13 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
   const no = { ...yes, x: ask.x + ask.w - 68, label: 'No' }
   const at = (id) => compus().find((c) => c.id === id)
 
+  // The row the dragged card is over: where its middle is, or else where the finger is.
+  const rowUnder = (d) => {
+    const find = (x, y) => compus().findIndex((_, n) => contains(rowRect(n), x, y))
+    const i = find(d.x + CARD.w / 2, d.y + CARD.h / 2)
+    return i >= 0 ? i : find(d.x + d.ox, d.y + d.oy)
+  }
+
   function pointer(e) {
     if (closed) return
     const rows = compus()
@@ -70,7 +77,8 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
       } else if (next && contains({ ...cardHome, ...CARD }, e.x, e.y)) drag = { id: next.id, ox: e.x - cardHome.x, oy: e.y - cardHome.y, ...cardHome }
     } else if (e.type === 'move' && drag) Object.assign(drag, { x: e.x - drag.ox, y: e.y - drag.oy })
     else if (e.type === 'up' && drag) {
-      const i = rows.findIndex((_, n) => contains(rowRect(n), e.x, e.y))
+      Object.assign(drag, { x: e.x - drag.ox, y: e.y - drag.oy }) // a quick flick may end without a last move
+      const i = rowUnder(drag)
       const id = drag.id
       drag = null
       if (i < 0) return
@@ -98,8 +106,7 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
     rows.forEach((c, i) => {
       const r = rowRect(i)
       const dx = shake > 0 ? Math.round(Math.sin(shake * 60) * 2) : 0
-      const blink = (drag || queue.length) && c.status === 'libre' && Math.floor(time * 3) % 2
-      panel(ctx, r.x + dx, r.y, r.w, r.h, i === selected ? 't' : blink ? 'x' : 'f', i === selected ? 'b' : 'g')
+      panel(ctx, r.x + dx, r.y, r.w, r.h, i === selected ? 't' : 'f', i === selected ? 'b' : 'g')
       fill(ctx, r.x + dx + 3, r.y + 4, 5, 5, STATUS[c.status])
       drawText(ctx, `Compu ${i + 1}`, r.x + dx + 11, r.y + 1, 'k')
       const label = c.status === 'activa' ? `${Math.ceil(c.left)} min` : { libre: 'Libre', camina: 'Ya llega', fin: 'Debe', cortada: 'Cortada' }[c.status]
@@ -141,9 +148,20 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
     button(ctx, no, 'g')
   }
 
+  // What to touch now and where it goes (see guide.js). It never points at a necio.
+  function guide() {
+    if (closed) return { busy: true }
+    if (confirm !== null && at(confirm)?.status === 'activa') return { touch: [yes, no] }
+    const free = compus().flatMap((c, i) => (c.status === 'libre' ? [rowRect(i)] : []))
+    if (waiting().length && free.length)
+      return { touch: [{ ...(drag ?? cardHome), ...CARD }], goal: free, dragging: drag !== null, over: drag !== null && compus()[rowUnder(drag)]?.status === 'libre' }
+    return { touch: [closeBtn] }
+  }
+
   return {
     pointer,
     draw,
+    guide,
     update(dt) {
       time += dt
       shake = Math.max(0, shake - dt)

@@ -12,6 +12,7 @@ export function createPcBoot(screen, { onDone }) {
   let done = false
   return {
     pointer() {},
+    guide: () => ({ busy: true }),
     update(dt) {
       t += dt
       if (t < BOOT_TIME || done) return

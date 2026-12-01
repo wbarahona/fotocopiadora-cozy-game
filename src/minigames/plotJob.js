@@ -47,7 +47,8 @@ export function createPlotGame(screen, { kind, qty, mode = 'full', onDone }) {
       else if (step === 'roll' && contains({ x: sheetX, y: sheetTop, w: sheetW, h: sheet + 10 }, e.x, e.y)) drag = { what: 'sheet', y0: e.y, start: rolled }
     } else if (e.type === 'move' && drag) {
       if (drag.what === 'roll') roll = { x: e.x - drag.ox, y: e.y - drag.oy }
-      else rolled = Math.min(1, Math.max(drag.start, drag.start + (drag.y0 - e.y) / SHEET_MAX))
+      // Wherever you grab it, pulling it up to the holder (or a good pull) rolls it all.
+      else rolled = Math.min(1, Math.max(drag.start, drag.start + ((1 - drag.start) * (drag.y0 - e.y)) / Math.min(60, Math.max(30, drag.y0 - sheetTop - 5))))
     } else if (e.type === 'up' && drag) {
       if (drag.what === 'roll') {
         if (Math.abs(roll.y - holder.y) < 24) {
@@ -118,10 +119,18 @@ export function createPlotGame(screen, { kind, qty, mode = 'full', onDone }) {
         for (let x = 10; x < sheetW - 12; x += 22) if (out > 60) fill(ctx, sheetX + x, sy + 46, 8, 10, ['y', 'b', 'v', 'P'][(x / 22) % 4 | 0])
       }
       fill(ctx, sheetX, sy + out - 1, sheetW, 1, 'G')
-      if (step === 'roll' && Math.floor(time * 2.5) % 2) fill(ctx, sheetX, sy + out, sheetW, 2, 'y')
     }
 
   }
 
-  return { pointer, update, draw, inspect: () => ({ step, roll, holder, printBtn, sheetTop, sheetX, sheetW }) }
+  // What to touch now and where it goes (see guide.js).
+  function guide() {
+    const dragging = drag !== null
+    if (step === 'load') return { touch: [{ ...roll, ...ROLL }], goal: [holder], dragging, over: Math.abs(roll.y - holder.y) < 24 }
+    if (step === 'press') return { touch: printBtn ? [printBtn] : [] }
+    if (step === 'roll') return { touch: [{ x: sheetX, y: sheetTop, w: sheetW, h: Math.max(10, Math.round(sheet * (1 - rolled))) }], goal: [{ x: sheetX, y: sheetTop, w: sheetW, h: 10 }], dragging, over: rolled > 0.9, arrow: 'up' }
+    return { busy: true }
+  }
+
+  return { pointer, update, draw, guide, inspect: () => ({ step, roll, holder, printBtn, sheetTop, sheetX, sheetW }) }
 }

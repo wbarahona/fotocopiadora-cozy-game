@@ -1,6 +1,7 @@
-// Menu button (☰, bottom right) and its panel: Inventario, Surtir, Bodega, Salvar, Salir.
+// Menu button (☰, bottom right) and its panel: Inventario, Surtir, Bodega, Salvar, Ayudas, Sonido, Salir.
 // Time stops while it's open.
 import { panel, fill, button, buttonRect, contains, drawText } from './draw.js'
+import { helpOn, setHelp } from '../minigames/guide.js'
 import { getAudio, sfx } from '../audio/audio.js'
 
 const ITEMS = [
@@ -8,6 +9,7 @@ const ITEMS = [
   { id: 'surtir', label: 'Surtir', color: 'v' },
   { id: 'bodega', label: 'Bodega', color: 'O' },
   { id: 'salvar', label: 'Salvar', color: 'B' },
+  { id: 'ayudas', label: 'Ayudas', color: 'K' }, // the flashing contours (minigames/guide.js)
   { id: 'sonido', label: 'Sonido', color: 'K' },
   { id: 'salir', label: 'Salir', color: 'r' },
 ]
@@ -78,6 +80,10 @@ export function createMenu(screen) {
         sound = true
         return 'consumed'
       }
+      if (hit?.id === 'ayudas') {
+        setHelp(!helpOn())
+        return 'consumed'
+      }
       open = false // any other tap closes it
       return hit ? hit.id : 'consumed'
     },
@@ -100,7 +106,7 @@ export function createMenu(screen) {
       const y = r.y - h - 3
       panel(ctx, x, y, w, h, 'w')
       ITEMS.forEach((item, i) => {
-        const b = buttonRect(item.label, x + 4, y + 4 + i * 18, w - 8)
+        const b = buttonRect(item.id === 'ayudas' ? `Ayudas: ${helpOn() ? 'Sí' : 'No'}` : item.label, x + 4, y + 4 + i * 18, w - 8)
         button(ctx, b, item.color)
         hits.push({ rect: b, id: item.id })
       })

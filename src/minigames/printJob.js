@@ -34,17 +34,19 @@ export function createPrintGame(screen, { file, pages, color, device = 'Impresor
   let back = null // usb sliding home { from, t }
   let time = 0
 
+  const usbTouch = () => ({ x: usb.x - 3, y: usb.y - 6, w: USB.w + 6, h: USB.h + 9 }) // with its plug, and some room for the finger
+  const atPort = () => Math.abs(usb.x + USB.w / 2 - (port.x + port.w / 2)) < 14 && Math.abs(usb.y - port.y) < 16
+
   function pointer(e) {
     if (e.type === 'down') {
-      if (step === 'usb' && contains({ ...usb, ...USB }, e.x, e.y)) drag = { ox: e.x - usb.x, oy: e.y - usb.y }
+      if (step === 'usb' && contains(usbTouch(), e.x, e.y)) drag = { ox: e.x - usb.x, oy: e.y - usb.y }
       else if (step === 'file' && contains(fileIcon, e.x, e.y)) step = 'print'
       else if (step === 'print' && printBtn && contains(printBtn, e.x, e.y)) step = 'sending'
     } else if (e.type === 'move' && drag) {
       usb = { x: e.x - drag.ox, y: e.y - drag.oy }
     } else if (e.type === 'up' && drag) {
       drag = null
-      const tip = { x: usb.x + USB.w / 2, y: usb.y }
-      if (Math.abs(tip.x - (port.x + port.w / 2)) < 14 && Math.abs(tip.y - port.y) < 16) {
+      if (atPort()) {
         usb = { x: port.x - 2, y: port.y - 1 } // plugged in: the plug is inside, the plastic flush against the port (only its top rim shows)
         step = 'file'
       } else back = { from: { ...usb }, t: 0 }
@@ -76,7 +78,6 @@ export function createPrintGame(screen, { file, pages, color, device = 'Impresor
     fill(ctx, W - 50, oy + 148, 24, 2, 'g')
     panel(ctx, port.x - 2, port.y - 2, port.w + 4, port.h + 4, 'g')
     fill(ctx, port.x, port.y, port.w, port.h, 'k')
-    if (step === 'usb' && Math.floor(time * 2.5) % 2) fill(ctx, port.x - 3, port.y - 3, port.w + 6, 1, 'y')
     // Keyboard.
     panel(ctx, 20, oy + 160, 100, 22, 'G')
     for (let r = 0; r < 3; r++) for (let c = 0; c < 12; c++) fill(ctx, 24 + c * 8, oy + 163 + r * 6, 6, 4, 'g')
@@ -96,7 +97,6 @@ export function createPrintGame(screen, { file, pages, color, device = 'Impresor
       fill(ctx, fileIcon.x + 9, fileIcon.y + 6, 12, 3, color ? 'r' : 'b')
       for (let i = 0; i < 3; i++) fill(ctx, fileIcon.x + 9, fileIcon.y + 12 + i * 3, 10, 1, 'G')
       drawText(ctx, file, fileIcon.x + fileIcon.w + 4, fileIcon.y + 10, 'k')
-      if (step === 'file' && Math.floor(time * 2.5) % 2) fill(ctx, fileIcon.x, fileIcon.y, fileIcon.w, 1, 'y')
     }
     if (step === 'print' || step === 'sending' || step === 'done') {
       // Print dialog.
@@ -123,5 +123,14 @@ export function createPrintGame(screen, { file, pages, color, device = 'Impresor
     fill(ctx, usb.x + 2, usb.y + 4, USB.w - 4, 2, 'c')
   }
 
-  return { pointer, update, draw, inspect: () => ({ step, port, usb, fileIcon, printBtn }) }
+  // What to touch now and where it goes (see guide.js).
+  function guide() {
+    if (back) return { busy: true }
+    if (step === 'usb') return { touch: [usbTouch()], goal: [{ x: port.x - 2, y: port.y - 2, w: port.w + 4, h: port.h + 4 }], dragging: drag !== null, over: atPort() }
+    if (step === 'file') return { touch: [fileIcon] }
+    if (step === 'print') return { touch: printBtn ? [printBtn] : [] }
+    return { busy: true }
+  }
+
+  return { pointer, update, draw, guide, inspect: () => ({ step, port, usb, fileIcon, printBtn }) }
 }
