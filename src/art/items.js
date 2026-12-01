@@ -237,6 +237,12 @@ export const JOB_ICONS = {
     g.box(1, 0, 7, 8, 'w')
     for (let y = 1; y < 8; y += 2) g.px(0, y, 'b')
   }),
+  ciber: paint(8, 8, (g) => {
+    g.box(0, 0, 8, 6, 'K')
+    g.rect(1, 1, 6, 4, 'c')
+    g.hline(2, 7, 4, 'k')
+    g.rect(3, 6, 2, 1, 'k')
+  }),
   plot: paint(8, 8, (g) => {
     g.box(0, 2, 8, 4, 'B')
     g.disc(1, 4, 1, 'w')

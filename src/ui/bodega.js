@@ -3,6 +3,7 @@
 // select a stored one to sell it (after confirming). Time stops while it's open.
 import { panel, fill, button, buttonRect, contains, drawText, textWidth } from './draw.js'
 import { drawSprite } from '../engine/sprite.js'
+import { chairOf } from '../data/ciber.js'
 import { MACHINES } from '../data/machines.js'
 import { machineSprite } from '../art/machines.js'
 import { PALETTE } from '../art/palette.js'
@@ -112,6 +113,7 @@ export function createBodega(screen, { shop, api }) {
         const h = hits.find((h) => contains(h.rect, e.x, e.y))
         if (h?.action === 'close') return void (open = false)
         if (h?.action === 'expand') return void (collapsed = false)
+        if (h?.action === 'shrink') return void (collapsed = true)
         if (h?.action === 'sell') return void (confirm = selected)
         if (h?.action === 'prev') return void page--
         if (h?.action === 'next') return void page++
@@ -147,7 +149,9 @@ export function createBodega(screen, { shop, api }) {
       // Where a dragged machine would go: green if allowed, red if not.
       if (drag && !onPanel(drag.y)) {
         const t = api.toTile(drag.x, drag.y)
-        const sprite = machineSprite(drag.entry.type, 'idle', drag.entry)
+        // A compu turns toward the wall it's being put against.
+        const isCompu = MACHINES[drag.entry.type].place === 'ciber'
+        const sprite = machineSprite(drag.entry.type, 'idle', isCompu ? { x: t?.tx, y: t?.ty } : drag.entry)
         if (t) {
           const ok = api.machines.canPlace(drag.entry.type, t.tx, t.ty)
           const lift = MACHINES[drag.entry.type].place === 'table' ? 9 : 0
@@ -156,6 +160,10 @@ export function createBodega(screen, { shop, api }) {
           ctx.globalAlpha = 0.45
           ctx.fillStyle = ok ? PALETTE.v : PALETTE.r
           ctx.fillRect(t.sx, t.sy, 16 * api.machines.width(drag.entry.type), 16)
+          if (isCompu) {
+            const c = chairOf({ x: t.tx, y: t.ty }) // and room for its chair
+            ctx.fillRect(t.sx + (c.x - t.tx) * 16, t.sy + (c.y - t.ty) * 16, 16, 16)
+          }
           ctx.globalAlpha = 1
         } else {
           ctx.globalAlpha = 0.6
@@ -174,6 +182,8 @@ export function createBodega(screen, { shop, api }) {
         close.x = W - close.w - 6
         button(ctx, close, 'r')
         hits.push({ rect: close, action: 'close' })
+        // Tapping the open card's title shrinks it, to see (and hold) what's behind it.
+        if (!collapsed && h >= PANEL_H) hits.push({ rect: { x: 2, y: top, w: W - 4, h: 16 }, action: 'shrink' })
       }
       // Shrunk (or still moving): just the title strip; tapping it opens the card again.
       if (collapsed || h < PANEL_H) {

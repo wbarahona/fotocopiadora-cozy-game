@@ -34,6 +34,9 @@ export const MACHINES = {
     shake: 0, speed: 2, color: true, duplex: true, wear: 0.25, features: 'Todo en uno, oficio',
   },
   empastadora: { name: 'Empastadora', kind: 'hardcover', place: 'floor', price: 6000, wear: 0.35, features: 'Pasta dura' },
+  // An internet compu for customers (the ciber): desk and chair (two tiles) in the customer
+  // area, turned toward the wall it's against (data/ciber.js). Managed from the PC (minigames/ciberControl.js).
+  ciber: { name: 'Compu de ciber', kind: 'ciber', place: 'ciber', price: 2500, features: 'Para alquilar' },
   // A counter section: placed on the floor, it holds one table machine on top.
   mueble: { name: 'Mueble', kind: 'counter', place: 'floor', price: 500, features: 'Más espacio' },
 

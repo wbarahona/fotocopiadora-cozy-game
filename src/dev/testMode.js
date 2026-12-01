@@ -18,6 +18,7 @@ const between = (a, b) => a + Math.floor(Math.random() * (b - a + 1))
 const pick = (list) => list[Math.floor(Math.random() * list.length)]
 
 // api (game.js): canToggle(), enter() → restore(), play(create, options, onDone?), chore(object), entryOf(object),
+// testNecio(kind): a made-up necio sits at a free compu. playCiber(): Control Ciber with made-up customers,
 // showCopying(entry, want), showPrinting(pages): the machine working by itself afterwards,
 // isRegister(object), worn(entry), feeRate.
 export function createTestMode(screen, api) {
@@ -49,6 +50,10 @@ export function createTestMode(screen, api) {
     if (model.kind === 'pc') {
       const print = (o) => () => api.play(createPrintGame, o, o.device ? undefined : () => api.showPrinting(o.pages))
       list.push(
+        ['Control Ciber', () => api.playCiber()],
+        ['Cliente con bulla', () => api.testNecio('bulla')],
+        ['Cliente que grita', () => api.testNecio('gritos')],
+        ['Cliente cochino', () => api.testNecio('paginas')],
         ['Imprimir', print({ file: 'TRABAJO', pages: between(1, 20), color: false })],
         ['Imprimir a color', print({ file: 'FOTOS', pages: between(1, 6), color: true })],
         ['Al plotter: plano', print({ file: 'PLANOS', pages: 2, color: false, device: 'Plotter', summary: '2 planos' })],

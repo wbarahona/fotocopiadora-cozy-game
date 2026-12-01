@@ -192,6 +192,17 @@ export function createAudio() {
     gulp: (t, b) => {
       for (let i = 0; i < 2; i++) tone({ type: 'sine', freq: 320, to: 140, at: t + i * 0.28, dur: 0.12, vol: 0.12, bus: b })
     },
+    // Someone's compu with the speakers way up: a tinny little loop (about 1.8 s).
+    bulla: (t, b) => {
+      for (const [i, n] of [76, 0, 79, 76, 81, 0, 79, 72, 74, 0, 76, 72].entries()) {
+        if (n) tone({ freq: midiFreq(n), at: t + i * 0.15, dur: 0.11, vol: 0.06, duty: 0.125, bus: b })
+        if (i % 3 !== 1) hiss({ at: t + i * 0.15, dur: 0.05, vol: 0.06, filter: 'bandpass', freq: 2600, bus: b })
+      }
+    },
+    grito: (t, b) => {
+      tone({ type: 'sawtooth', freq: 320, to: 640, at: t, dur: 0.16, vol: 0.07, bus: b })
+      tone({ type: 'sawtooth', freq: 620, to: 380, at: t + 0.16, dur: 0.22, vol: 0.07, bus: b })
+    },
     boxes: (t, b) => {
       hiss({ at: t, dur: 0.15, vol: 0.18, filter: 'lowpass', freq: 500, bus: b })
       tone({ type: 'sine', freq: 95, to: 55, at: t, dur: 0.15, vol: 0.18, bus: b })

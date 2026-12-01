@@ -14,11 +14,20 @@ export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
 // Frame row just above the top of the head (where speech bubbles point).
 const HEAD_TOP = 4
 
+const HEAD_BOTTOM = 21 // frame row below the chin
+
+// A palette with the skin blended toward red.
+function redFace(palette) {
+  const mix = (hex, to, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + parseInt(to.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')
+  return { ...palette, s: mix(palette.s, '#e03c3c', 0.5), S: mix(palette.S, '#b02430', 0.5) }
+}
+
 const dirOf = (dx, dy) => (dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down')
 
 // world.isBlocked(x, y, character) tells whether a tile can't be entered.
 export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, world }) {
   const { frames, palette } = buildCharacter(look)
+  let blushPalette = null // the same palette with a red face
   let move = null // current step: { tx, ty, t: 0..1 }
   let path = []
   let goals = [] // where we're heading: [{ x, y, face? }]
@@ -115,6 +124,15 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
       return bubble.visible
     },
     // Speech bubble above the head; duration in seconds, or null to keep it up.
+    // Turn around without moving.
+    face(dir) {
+      if (!move) facing = dir
+    },
+    get facing() {
+      return facing
+    },
+    blush: false, // red face and a drop of sweat (embarrassed)
+    shaking: false, // trembling with excitement
     say(text, duration = null) {
       bubble.say(text, duration)
     },
@@ -157,7 +175,25 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
       // Walk cycle per tile: step frame, then stand; alternate steps use frames 3 and 0.
       const cycle = frames[facing]
       const frame = !move ? cycle[0] : move.t < 0.5 ? cycle[stride ? 1 : 3] : cycle[stride ? 2 : 0]
-      drawSprite(ctx, frame, cam.x + px, cam.y + py + TILE - FEET_Y, palette)
+      const dx = self.shaking ? Math.round(Math.sin(emoteTime * 40)) : 0
+      const x0 = Math.round(cam.x + px) + dx, y0 = Math.round(cam.y + py) + TILE - FEET_Y
+      drawSprite(ctx, frame, x0, y0, palette)
+      if (!self.blush || facing === 'up') return
+      // Just the head, redder, and a drop of sweat sliding down the forehead.
+      blushPalette ??= redFace(palette)
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(x0, y0, TILE, HEAD_BOTTOM)
+      ctx.clip()
+      drawSprite(ctx, frame, x0, y0, blushPalette)
+      ctx.restore()
+      const sx = x0 + { down: 10, left: 4, right: 11 }[facing]
+      const sy = y0 + (look.short ? 12 : 9) + (Math.floor(emoteTime * 3) % 2)
+      ctx.fillStyle = PALETTE.b
+      ctx.fillRect(sx - 1, sy + 1, 3, 2)
+      ctx.fillRect(sx, sy, 1, 1)
+      ctx.fillStyle = PALETTE.w
+      ctx.fillRect(sx, sy + 1, 1, 2)
     },
 
     // Drawn after the world so bubbles are always on top.

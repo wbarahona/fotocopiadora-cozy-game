@@ -1,0 +1,189 @@
+// The ciber's sessions: a customer walks to their compu, sits, the time runs out by itself
+// and they come to the counter to pay (see game.js for the request and the charging).
+import { MACHINES } from '../data/machines.js'
+import { chairOf, compuFacing, ACTIVITIES, SEND_LINES, DONE_LINES, NECIO_CHANCE, NECIOS, NECIO_SCREEN, SHOUTS, CUT_CLERK, CUT_PAY, CUT_INNOCENT, CUT_OOPS, NEIGHBOR_LINES, NEIGHBOR_LEAVES } from '../data/ciber.js'
+import { randomLine, IMPATIENT } from '../data/dialogue.js'
+import { sfx } from '../audio/audio.js'
+
+const ANNOYED_AFTER = 25 // seconds waiting to pay (annoyed, but they always pay)
+const COMPLAIN_AFTER = 8 // seconds of adult pages before a neighbor complains...
+const NEIGHBOR_LEAVES_AFTER = 16 // ...and may leave early (half the time)
+const MIN_CHARGE = 5 // cut short by closing time
+
+// payGoals(): tiles where they wait to pay. onSeated(): they left the counter.
+// testing(): the test mode (T) is on; only its own made-up customers run (customer.test).
+export function createCiber({ shop, clock, clerk, speak, payGoals, onLeftCounter, later, testing = () => false }) {
+  const sessions = [] // { entry, customer, minutes, left, price, activity, state: 'walking' | 'active' | 'toPay', t }
+  const compus = () => shop.machines.filter((e) => MACHINES[e.type].kind === 'ciber')
+  const of = (entry) => sessions.find((s) => s.entry === entry) ?? null
+  const free = () => compus().filter((e) => !of(e))
+
+  function walkToSeat(s) {
+    s.customer.goTo([{ ...chairOf(s.entry), face: compuFacing(s.entry) }], () => {
+      if (s.state !== 'walking') return
+      s.state = 'active'
+      sfx('tap')
+    })
+  }
+
+  function walkToPay(s) {
+    s.customer.goTo(payGoals(), () => {
+      s.customer.seat = null
+      s.customer.state = 'toPay'
+      speak(s.customer, randomLine(s.lines ?? DONE_LINES), 3)
+    })
+  }
+
+  // ---- Clientes necios ---------------------------------------------------------------
+
+  // Decided when they sit: does this one turn out necio, how and when.
+  function planNecio(s, forced) {
+    if (!forced && Math.random() >= NECIO_CHANCE) return
+    const kinds = NECIOS.filter((k) => k !== 'paginas' || !s.customer.student)
+    s.plan = { kind: forced ?? randomLine(kinds), at: forced ? s.minutes : s.minutes * (0.5 + Math.random() * 0.35) }
+  }
+
+  function startNecio(s) {
+    s.necio = { kind: s.plan.kind, t: 0, next: 0, glance: 0 }
+    s.activity = NECIO_SCREEN[s.necio.kind]
+    s.plan = null
+    if (s.necio.kind === 'paginas') s.customer.blush = true
+  }
+
+  function stopNecio(s) {
+    if (!s.necio) return
+    s.necio = null
+    s.customer.shaking = false
+    s.customer.stopTalking()
+  }
+
+  function updateNecio(s, dt) {
+    const n = s.necio
+    const { customer } = s
+    n.t += dt
+    n.next -= dt
+    if (n.kind === 'bulla' && n.next <= 0) {
+      sfx('bulla')
+      n.next = 1.8
+    }
+    if (n.kind === 'gritos') {
+      customer.shaking = customer.talking
+      if (n.next <= 0) {
+        sfx('grito')
+        customer.say(randomLine(SHOUTS), 1.8)
+        n.next = 3 + Math.random() * 1.5
+      }
+    }
+    if (n.kind === 'paginas') {
+      // Nervous: looks around, red and sweating, with a "!".
+      n.glance -= dt
+      if (n.next <= 0) {
+        n.glance = 1.6
+        n.next = 3.2
+        customer.face('down')
+        customer.say('!', 1.6)
+      } else if (n.glance <= 0) customer.face(compuFacing(s.entry))
+      const before = n.t - dt
+      const neighbor = sessions.find((o) => o !== s && o.state === 'active' && o.customer.test === customer.test)
+      if (neighbor && before < COMPLAIN_AFTER && n.t >= COMPLAIN_AFTER) speak(neighbor.customer, randomLine(NEIGHBOR_LINES), 2.5)
+      if (neighbor && before < NEIGHBOR_LEAVES_AFTER && n.t >= NEIGHBOR_LEAVES_AFTER && Math.random() < 0.5) {
+        neighbor.lines = NEIGHBOR_LEAVES
+        chargeUsed(neighbor)
+        stopNecio(neighbor)
+        neighbor.state = 'toPay'
+        walkToPay(neighbor)
+      }
+    }
+  }
+
+  // Left early: they owe only what they used.
+  function chargeUsed(s) {
+    s.price = Math.max(MIN_CHARGE, Math.round(s.price * (1 - s.left / s.minutes)))
+    s.left = 0
+  }
+
+  return {
+    // Someone being loud (music or shouts).
+    noisy: () => sessions.some((s) => s.necio && s.necio.kind !== 'paginas' && !s.customer.test),
+    // 'Terminar sesión' in Control Ciber. A necio pays the full price; anyone else leaves angry
+    // without paying.
+    cut(entry) {
+      const s = of(entry)
+      if (s?.state !== 'active' || Boolean(s.customer.test) !== testing()) return false
+      const { customer } = s
+      const kind = s.necio?.kind
+      stopNecio(s)
+      if (kind) {
+        s.cut = true
+        s.left = 0
+        s.lines = CUT_PAY[kind]
+        s.state = 'toPay'
+        clerk.say(randomLine(CUT_CLERK[kind]), 3)
+        walkToPay(s)
+        return true
+      }
+      sessions.splice(sessions.indexOf(s), 1)
+      customer.state = 'served'
+      customer.face('down')
+      customer.setEmote('angry')
+      customer.say(randomLine(CUT_INNOCENT), 2.5)
+      later(1, () => clerk.say(randomLine(CUT_OOPS), 2))
+      later(1.8, () => {
+        customer.leave()
+        customer.seat = null
+      })
+      return true
+    },
+    sessions,
+    compus,
+    of,
+    free,
+    // necio: force one kind (test mode).
+    start(customer, entry, necio = null) {
+      const { minutes, price } = customer.request
+      const s = { entry, customer, minutes, left: minutes, price, activity: randomLine(ACTIVITIES), state: 'walking', t: 0 }
+      sessions.push(s)
+      planNecio(s, necio)
+      customer.ciber = true // no longer counts as the customer at the counter
+      customer.state = 'surfing'
+      customer.seat = chairOf(entry) // the only one who may step on this chair
+      if (!customer.test) clerk.say(randomLine(SEND_LINES).replace('{n}', compus().indexOf(entry) + 1), 2)
+      walkToSeat(s)
+      if (!customer.test) onLeftCounter()
+    },
+    // They paid: the compu is free again. Returns what they owe.
+    settle(customer) {
+      const i = sessions.findIndex((s) => s.customer === customer)
+      return i < 0 ? 0 : sessions.splice(i, 1)[0].price
+    },
+    // What everyone owes so far (for saving).
+    owed: () => sessions.reduce((sum, s) => sum + Math.round(s.price * (s.state === 'toPay' ? 1 : 1 - s.left / s.minutes)), 0),
+    update(dt) {
+      for (const s of [...sessions]) {
+        if (Boolean(s.customer.test) !== testing()) continue
+        const { customer } = s
+        if (s.state === 'walking' && !customer.busy) walkToSeat(s) // someone was in the way
+        if (s.state === 'active') {
+          s.left = Math.max(0, s.left - dt * clock.speed)
+          if (s.plan && s.left <= s.plan.at && !sessions.some((o) => o.necio && o.customer.test === customer.test)) startNecio(s)
+          if (s.necio) updateNecio(s, dt)
+          if (s.left > 0 && !clock.over) continue
+          if (s.left > 0) chargeUsed(s) // closing
+          stopNecio(s)
+          s.state = 'toPay'
+          sfx('ready')
+          walkToPay(s)
+        } else if (s.state === 'toPay') {
+          if (customer.state === 'surfing' && !customer.busy) walkToPay(s)
+          if (customer.state !== 'toPay') continue
+          const before = s.t
+          s.t += dt
+          if (before < ANNOYED_AFTER && s.t >= ANNOYED_AFTER) {
+            customer.setEmote('angry')
+            speak(customer, randomLine(IMPATIENT), 3)
+          }
+        }
+      }
+    },
+  }
+}

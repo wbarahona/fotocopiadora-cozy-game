@@ -34,12 +34,14 @@ export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp,
   const talk = speak ?? ((c, text, seconds) => c.say(text, seconds))
   talk(customer, randomGreeting(rand), GREETING_TIME, { optional: true })
   // Customers stand on the front (customer) side of the display case.
-  customer.goTo(spots, (spot) => {
-    customer.counter = spot.counter
-    customer.state = 'waiting'
-    talk(customer, customer.request.text, REQUEST_TIME)
-    onReach?.(customer, spot.counter)
-  })
+  const goToCounter = () =>
+    customer.goTo(spots, (spot) => {
+      customer.counter = spot.counter
+      customer.state = 'waiting'
+      talk(customer, customer.request.text, REQUEST_TIME)
+      onReach?.(customer, spot.counter)
+    })
+  goToCounter()
 
   customer.leave = () => {
     customer.state = 'leaving'
@@ -57,6 +59,7 @@ export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp,
   customer.update = (dt) => {
     characterUpdate(dt)
     for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= dt) <= 0) timers.splice(i, 1)[0].fn()
+    if (customer.state === 'entering' && !customer.busy) goToCounter() // someone was in the way
     // Leaving: the doorway is one tile, so others can be in the way. Keep trying until out.
     if (customer.state === 'leaving' && !customer.busy && !gone) {
       const { x, y } = customer.tile
@@ -73,7 +76,7 @@ export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp,
     if (customer.state !== 'waiting' || customer.patiencePaused) return
 
     const before = customer.patience
-    customer.patience += dt
+    customer.patience += dt * (customer.patienceRate ?? 1) // noise in the shop wears them out
     if (before < IMPATIENT_AFTER && customer.patience >= IMPATIENT_AFTER) {
       customer.setEmote('angry')
       talk(customer, randomLine(IMPATIENT, rand), 3)

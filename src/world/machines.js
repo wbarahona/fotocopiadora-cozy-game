@@ -1,5 +1,7 @@
 // The shop's machines: placed behind the counter (room objects) or stored in the bodega.
 import { MACHINES, SELL_BACK, isDecor, provides } from '../data/machines.js'
+import { MAX_COMPUS, chairOf, compuFacing } from '../data/ciber.js'
+import { CHAIR } from '../art/ciber.js'
 import { machineSprite } from '../art/machines.js'
 
 const DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]]
@@ -8,11 +10,17 @@ const DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]]
 export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
   let nextUid = 1
   const objects = new Map() // uid -> room object
+  const chairs = new Map() // uid -> a compu's chair (the tile below its desk)
 
   const widthOf = (type) => MACHINES[type].w ?? 1
   const isTableMachine = (e) => MACHINES[e.type].place === 'table'
 
   function addToRoom(entry) {
+    if (MACHINES[entry.type].kind === 'ciber') {
+      objects.set(entry.uid, room.addObject({ id: entry.type, machine: entry, x: entry.x, y: entry.y, getSprite: () => machineSprite(entry.type, 'idle', entry) }))
+      chairs.set(entry.uid, room.addObject({ id: 'silla', sprite: CHAIR[compuFacing(entry)], ...chairOf(entry) }))
+      return
+    }
     if (isDecor(entry.type)) {
       const m = MACHINES[entry.type]
       objects.set(
@@ -51,6 +59,8 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
   function removeFromRoom(entry) {
     room.removeObject(objects.get(entry.uid))
     objects.delete(entry.uid)
+    if (chairs.has(entry.uid)) room.removeObject(chairs.get(entry.uid))
+    chairs.delete(entry.uid)
   }
 
   // A loaded save already lists its machines; a new game starts with the shop's default ones.
@@ -72,7 +82,8 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     x >= SHOP_INSIDE.x0 && x <= SHOP_INSIDE.x1 && y >= SHOP_INSIDE.y0 && y <= SHOP_INSIDE.y1 && y !== 5 && y !== 6 && !(y === 12 && x >= 4 && x <= 6)
   // Customers must still get from the door to every display-case spot and the register, and
   // the clerk around the counter gap; everything usable in the customer area keeps a free side.
-  function keepsCustomerPaths(tiles) {
+  // newSeat: the chair of a compu being placed. Every chair keeps a reachable side.
+  function keepsCustomerPaths(tiles, newSeat = null) {
     const taken = (bx, by) => tiles.some((t) => t.x === bx && t.y === by)
     const blocked = (bx, by) => taken(bx, by) || room.isSolid(bx, by)
     const start = shopDef.entrance
@@ -91,6 +102,9 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     const reach = (t) => seen.has(`${t.x},${t.y}`)
     const needed = [1, 2, 3, 4, 5, 6, 7, 8].map((x) => ({ x, y: 6 }))
     if (!needed.every(reach) || ![{ x: 9, y: 6 }, { x: 10, y: 6 }].some(reach)) return false
+    const seats = shop.machines.filter((e) => MACHINES[e.type].kind === 'ciber').map(chairOf)
+    if (newSeat) seats.push(newSeat)
+    if (!seats.every((s) => DIRS.some(([dx, dy]) => seen.has(`${s.x + dx},${s.y + dy}`)))) return false
     return room.objects.filter((o) => o.interactable && o.y >= 6 && !tiles.some((t) => t.x === o.x && t.y === o.y)).every((o) => room.accessTiles(o).some(reach))
   }
 
@@ -138,7 +152,7 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     // Placed machines of a kind that work (not broken).
     working: (kind) => shop.machines.filter((e) => provides(e.type, kind) && e.status !== 'broken'),
     // The machine on a tile: a table machine first (it's on top), then floor ones (wide ones too).
-    at: (x, y) => tableItemAt(x, y) ?? shop.machines.find((e) => e.y === y && x >= e.x && x < e.x + widthOf(e.type)) ?? null,
+    at: (x, y) => tableItemAt(x, y) ?? shop.machines.find((e) => (e.y === y && x >= e.x && x < e.x + widthOf(e.type)) || (MACHINES[e.type].kind === 'ciber' && chairOf(e).x === x && chairOf(e).y === y)) ?? null,
     // A mueble with a machine on it can't be lifted.
     holdsSomething: (entry) => MACHINES[entry.type].kind === 'counter' && tableItemAt(entry.x, entry.y) !== null,
     width: widthOf,
@@ -146,6 +160,12 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     canPlace(type, x, y) {
       if (MACHINES[type].place === 'table') return isTable(x, y) && !tableItemAt(x, y)
       const tiles = Array.from({ length: widthOf(type) }, (_, i) => ({ x: x + i, y }))
+      if (MACHINES[type].place === 'ciber') {
+        // Desk and chair, in the customer area.
+        const spots = [{ x, y }, chairOf({ x, y })]
+        const count = shop.machines.filter((e) => MACHINES[e.type].kind === 'ciber').length
+        return spots.every((t) => t.y >= 7) && count < MAX_COMPUS && spots.every((t) => decorSpot(t.x, t.y) && !room.isSolid(t.x, t.y) && !isOccupied(t.x, t.y)) && keepsPaths(spots) && keepsCustomerPaths(spots, spots[1])
+      }
       if (MACHINES[type].place === 'decor')
         return tiles.every((t) => decorSpot(t.x, t.y) && !room.isSolid(t.x, t.y) && !isOccupied(t.x, t.y)) && keepsPaths(tiles) && keepsCustomerPaths(tiles)
       return tiles.every((t) => inArea(t.x, t.y) && !room.isSolid(t.x, t.y) && !isOccupied(t.x, t.y)) && keepsPaths(tiles)

@@ -1,6 +1,8 @@
 // Machine art: copier models (16×24, on the floor), PC and printer (16×16, on the back counter).
 import { paint } from '../engine/sprite.js'
 import { COPIER } from './props.js'
+import { COMPU } from './ciber.js'
+import { compuFacing } from '../data/ciber.js'
 import { decorSprite } from './decor.js'
 
 // Copiers: body color, panel color, accent.
@@ -161,6 +163,7 @@ const BY_TYPE = { computadora: PC, escaner: SCANNER, encuadernadora: BINDER, mue
 // entry: optional, for decorations that change (plant days, mop held, the fan spinning).
 export const machineSprite = (type, status = 'idle', entry) => {
   if (MACHINES_DECOR.has(type)) return decorSprite(type, entry)
+  if (type === 'ciber') return COMPU[entry?.x ? compuFacing(entry) : 'up']
   if (type === 'impresora') return PRINTER[status] ?? PRINTER.idle
   if (type === 'plotter') return PLOTTER[status] ?? PLOTTER.idle
   return BY_TYPE[type] ?? MACHINE_SPRITES[type]

@@ -1,5 +1,6 @@
 // What people say, in Honduran Spanish, and how customer requests are made.
 import { GOODS, ORIGINALS } from "./catalog.js";
+import { internetRequest } from "./ciber.js";
 
 const pick = (list, rand) => list[Math.floor(rand() * list.length)];
 const between = (min, max, rand) => min + Math.floor(rand() * (max - min + 1));
@@ -183,6 +184,14 @@ export const CLERK_SORRY = {
     "Disculpe, todavía no hago empastados.",
     "Fíjese que pasta dura no hago, disculpe.",
   ],
+  sinCiber: [
+    "Disculpe, ahorita no tengo internet.",
+    "Fíjese que no tengo compus, disculpe.",
+  ],
+  ciberLleno: [
+    "Disculpe, están todas ocupadas.",
+    "Fíjese que no me queda ninguna compu libre.",
+  ],
   sinOficio: ["Disculpe, mi máquina no copia tamaño oficio.", "Fíjese que oficio no me cabe en la copiadora."],
   arruinada: [
     "Disculpe, se me arruinó la máquina.",
@@ -351,6 +360,7 @@ const STUDENT_COPY_TEMPLATES = [
   "¿Me saca {copies} de {doc}? Es para la matrícula.",
 ];
 const STUDENT_WEIGHTS = {
+  internet: 25, // only with a ciber
   compra: 55,
   impresion: 20,
   encuadernado: 10,
@@ -360,7 +370,7 @@ const STUDENT_WEIGHTS = {
 function studentRequest(rand, canDo) {
   const entries = Object.entries(STUDENT_WEIGHTS).map(([t, w]) => [
     t,
-    t !== "compra" && canDo?.(t) ? w * 2 : w,
+    t === "internet" && !canDo?.(t) ? 0 : t !== "compra" && canDo?.(t) ? w * 2 : w,
   ]);
   let roll = rand() * entries.reduce((s, [, w]) => s + w, 0);
   let type = "compra";
@@ -369,6 +379,7 @@ function studentRequest(rand, canDo) {
       type = t;
       break;
     }
+  if (type === "internet") return internetRequest(rand, true);
   if (type === "impresion") {
     const color = rand() < 0.4;
     const pages = between(1, 6, rand);
@@ -434,6 +445,7 @@ const planosText = (n) => (n === 1 ? "un plano" : `${count(n)} planos`);
 // How often each kind of request shows up. Services the shop can do come twice as often.
 // empastado (hard cover, like a thesis): needs the empastadora.
 const WEIGHTS = {
+  internet: 9, // only with a ciber
   compra: 32,
   copia: 30,
   impresion: 14,
@@ -453,7 +465,7 @@ const COVER_COLORS = ["azul", "negra", "vino"];
 function pickType(rand, canDo) {
   const entries = Object.entries(WEIGHTS).map(([t, w]) => [
     t,
-    canDo?.(t) ? w * 2 : w,
+    t === "internet" && !canDo?.(t) ? 0 : canDo?.(t) ? w * 2 : w,
   ]);
   let roll = rand() * entries.reduce((s, [, w]) => s + w, 0);
   for (const [t, w] of entries) if ((roll -= w) < 0) return t;
@@ -467,6 +479,7 @@ function pickType(rand, canDo) {
 //   escaneo:   { pages }
 //   encuadernado: { pages } (spiral)
 //   empastado: { pages, cover } (hard cover in 'azul' | 'negra' | 'vino'; needs the empastadora)
+//   internet:  { minutes, price } (data/ciber.js)
 //   ploteo:    { kind: 'plano' | 'lona', qty, file }
 // canDo(type): whether the shop has the machines for it (those come more often).
 // student: a student's request (school things) instead of an adult's.
@@ -477,6 +490,7 @@ export function randomRequest(
 ) {
   if (student) return studentRequest(rand, canDo);
   const type = pickType(rand, canDo);
+  if (type === "internet") return internetRequest(rand);
   if (type === "escaneo") {
     const pages = between(1, 5, rand);
     return {
