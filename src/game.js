@@ -888,6 +888,8 @@ export function createGame(screen, input, options = {}) {
     if (spots.length) clerk.goTo([spots[0]], () => onHelp(clerk, customer))
   }
 
+  const onFootprint = (o, tx, ty) => tx >= o.x && tx < o.x + o.w && ty >= o.y && ty < o.y + o.h
+
   // What's under a tap (room pixels): a customer anywhere on their body, or an interactable
   // object anywhere on its drawing. Whatever is drawn in front wins (same order as drawing).
   function pickAt(wx, wy) {
@@ -915,9 +917,11 @@ export function createGame(screen, input, options = {}) {
   function handleWorldTap(wx, wy) {
     if (signTrip) return // taking the sign out (or in): just a few seconds
     chore = null // a new tap interrupts mopping, watering or drinking
-    const hit = pickAt(wx, wy)
+    let hit = pickAt(wx, wy)
     const tx = Math.floor(wx / TILE)
     const ty = Math.floor(wy / TILE)
+    // Mop in hand: a stain behind something tall (the cooler's bottle) wins over its drawing.
+    if (mopHeld && hit?.o && shop.dirt[`${tx},${ty}`] && !onFootprint(hit.o, tx, ty)) hit = null
     // Holding the mop: tapping something else puts it back in its corner (instantly).
     if (mopHeld && hit) {
       const held = mopHeld
@@ -1119,8 +1123,24 @@ export function createGame(screen, input, options = {}) {
     drawSprite(ctx, MOP_HELD, cam.x + px + 2 + swing, cam.y + py + TILE - 21)
   }
 
+  // Is this floor tile mostly hidden by something tall standing in front of it?
+  function isCovered(tx, ty) {
+    return room.objects.some((o) => {
+      if (onFootprint(o, tx, ty) || o.y + o.h <= ty + 1) return false
+      const { x, y } = room.objectPixel(o, { x: 0, y: 0 })
+      const w = room.spriteOf(o)[0].length
+      return x < tx * TILE + 10 && x + w > tx * TILE + 6 && y <= ty * TILE + 8
+    })
+  }
+
   // Over the world (after lighting): the plant's water bubble, watering, drinking, sparkles.
   function drawChores(ctx, cam) {
+    // Mop in hand: a mark over the stains hidden behind something.
+    if (mopHeld)
+      for (const key of Object.keys(shop.dirt)) {
+        const [tx, ty] = key.split(',').map(Number)
+        if (isCovered(tx, ty)) drawSprite(ctx, SPARKLE[Math.floor(time * 4) % 2], cam.x + tx * TILE + 5, cam.y + ty * TILE + 5)
+      }
     for (const p of placedOf('planta')) {
       if ((p.days ?? 0) < 2 || plantStage(p) === 'dead' || chore?.entry === p) continue
       const { x, y } = room.objectPixel(machines.objectOf(p), cam)
@@ -1196,6 +1216,7 @@ export function createGame(screen, input, options = {}) {
       }
       minigame = real.minigame
       shop.dirt = real.dirt
+      for (const m of shop.machines) machines.sweepUnder(m) // what was placed during the test
       shop.signOut = real.signOut
       placeSignObject()
       thirsty = real.thirsty

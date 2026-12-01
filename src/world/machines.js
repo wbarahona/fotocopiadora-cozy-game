@@ -15,7 +15,16 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
   const widthOf = (type) => MACHINES[type].w ?? 1
   const isTableMachine = (e) => MACHINES[e.type].place === 'table'
 
+  // Whatever is put on a stain sweeps it away (nobody could reach it under there). This runs
+  // for a loaded save's machines too.
+  function sweepUnder(entry) {
+    const tiles = Array.from({ length: widthOf(entry.type) }, (_, i) => ({ x: entry.x + i, y: entry.y }))
+    if (MACHINES[entry.type].kind === 'ciber') tiles.push(chairOf(entry))
+    for (const t of tiles) delete shop.dirt[`${t.x},${t.y}`]
+  }
+
   function addToRoom(entry) {
+    sweepUnder(entry)
     if (MACHINES[entry.type].kind === 'ciber') {
       objects.set(entry.uid, room.addObject({ id: entry.type, machine: entry, x: entry.x, y: entry.y, getSprite: () => machineSprite(entry.type, 'idle', entry) }))
       chairs.set(entry.uid, room.addObject({ id: 'silla', sprite: CHAIR[compuFacing(entry)], ...chairOf(entry) }))
@@ -146,6 +155,7 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
 
   return {
     placed: () => shop.machines,
+    sweepUnder,
     ofKind: (kind) => shop.machines.filter((e) => provides(e.type, kind)),
     entryOf: (object) => object?.machine ?? null,
     objectOf: (entry) => objects.get(entry.uid),
