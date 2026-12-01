@@ -381,6 +381,7 @@ export function createGame(screen, input, options = {}) {
   // Cash is handed over on the spot and stays in the clerk's hand until you tap the register
   // to deposit it. Some adults pay by card: both go to the register for the bank's POS.
   let cashInHand = 0
+  const DRAWER_TIME = 0.8
   let drawerOpen = 0 // seconds the register drawer stays open after a deposit
   let cardPayment = null // { customer, amount }: walking to the register to pay by card
   const floaters = [] // "+L 25" rising over someone: { text, x, y (room pixels), t }
@@ -414,8 +415,8 @@ export function createGame(screen, input, options = {}) {
     shop.money += cashInHand
     hud.gain(cashInHand)
     const { x, y } = room.objectPixel(caja, { x: 0, y: 0 })
-    floatText('¡Clin!', x + 4, y - 6, 'w')
-    drawerOpen = 0.8
+    floatText('¡Clin!', x + 12, y - 18, 'w')
+    drawerOpen = DRAWER_TIME
     cashInHand = 0
   }
 
@@ -878,6 +879,32 @@ export function createGame(screen, input, options = {}) {
     })
   }
 
+  // A deposit: the drawer slides out of the cash box on the clerk's side (up), the bill drops
+  // into it from above, and it closes. x, y: the register's counter on screen.
+  function drawDrawer(ctx, { x, y }) {
+    const t = DRAWER_TIME - drawerOpen
+    const k = Math.min(1, t / 0.12, drawerOpen / 0.15) // out, stays, back in
+    const h = Math.round(7 * k)
+    const bottom = y - 1 // the back edge of the cash box
+    if (h > 1) {
+      ctx.fillStyle = PALETTE.k
+      ctx.fillRect(x + 3, bottom - h, 14, h)
+      ctx.fillStyle = PALETTE.G
+      ctx.fillRect(x + 4, bottom - h + 1, 12, h - 1)
+      ctx.fillStyle = PALETTE.K
+      for (const cx of [5, 9, 13]) ctx.fillRect(x + cx, bottom - h + 2, cx === 13 ? 2 : 3, Math.max(0, h - 3)) // compartments
+    }
+    // The bill: from above, down into the drawer (hidden once it's inside).
+    const drop = Math.min(1, Math.max(0, (t - 0.12) / 0.4))
+    if (t < 0.12 || drop >= 1) return
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(x - 8, y - 40, 40, 40 + bottom - y - 2)
+    ctx.clip()
+    drawSprite(ctx, CASH_BILL, x + 6, bottom - 17 + Math.round(drop * drop * 15))
+    ctx.restore()
+  }
+
   // The finished jobs the clerk is carrying, as a stack of sheets in his hands.
   function drawHeld(ctx, cam) {
     // Cash in hand: a little bill by the clerk; the register shows a badge to tap.
@@ -892,13 +919,7 @@ export function createGame(screen, input, options = {}) {
       ctx.fillRect(x + 12, y - 11 + bob, 10, 7)
       drawSprite(ctx, CASH_BILL, x + 13, y - 10 + bob)
     }
-    if (drawerOpen > 0) {
-      const { x, y } = room.objectPixel(caja, cam)
-      ctx.fillStyle = PALETTE.k
-      ctx.fillRect(x + 4, y + 7, 12, 4)
-      ctx.fillStyle = PALETTE.v
-      ctx.fillRect(x + 5, y + 7, 10, 3)
-    }
+    if (drawerOpen > 0) drawDrawer(ctx, room.objectPixel(caja, cam))
     const n = jobs.filter((j) => j.status === 'held').length
     if (!n) return
     const { px, py } = clerk.pixel()
