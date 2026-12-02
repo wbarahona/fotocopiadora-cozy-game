@@ -7,6 +7,8 @@ import { ICONS, LOGOS } from '../art/items.js'
 import { ITEM, SUPPLIERS, SUPPLIERS_CLOSE, unitCost, packSize, packCost } from '../data/catalog.js'
 import { MACHINES } from '../data/machines.js'
 import { machineSprite } from '../art/machines.js'
+import { CARRIERS, CARRIER_IDS, PHONE_PRICE, SALDO_PACKS, SALDO_DISCOUNT, saldoCost } from '../data/recargas.js'
+import { LOGOS as PHONE_LOGOS, SMALL_PHONES } from '../art/recargas.js'
 import { BAR_H } from './hud.js'
 import { LOW_STOCK } from './inventoryCard.js'
 
@@ -25,8 +27,8 @@ export function createSupplyCard(screen, { shop, clock }) {
   let hits = [] // { rect, action }
   let bought = 0 // seconds left showing "¡En la bodega!"
   let upgradePage = 0
-  let upgradeKind = 'equipo' // Mejoras: 'equipo' (machines) | 'decoracion'
-  let confirmBuy = null // machine type waiting for "¿Comprar?"
+  let upgradeKind = 'equipo' // Mejoras: 'equipo' (machines) | 'decoracion' | 'recargas'
+  let confirmBuy = null // waiting for "¿Comprar?": a machine type, or { name, price, result } (a recargas phone)
 
   const closed = () => clock.hours >= SUPPLIERS_CLOSE
   const pending = () => shop.delivery !== null
@@ -76,12 +78,20 @@ export function createSupplyCard(screen, { shop, clock }) {
     } else if (kind === 'machine') {
       if (MACHINES[arg].price > shop.money) return shakeIt(arg)
       confirmBuy = arg // ask first
+    } else if (kind === 'phone') {
+      if (PHONE_PRICE > shop.money) return shakeIt(arg)
+      confirmBuy = { name: `Teléfono ${CARRIERS[arg].name}`, price: PHONE_PRICE, result: { type: 'buyPhone', carrier: arg } }
+    } else if (kind === 'saldo') {
+      const [carrier, face] = arg
+      if (saldoCost(face) > shop.money) return shakeIt(`${carrier}${face}`)
+      return { type: 'buySaldo', carrier, face }
     } else if (kind === 'confirm') {
-      const type = confirmBuy
+      const want = confirmBuy
       confirmBuy = null
       if (!arg) return
+      if (typeof want === 'object') return want.result
       bought = 1.6
-      return { type: 'buyMachine', machine: type }
+      return { type: 'buyMachine', machine: want }
     } else if (kind === 'buy') {
       if (closed() || pending() || total() === 0) return shakeIt('buy')
       return order()
@@ -118,7 +128,7 @@ export function createSupplyCard(screen, { shop, clock }) {
       if (!open) return null
       const hit = hits.find((h) => contains(h.rect, px, py))
       const result = hit ? act(hit.action) : null
-      return result?.type === 'order' || result?.type === 'buyMachine' ? result : null // only purchases leave the card
+      return ['order', 'buyMachine', 'buyPhone', 'buySaldo'].includes(result?.type) ? result : null // only purchases leave the card
     },
 
     draw(ctx) {
@@ -147,15 +157,45 @@ export function createSupplyCard(screen, { shop, clock }) {
       if (tab === 'mejoras') {
         // Sub-tabs: Equipo (machines) and Decoración.
         let kx = x + 4
-        for (const [id, label] of [['equipo', 'Equipo'], ['decoracion', 'Decoración']]) {
+        for (const [id, label] of [['equipo', 'Equipo'], ['decoracion', 'Decoración'], ['recargas', 'Recargas']]) {
           const r = buttonRect(label, kx, y + 25, 0, 5)
           button(ctx, r, upgradeKind === id ? 'K' : 'G', { textColor: upgradeKind === id ? 'w' : 'K' })
           hit(r, ['ukind', id])
           kx += r.w + 3
         }
-        // Picture, name, features, price, Comprar. Everything bought goes to the bodega.
         let my = y + 44
-        const forSale = Object.entries(MACHINES).filter(([, m]) => m.price && (m.kind === 'deco') === (upgradeKind === 'decoracion'))
+        if (upgradeKind === 'recargas') {
+          // One phone per carrier (it sits on the register counter), then saldo for it.
+          for (const c of CARRIER_IDS) {
+            const phone = shop.phones[c]
+            const ox = dx(c)
+            fill(ctx, x + 4, my, w - 8, 30, 'e')
+            drawSprite(ctx, SMALL_PHONES[c], x + 8 + ox, my + 9)
+            drawSprite(ctx, PHONE_LOGOS[c], x + 20 + ox, my + 3)
+            drawText(ctx, phone ? `Saldo L${phone.saldo}` : 'Para recargas', x + 20 + ox, my + 17, phone ? 'V' : 'g')
+            if (!phone) {
+              const buy = buttonRect(`L${PHONE_PRICE}`, 0, my + 8)
+              buy.x = x + w - buy.w - 8
+              button(ctx, buy, PHONE_PRICE > shop.money ? 'g' : 'v', { dx: ox })
+              hit(buy, ['phone', c])
+            } else {
+              let bx = x + w - 8
+              for (const face of [...SALDO_PACKS].reverse()) {
+                const b = buttonRect(`+${face}`, 0, my + 8, 0, 4)
+                b.x = bx - b.w
+                bx = b.x - 3
+                button(ctx, b, saldoCost(face) > shop.money ? 'g' : 'B', { dx: dx(`${c}${face}`) })
+                hit(b, ['saldo', [c, face]])
+              }
+            }
+            my += 33
+          }
+          drawText(ctx, `El saldo cuesta ${Math.round(SALDO_DISCOUNT * 100)}% menos:`, x + 5, my + 2, 'g')
+          drawText(ctx, `+${SALDO_PACKS[1]} le sale en L${saldoCost(SALDO_PACKS[1])}.`, x + 5, my + 12, 'g')
+          drawText(ctx, `Caja: L${shop.money}`, x + 5, y + h - 14, 'g')
+        }
+        // Picture, name, features, price, Comprar. Everything bought goes to the bodega.
+        const forSale = upgradeKind === 'recargas' ? [] : Object.entries(MACHINES).filter(([, m]) => m.price && (m.kind === 'deco') === (upgradeKind === 'decoracion'))
         const perPage = Math.max(1, Math.floor((h - 44 - 46) / 33))
         const pages = Math.ceil(forSale.length / perPage)
         upgradePage = Math.min(upgradePage, pages - 1)
@@ -173,7 +213,7 @@ export function createSupplyCard(screen, { shop, clock }) {
           hit(buy, ['machine', type])
           my += 33
         }
-        if (pages > 1) {
+        if (pages > 1 && upgradeKind !== 'recargas') {
           const fy = y + h - 44
           if (upgradePage > 0) {
             const prev = buttonRect('<', x + 5, fy)
@@ -189,12 +229,12 @@ export function createSupplyCard(screen, { shop, clock }) {
           const label = `${upgradePage + 1} de ${pages}`
           drawText(ctx, label, x + Math.floor((w - textWidth(label)) / 2), fy + 2, 'g')
         }
-        drawText(ctx, `Caja: L${shop.money}`, x + 5, y + h - 14, 'g')
+        if (upgradeKind !== 'recargas') drawText(ctx, `Caja: L${shop.money}`, x + 5, y + h - 14, 'g')
         if (bought > 0) drawText(ctx, '¡Está en la bodega!', x + 5, y + h - 26, 'V', { bold: true })
 
         // Confirm the purchase.
         if (confirmBuy) {
-          const m = MACHINES[confirmBuy]
+          const m = typeof confirmBuy === 'object' ? confirmBuy : MACHINES[confirmBuy]
           const cw = 170, ch = 52, cx = Math.floor((W - cw) / 2), cy = Math.floor((screen.height - ch) / 2)
           panel(ctx, cx, cy, cw, ch, 'w')
           drawText(ctx, m.name, cx + 6, cy + 5, 'B', { bold: true })

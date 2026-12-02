@@ -11,5 +11,6 @@ export function createShopState() {
     repair: null, // técnico on the way: { uid, hoursLeft, state }
     dirt: {}, // dirty floor tiles: { 'x,y': level 1-3 }
     signOut: false, // the sidewalk sign is out (brought in at closing)
+    phones: {}, // recargas: { tigro | clarito: { saldo } } for each carrier's phone bought
   }
 }

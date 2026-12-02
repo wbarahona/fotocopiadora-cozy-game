@@ -96,7 +96,10 @@ export function createTestMode(screen, api) {
     },
     // The clerk reached something.
     interact(object) {
-      if (api.isRegister(object)) return api.play(createCardPayment, { amount: between(5, 400), feeRate: api.feeRate })
+      if (api.isRegister(object)) {
+        const card = ['Cobrar con tarjeta', () => api.play(createCardPayment, { amount: between(5, 400), feeRate: api.feeRate })]
+        return offer('Caja', api.recarga ? [card, ['Recarga', api.recarga]] : [card])
+      }
       if (api.chore(object)) return
       const entry = api.entryOf(object)
       if (entry) offer(MACHINES[entry.type].name, testsFor(entry))
