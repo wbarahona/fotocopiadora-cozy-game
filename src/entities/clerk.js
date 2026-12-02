@@ -1,9 +1,14 @@
 import { createCharacter } from './character.js'
-import { CLERK_LOOK } from '../art/clerk.js'
+import { CLERK_LOOKS } from '../art/clerk.js'
 
-export const createClerk = (start, world, look = CLERK_LOOK) => createCharacter({ look, ...start, world })
+// The clerk's gender ('m' | 'f'), picked in Nueva partida or ☰ → Ajustes (there's one clerk).
+let gender = 'm'
+export const setClerkGender = (g) => (gender = g === 'f' ? 'f' : 'm')
+export const clerkGender = () => gender
+export const clerkLook = () => CLERK_LOOKS[gender]
 
-// Lines said *to* the clerk can depend on the clerk's gender (ready for choosing one later):
-// a line is either a string, or { m: '...', f: '...' }. toClerk(line, look) picks the right one.
-export const clerkGender = (look = CLERK_LOOK) => (look.body === 'mujer' ? 'f' : 'm')
-export const toClerk = (line, look = CLERK_LOOK) => (typeof line === 'string' ? line : line[clerkGender(look)])
+export const createClerk = (start, world) => createCharacter({ look: clerkLook(), ...start, world })
+
+// Lines said to or by the clerk can depend on the clerk's gender: a line is either a string, or
+// { m: '...', f: '...' }. toClerk(line) picks the one for the clerk we have.
+export const toClerk = (line) => (typeof line === 'string' ? line : line[gender])

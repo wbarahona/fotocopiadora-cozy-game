@@ -1,5 +1,6 @@
 import { paint, rows } from '../engine/sprite.js'
-import { textSprite } from '../engine/text.js'
+import { textBlock } from '../engine/text.js'
+import { DEFAULT_SHOP_NAME } from '../shopName.js'
 
 export const COPIER = rows('copier', [
   '................',
@@ -228,13 +229,25 @@ const tube = (on) =>
   })
 export const TUBE = { off: tube(false), on: tube(true) }
 
-export const SIGN = paint(80, 14, (g) => {
-  g.box(0, 0, 80, 14, 'w')
-  g.hline(1, 1, 78, 'r')
-  g.hline(1, 12, 78, 'r')
-  const text = textSprite('Fotocopias L.1', 'B', { trim: true })
-  g.stamp(text, Math.floor((80 - text[0].length) / 2), Math.floor((14 - text.length) / 2))
-})
+// The shop's name on the back wall: white board with red stripes, the name in one line. At least
+// 80 wide (as wide as "Fotocopias L.1" used to be), wider for long names: its right edge stays
+// next to the window, it grows to the left. Taller if accents or descenders need it.
+export const SIGN_RIGHT = 124 // room pixels: the window starts at 128
+const wallSigns = new Map()
+export function wallSign(name) {
+  if (wallSigns.has(name)) return wallSigns.get(name)
+  const text = textBlock([name], 'B')
+  const w = Math.max(80, text[0].length + 8), h = Math.max(14, text.length + 7)
+  const grid = paint(w, h, (g) => {
+    g.box(0, 0, w, h, 'w')
+    g.hline(1, 1, w - 2, 'r')
+    g.hline(1, h - 2, w - 2, 'r')
+    g.stamp(text, Math.floor((w - text[0].length) / 2), Math.floor((h - text.length) / 2))
+  })
+  wallSigns.set(name, grid)
+  return grid
+}
+export const SIGN = wallSign(DEFAULT_SHOP_NAME)
 
 export const MAT = paint(32, 14, (g) => {
   g.rect(0, 0, 32, 14, 'R')

@@ -244,7 +244,7 @@ export const UNDERCHARGED = [
 export const CLERK_MAJE = [
   "¡Ay, qué maje!",
   "¡Púchica, le cobré de menos!",
-  "¡Qué bruto soy!",
+  { m: "¡Qué bruto soy!", f: "¡Qué bruta soy!" }, // { m, f }: by the clerk's gender (toClerk)
 ];
 
 // Customer accepts fewer than they asked for (the shop didn't have enough).

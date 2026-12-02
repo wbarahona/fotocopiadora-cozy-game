@@ -10,6 +10,7 @@ import { withCarriedBox } from '../entities/deliveryMan.js'
 import { randomLook } from '../art/characters/looks.js'
 import { sampleLighting, createLightMap, lightCone, lightPool } from '../world/lighting.js'
 import * as A from './art.js'
+import { DEFAULT_SHOP_NAME } from '../shopName.js'
 import { createCat } from './cat.js'
 import { createBubble } from '../entities/bubble.js'
 import { FOOD_BAG, YA_VENGO, YA_VENGO_X } from '../art/food.js'
@@ -52,7 +53,8 @@ const between = (a, b) => a + Math.random() * (b - a)
 // signOut(): the shop's sidewalk sign is out on the sidewalk.
 // away(): the clerk is out to eat (door shut, "Ya vengo" on it).
 // onComedor(): Baleadas Tita was tapped.
-export function createStreet(screen, { clock, shopOpen, signOut = () => false, away = () => false, onComedor = () => {} }) {
+// shopName(): the name on the copy shop's sign.
+export function createStreet(screen, { clock, shopOpen, signOut = () => false, away = () => false, onComedor = () => {}, shopName = () => DEFAULT_SHOP_NAME }) {
   const lightMap = createLightMap(screen)
   let scroll = 0
   let drag = null
@@ -264,7 +266,10 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
   function drawLots(ctx, cam, light) {
     for (const lot of LOTS) {
       let art = lot.art
-      if (art === 'shop') art = !shopOpen() ? A.SHOP.closed : away() ? (light.lampsOn ? A.SHOP.awayNight : A.SHOP.awayDay) : light.lampsOn ? A.SHOP.night : A.SHOP.day
+      if (art === 'shop') {
+        const state = !shopOpen() ? 'closed' : light.lampsOn ? 'night' : 'day'
+        art = A.shopFrontArt(state, state === 'closed' || away(), shopName())
+      }
       if (art === 'restaurant') art = light.lampsOn ? A.RESTAURANT.night : A.RESTAURANT.day
       drawSprite(ctx, art, cam.x + lot.x, cam.y)
       for (const [name, x, y] of lot.plants ?? []) drawSprite(ctx, G[name], cam.x + lot.x + x, cam.y + y, G.GREENERY_PALETTE)
@@ -332,7 +337,8 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
       if (!away()) lit(s + 26, cam.y + 77, 12, 18) // door (shut while the clerk is out)
       lit(s + 5, cam.y + 77, 12, 10) // windows
       lit(s + 47, cam.y + 77, 12, 10)
-      lctx.fillRect(s + 4, cam.y + 61, 56, 10) // sign
+      const board = A.streetBoard(shopName())
+      lctx.fillRect(s + board.x + 1, cam.y + board.y + 1, board.w - 2, board.h - 2) // sign
     }
     cat.drawEyes(lctx, cam) // they catch the light at night
     // Headlights ahead, taillights behind.

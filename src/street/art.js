@@ -1,6 +1,7 @@
 // Street view art (bird's-eye 3/4, like the shop). Lots are 64×96 (4×6 tiles).
 import { paint, flipX } from '../engine/sprite.js'
-import { textSprite } from '../engine/text.js'
+import { textSprite, textBlock } from '../engine/text.js'
+import { DEFAULT_SHOP_NAME, streetLines } from '../shopName.js'
 
 const T = 16
 
@@ -60,17 +61,34 @@ const roofConcrete = (g, h) => {
 }
 
 // The copier shop: sign, single door and a barred window on each side.
+// The shop's name sign over the door: white board with a red stripe on top, one line of text or
+// two (then it grows up over the top of the facade). Its bottom stays above the windows.
+// Returns the board and where it goes on the lot: { grid, x, y, w, h }.
+const SIGN_BOTTOM = 72
+const boards = new Map()
+export function streetBoard(name) {
+  if (boards.has(name)) return boards.get(name)
+  const text = textBlock(streetLines(name) ?? [DEFAULT_SHOP_NAME], 'B')
+  const w = 58, h = text.length + 5
+  const grid = paint(w, h, (g) => {
+    g.box(0, 0, w, h, 'w')
+    g.hline(1, 1, w - 2, 'r')
+    g.stamp(text, Math.floor((w - text[0].length) / 2), 3)
+  })
+  const board = { grid, x: 3, y: SIGN_BOTTOM - h, w, h }
+  boards.set(name, board)
+  return board
+}
+
 // day: open, glass windows; night: open, lit inside; closed: door shut, dark.
 // shut: the door closed but the windows as they are (the clerk is out to eat).
-const shopFront = (state, shut = state === 'closed') =>
+const shopFront = (state, shut = state === 'closed', name = DEFAULT_SHOP_NAME) =>
   paint(64, 96, (g) => {
     roofConcrete(g, 58)
     g.box(0, 57, 64, 39, 'm')
     g.rect(1, 92, 62, 3, 'M')
-    g.box(3, 60, 58, 12, 'w')
-    g.hline(4, 61, 56, 'r')
-    const text = textSprite('Fotocopias', 'B', { trim: true })
-    g.stamp(text, 32 - Math.floor(text[0].length / 2), 63)
+    const board = streetBoard(name)
+    g.stamp(board.grid, board.x, board.y)
     // windows with rejas
     const glass = state === 'night' ? 'W' : state === 'closed' ? 'N' : 'C'
     for (const x of [4, 46]) {
@@ -92,7 +110,13 @@ const shopFront = (state, shut = state === 'closed') =>
       g.rect(25, 76, 3, 20, 'O') // door leaf, open
     }
   })
-export const SHOP = { day: shopFront('day'), night: shopFront('night'), closed: shopFront('closed'), awayDay: shopFront('day', true), awayNight: shopFront('night', true) }
+// The shop's front for a state ('day' | 'night' | 'closed'), door shut or not, with its name.
+const fronts = new Map()
+export function shopFrontArt(state, shut, name) {
+  const key = `${state}:${shut}:${name}`
+  if (!fronts.has(key)) fronts.set(key, shopFront(state, shut, name))
+  return fronts.get(key)
+}
 
 const lotBase = (g) => {
   g.rect(0, 0, 64, 96, 'v')

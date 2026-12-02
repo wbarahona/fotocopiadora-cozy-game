@@ -2,6 +2,7 @@
 // and they come to the counter to pay (see game.js for the request and the charging).
 import { MACHINES } from '../data/machines.js'
 import { chairOf, compuFacing, ACTIVITIES, SEND_LINES, DONE_LINES, NECIO_CHANCE, NECIOS, NECIO_SCREEN, SHOUTS, CUT_CLERK, CUT_PAY, CUT_INNOCENT, CUT_OOPS, NEIGHBOR_LINES, NEIGHBOR_LEAVES, MORE_CHANCE, PRINT_CHANCE, ASK_ANNOYED, ASK_GIVE_UP, MORE_THANKS, GAVE_UP, moreRequest, printRequest } from '../data/ciber.js'
+import { toClerk } from '../entities/clerk.js'
 import { randomLine, IMPATIENT } from '../data/dialogue.js'
 import { sfx } from '../audio/audio.js'
 
@@ -33,7 +34,7 @@ export function createCiber({ shop, clock, clerk, speak, payGoals, onLeftCounter
     s.customer.goTo(payGoals(), () => {
       s.customer.seat = null
       s.customer.state = 'toPay'
-      speak(s.customer, randomLine(s.lines ?? DONE_LINES), 3)
+      speak(s.customer, toClerk(randomLine(s.lines ?? DONE_LINES)), 3)
     })
   }
 
@@ -189,7 +190,7 @@ export function createCiber({ shop, clock, clerk, speak, payGoals, onLeftCounter
       customer.state = 'served'
       customer.face('down')
       customer.setEmote('angry')
-      customer.say(randomLine(CUT_INNOCENT), 2.5)
+      customer.say(toClerk(randomLine(CUT_INNOCENT)), 2.5)
       later(1, () => clerk.say(randomLine(CUT_OOPS), 2))
       later(1.8, () => {
         customer.leave()

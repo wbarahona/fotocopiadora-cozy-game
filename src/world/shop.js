@@ -57,7 +57,7 @@ export const SHOP = {
 
   // Flat decorations, in pixels.
   decals: [
-    { sprite: P.SIGN, x: 44, y: 3 },
+    { sprite: P.SIGN, x: P.SIGN_RIGHT - P.SIGN[0].length, y: 3, sign: true }, // the shop's name (game.js repaints it)
     { sprite: P.WINDOW, x: 128, y: 4, window: true },
     { sprite: P.MAT, x: 72, y: 12 * 16 + 1 }, // centered on the door
   ],

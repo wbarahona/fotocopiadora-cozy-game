@@ -21,10 +21,11 @@
 - Pago en efectivo o con tarjeta, estudiantes con uniforme al salir del colegio y clientes que piden hasta baleadas.
 - El día pasa de 8 de la mañana a 8 de la noche, con luz de amanecer, atardecer y noche, y una calle con vida propia.
 - Tareas pequeñas: trapear, regar la planta, tomar agua y sacar el rótulo.
+- Póngale nombre a su fotocopiadora: sale en el rótulo de la calle y en el de adentro.
 
 ## Cómo se juega
 
-Toque un lugar para caminar, toque a un cliente para atenderlo y toque una máquina para usarla. En los minijuegos, toque lo amarillo y arrástrelo a lo verde (las ayudas se pueden apagar en el menú).
+Toque un lugar para caminar, toque a un cliente para atenderlo y toque una máquina para usarla. En los minijuegos, toque lo amarillo y arrástrelo a lo verde (las ayudas se pueden apagar en el menú, en Ajustes).
 
 ## Preguntas frecuentes
 

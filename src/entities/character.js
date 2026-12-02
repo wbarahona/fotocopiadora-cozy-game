@@ -27,7 +27,7 @@ const dirOf = (dx, dy) => (dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 
 
 // world.isBlocked(x, y, character) tells whether a tile can't be entered.
 export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, world }) {
-  const { frames, palette } = buildCharacter(look)
+  let { frames, palette } = buildCharacter(look)
   let blushPalette = null // the same palette with a red face
   let move = null // current step: { tx, ty, t: 0..1 }
   let path = []
@@ -150,6 +150,12 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
     },
     stopTalking() {
       bubble.clear()
+    },
+    // Dress it differently (the clerk after picking a man or a woman in Ajustes).
+    setLook(newLook) {
+      look = newLook
+      ;({ frames, palette } = buildCharacter(look))
+      blushPalette = null
     },
     // Small mark over the head ('angry'), or null to remove it.
     setEmote(kind) {

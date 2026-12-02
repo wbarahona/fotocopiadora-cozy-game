@@ -44,16 +44,17 @@ export const NECIO_SCREEN = { bulla: 'musica', gritos: 'juego', paginas: 'pagina
 export const NOISE_PATIENCE = 1.5 // with noise, the counter's customer loses patience this much faster
 export const SHOUTS = ['¡Púchica, me mataron!', '¡Disparále, disparále!', '¡Corré, corré, corré!', '¡Nooo, otra vez!', '¡Tomá, por maje!', '¡Cubrime, cubrime!']
 export const CUT_CLERK = {
-  bulla: ['¡Bájele a esa bulla, hombre! ¡Se acabó!', '¡Esto no es discoteca! ¡Pague y váyase!'],
+  bulla: ['¡Bájele a esa bulla, pues! ¡Se acabó!', '¡Esto no es discoteca! ¡Pague y váyase!'],
   gritos: ['¡Aquí no es cancha para andar gritando!', '¡Ya estuvo bueno de gritos! ¡Pague!'],
   paginas: ['¡Aquí no se viene a ver esas cochinadas!', '¡Qué barbaridad! ¡Respete el negocio!'],
 }
+// Lines to the clerk can be { m, f }, by the clerk's gender (toClerk in entities/clerk.js).
 export const CUT_PAY = {
-  bulla: ['Ya pues, aquí tiene...', 'Qué amargado... ¿cuánto es?'],
+  bulla: ['Ya pues, aquí tiene...', { m: 'Qué amargado... ¿cuánto es?', f: 'Qué amargada... ¿cuánto es?' }],
   gritos: ['¡Pero si ya iba ganando!', 'Ya, ya... ¿cuánto le debo?'],
   paginas: ['Ay, qué pena... cóbrese.', 'Se abrió sola, le juro...'],
 }
-export const CUT_INNOCENT = ['¿Y yo qué hice? ¡No le pago nada!', '¡Abusivo! ¡Aquí no vuelvo!', '¡Si yo estaba en lo mío! ¡No pago!']
+export const CUT_INNOCENT = ['¿Y yo qué hice? ¡No le pago nada!', { m: '¡Abusivo! ¡Aquí no vuelvo!', f: '¡Abusiva! ¡Aquí no vuelvo!' }, '¡Si yo estaba en lo mío! ¡No pago!']
 export const CUT_OOPS = ['Ay no, me equivoqué...', 'Púchica, no era esa...']
 export const NEIGHBOR_LINES = ['¡Ay no! ¿Qué está viendo?', '¡Qué asco, mire esa pantalla!']
 export const NEIGHBOR_LEAVES = ['Mejor me voy. ¿Cuánto le debo?', 'Aquí no se puede estar. Cóbreme.']
