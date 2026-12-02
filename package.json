@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "sheet": "node scripts/sheet-to-code.mjs",
     "icons": "node scripts/make-icons.mjs",
-    "greenery": "node scripts/greenery-to-code.mjs"
+    "sprites": "node scripts/sprites-to-code.mjs"
   },
   "devDependencies": {
     "vite": "^8.4.0"

@@ -1,4 +1,4 @@
-// Generated from art-src/greenery/greenery.png by scripts/greenery-to-code.mjs (npm run greenery). Do not edit by hand.
+// Generated from art-src/greenery/greenery.png by scripts/sprites-to-code.mjs (npm run sprites). Do not edit by hand.
 // Draw with drawSprite(ctx, sprite, x, y, GREENERY_PALETTE).
 
 export const GREENERY_PALETTE = {
