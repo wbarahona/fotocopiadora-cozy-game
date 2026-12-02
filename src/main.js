@@ -22,14 +22,15 @@ let scene = null
 function showSplash() {
   scene = createSplash(screen, input, {
     onContinue: () => startGame(loadSave()),
-    onNew: () => {
+    onNew: (setup) => {
       clearSave()
-      startGame(null)
+      startGame(null, setup)
     },
   })
 }
-function startGame(save) {
-  scene = createGame(screen, input, { clock: readDevParams(), save, onExit: showSplash })
+// setup: what the new game screen chose ({ shopName }).
+function startGame(save, setup = {}) {
+  scene = createGame(screen, input, { clock: readDevParams(), save, onExit: showSplash, ...setup })
 }
 
 showSplash()

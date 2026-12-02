@@ -40,6 +40,20 @@ export function textSprite(text, color, { bold = false, trim = false } = {}) {
   return grid
 }
 
+// Lines of text stacked and centered, all on the same rows (accents and descenders included),
+// so a sign's lines line up whatever letters they have. gap: empty rows between lines.
+export function textBlock(lines, color, { bold = false, gap = 1 } = {}) {
+  const sprites = lines.map((l) => textSprite(l, color, { bold }))
+  const used = sprites.flatMap((g) => g.map((r, y) => (/[^.]/.test(r) ? y : -1)).filter((y) => y >= 0))
+  const top = Math.min(...used), bottom = Math.max(...used)
+  const lineH = bottom - top + 1
+  const w = Math.max(...sprites.map((g) => g[0].length))
+  const h = lines.length * lineH + (lines.length - 1) * gap
+  return paint(w, h, (g) =>
+    sprites.forEach((s, i) => g.stamp(s.slice(top, bottom + 1), Math.floor((w - s[0].length) / 2), i * (lineH + gap))),
+  )
+}
+
 let measureCtx = null
 
 // Width in pixels of a line of text at the native font size.

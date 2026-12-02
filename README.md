@@ -16,6 +16,7 @@ Juego cozy gratis de pixel art para el celular: atienda su propia fotocopiadora 
 - Pago en efectivo o con tarjeta, estudiantes con uniforme al salir del colegio y clientes que piden hasta baleadas.
 - El día pasa de 8 de la mañana a 8 de la noche, con luz de amanecer, atardecer y noche, y una calle con vida propia.
 - Tareas pequeñas: trapear, regar la planta, tomar agua y sacar el rótulo.
+- Póngale nombre a su fotocopiadora: sale en el rótulo de la calle y en el de adentro.
 
 Las marcas y tiendas que salen en el juego son parodias inventadas. Todo el arte es original.
 

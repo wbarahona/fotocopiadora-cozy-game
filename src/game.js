@@ -10,7 +10,9 @@ import { createMenu } from './ui/menu.js'
 import { getAudio, sfx } from './audio/audio.js'
 import { clearButtons, buttonAt } from './ui/draw.js'
 import { createInventoryCard } from './ui/inventoryCard.js'
-import { writeSave } from './save.js'
+import { writeSave, patchSave } from './save.js'
+import { finalName } from './shopName.js'
+import { createSettingsCard } from './ui/settingsCard.js'
 import { createPcBoot } from './minigames/pcBoot.js'
 import { createCornerButton } from './ui/viewButton.js'
 import { createStreet } from './street/street.js'
@@ -52,6 +54,7 @@ import { drawSprite, outlineOf } from './engine/sprite.js'
 import { caseGoods, shelfBoxes, SHELF_BOXES, GLASS_TOP, GLASS_TOP_SHINE, GLASS_FRONT, GLASS_FRONT_SHINE } from './art/caseGoods.js'
 import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
 import { PALETTE } from './art/palette.js'
+import { wallSign, SIGN_RIGHT } from './art/props.js'
 import { createFoodCard } from './ui/foodCard.js'
 import { MENU, HUNGRY_LINES, TITA_HELLO, TITA_THANKS, TITA_BYE, CLERK_ORDER, CLERK_HAPPY } from './data/food.js'
 import { bitten, HEART, FOOD_PALETTE } from './art/food.js'
@@ -74,12 +77,29 @@ const CARD_FEE = 0.03 // the bank's cut on card payments
 const CHEAT_MONEY = 1000 // dev only: press F
 
 // options.clock: { speed, startHour } (developer URL params, see devParams.js)
-// options: { clock: dev clock params, save: a loaded save or null, onExit(): back to the title screen }
+// options: { clock: dev clock params, save: a loaded save or null, onExit(): back to the title screen,
+//            shopName: the name picked for a new game }
 export function createGame(screen, input, options = {}) {
   const room = createRoom(SHOP)
   const shop = createShopState()
   const saved = options.save ?? null
   if (saved) applySave(shop, saved)
+  // The shop's name (saves from before it was asked for are "Fotocopias"), on the wall sign too.
+  shop.name = finalName(saved?.shopName ?? options.shopName)
+  const wallDecal = SHOP.decals.find((d) => d.sign)
+  function paintWallSign() {
+    wallDecal.sprite = wallSign(shop.name)
+    wallDecal.x = SIGN_RIGHT - wallDecal.sprite[0].length
+  }
+  paintWallSign()
+  // Ajustes changed it: both signs show it now, and the save (if there is one) keeps it.
+  function rename(name) {
+    shop.name = name
+    paintWallSign()
+    patchSave({ shopName: name })
+    hud.toast('¡Rótulos nuevos!')
+  }
+  const settingsCard = createSettingsCard(screen)
   const characters = []
 
   // Collision: walls, furniture and other characters. The door is walkable for visitors
@@ -107,7 +127,7 @@ export function createGame(screen, input, options = {}) {
   const supplyCard = createSupplyCard(screen, { shop, clock })
   const inventoryCard = createInventoryCard(screen, { shop })
   // Street view: the shop pauses and the clock stops while you look around the block.
-  const street = createStreet(screen, { clock, shopOpen: () => !clock.over, signOut: () => shop.signOut, away: () => lunch !== null, onComedor: () => goEat() })
+  const street = createStreet(screen, { clock, shopOpen: () => !clock.over, signOut: () => shop.signOut, away: () => lunch !== null, onComedor: () => goEat(), shopName: () => shop.name })
   const foodCard = createFoodCard(screen)
   let view = 'shop' // 'shop' | 'street'
   let moneyAtOpen = shop.money
@@ -1476,7 +1496,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !lunch && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
+  const canSwitchView = () => !lunch && !settingsCard.visible && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
 
   // ---- Test mode (dev only, press T): see dev/testMode.js ---------------------------
   // T freezes the shop and T again goes on exactly where it was.
@@ -1549,7 +1569,7 @@ export function createGame(screen, input, options = {}) {
   const test = import.meta.env.DEV
     ? createTestMode(screen, {
         // Not with a full-screen card open, nor (to turn it on) halfway through taking the sign out.
-        canToggle: () => !lunch && !(supplyCard.visible || inventoryCard.visible || bodega.visible || confirm.visible || closedCard.visible) && (test.on || !signTrip),
+        canToggle: () => !lunch && !settingsCard.visible && !(supplyCard.visible || inventoryCard.visible || bodega.visible || confirm.visible || closedCard.visible) && (test.on || !signTrip),
         enter: enterTest,
         play: testPlay,
         chore: testChore,
@@ -1647,6 +1667,10 @@ export function createGame(screen, input, options = {}) {
     if (lunch && view === 'shop') return // coming in and eating
     if (e.type === 'down' && canSwitchView() && viewButton.hit(e.x, e.y)) {
       view = view === 'shop' ? 'street' : 'shop'
+      return
+    }
+    if (settingsCard.visible) {
+      if (e.type === 'down') settingsCard.tap(e.x, e.y)
       return
     }
     if (bodega.visible) return bodega.pointer(e)
@@ -1802,10 +1826,11 @@ export function createGame(screen, input, options = {}) {
     hud.update(dt)
     foodCard.update(dt)
     supplyCard.update(dt)
+    settingsCard.update(dt)
     bodega.update(dt)
     // Ordering supplies, arranging the bodega, the menu or a question stop time:
     // clock, customers and deliveries wait.
-    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible) return
+    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible) return
     // Eating: the whole shop waits (the clock too).
     if (lunch && view === 'shop') return updateLunch(dt)
     if (test?.on) return updateTest(dt)
@@ -2023,6 +2048,7 @@ export function createGame(screen, input, options = {}) {
     supplyCard.draw(ctx)
     inventoryCard.draw(ctx)
     bodega.draw(ctx)
+    settingsCard.draw(ctx)
     closedCard.draw(ctx)
     confirm.draw(ctx)
     test?.drawPicker(ctx)
@@ -2036,7 +2062,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ guideTargets, ciber, room, world, test, pick: (x, y) => pickAt(x, y), chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ guideTargets, ciber, room, world, test, pick: (x, y) => pickAt(x, y), chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -2045,6 +2071,7 @@ export function createGame(screen, input, options = {}) {
   function snapshot() {
     const nextMorning = clock.over
     return {
+      shopName: shop.name,
       day: nextMorning ? clock.day + 1 : clock.day,
       hours: nextMorning ? SHIFT_START : clock.hours,
       money: shop.money + cashInHand + (cardPayment?.amount ?? 0) + ciber.owed(), // cash in hand counts
@@ -2069,6 +2096,7 @@ export function createGame(screen, input, options = {}) {
     if (choice === 'inventario') inventoryCard.open()
     if (choice === 'surtir') supplyCard.open()
     if (choice === 'bodega') bodega.open()
+    if (choice === 'ajustes') settingsCard.open(shop.name, rename)
     if (choice === 'salvar') hud.toast(save() ? 'Partida guardada' : 'No se pudo guardar')
     if (choice === 'salir') {
       const exit = () => options.onExit?.()
