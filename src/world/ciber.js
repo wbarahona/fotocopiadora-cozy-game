@@ -52,9 +52,9 @@ export function createCiber({ shop, clock, clerk, speak, payGoals, onLeftCounter
   function askSomething(s) {
     if (s.asked || s.wasNecio || s.customer.test || clock.over) return false
     const roll = Math.random()
-    const more = moreRequest()
+    const more = moreRequest(Math.random, s.customer.register)
     if (roll < MORE_CHANCE && clock.hours + more.minutes / 60 < 19.9) s.ask = more
-    else if (roll >= MORE_CHANCE && roll < MORE_CHANCE + PRINT_CHANCE && canPrint().any) s.ask = printRequest(canPrint().color)
+    else if (roll >= MORE_CHANCE && roll < MORE_CHANCE + PRINT_CHANCE && canPrint().any) s.ask = printRequest(canPrint().color, Math.random, s.customer.register)
     if (!s.ask) return false
     s.asked = true // only once
     s.state = 'asking'

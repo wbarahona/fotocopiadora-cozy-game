@@ -69,7 +69,8 @@ const money = (n) => `L ${n.toFixed(2)}`
 
 // amount: what the customer owes; feeRate: the bank's cut of what's charged.
 // onDone(charged, fee) when finished (charged can be less than amount, never more).
-export function createCardPayment(screen, { amount, feeRate = 0, onDone }) {
+// register: 'usted' | 'vos', how the customer complains if charged too much.
+export function createCardPayment(screen, { amount, feeRate = 0, onDone, register = 'usted' }) {
   const W = screen.width
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const pos = { x: Math.floor((W - 112) / 2), y: oy + 40, w: 112, h: 196 }
@@ -230,7 +231,7 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone }) {
     if (angry > 0) {
       // A voice from off screen: a speech bubble rising from the bottom edge, tail pointing out.
       const rise = Math.min(1, (ANGRY_TIME - angry) / 0.2)
-      const lines = ['¡Hey, me estás cobrando de más!', '¡No jodás!']
+      const lines = register === 'vos' ? ['¡Hey, me estás cobrando de más!', '¡No jodás!'] : ['¡Hey, me está cobrando de más!', '¡Fíjese bien!']
       const bw = Math.max(...lines.map((l) => textWidth(l))) + 10
       const bh = lines.length * 10 + 6
       const bx = 6, by = screen.height - Math.round((bh + 12) * rise)

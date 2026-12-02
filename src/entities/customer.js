@@ -2,7 +2,8 @@
 // waits to be helped, then leaves through the door.
 import { createCharacter } from './character.js'
 import { randomLook, studentLook } from '../art/characters/looks.js'
-import { randomGreeting, randomRequest, randomName, randomLine, IMPATIENT, ANGRY_LEAVING, STUDENT_IMPATIENT, STUDENT_ANGRY_LEAVING, complaint } from '../data/dialogue.js'
+import { randomGreeting, randomRequest, randomName, randomLine, IMPATIENT, ANGRY_LEAVING, STUDENT_IMPATIENT, STUDENT_ANGRY_LEAVING, complaint, registerOf, forCustomer } from '../data/dialogue.js'
+import { toClerk } from './clerk.js'
 
 const GREETING_TIME = 2.5
 const REQUEST_TIME = 4
@@ -21,8 +22,15 @@ export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp,
   const entrance = { x, y }
 
   customer.student = student
+  customer.body = look.body
   customer.name = randomName(look.body, rand, { student })
-  customer.request = randomRequest(rand, canDo, { student })
+  // How they talk to the clerk: whoever greets with "vos" keeps "vos" the whole visit.
+  const greeting = randomGreeting(rand, { student })
+  customer.register = registerOf(greeting)
+  customer.request = randomRequest(rand, canDo, { student, register: customer.register })
+  // Every line they say comes out their way: usted or vos, their own o or a, the clerk's gender.
+  const say = customer.say
+  customer.say = (text, seconds) => say(toClerk(forCustomer(text, customer)), seconds)
   customer.canUseDoor = true // the door is walkable for customers only
   customer.state = 'entering' // entering → waiting → leaving
   Object.defineProperty(customer, 'waiting', { get: () => customer.state === 'waiting' })
@@ -32,7 +40,7 @@ export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp,
   customer.counter = counters[0]
 
   const talk = speak ?? ((c, text, seconds) => c.say(text, seconds))
-  talk(customer, randomGreeting(rand, { student }), GREETING_TIME, { optional: true })
+  talk(customer, greeting, GREETING_TIME, { optional: true })
   // Customers stand on the front (customer) side of the display case.
   const goToCounter = () =>
     customer.goTo(spots, (spot) => {

@@ -3,6 +3,7 @@ import { GOODS, ORIGINALS } from "./catalog.js";
 import { internetRequest } from "./ciber.js";
 
 const pick = (list, rand) => list[Math.floor(rand() * list.length)];
+const pickFrom = pick;
 const between = (min, max, rand) => min + Math.floor(rand() * (max - min + 1));
 const NUMBER_WORDS = { 2: "dos", 3: "tres" };
 const count = (n) => NUMBER_WORDS[n] ?? String(n);
@@ -106,11 +107,17 @@ export const STUDENT_NAMES = {
 };
 const ELDER_CHANCE = 0.2;
 
-// Adults (some talk to the clerk with "vos", like friends do).
+// Adults. Some talk to the clerk with "vos", like friends do: they keep "vos" for the whole visit
+// (VOS_GREETINGS sets it); everyone else uses "usted".
+export const VOS_GREETINGS = [
+  "¡Ajá vos! ¿Cómo estás?",
+  "¡Quiubo! ¿Cómo estás?",
+  "¿Qué onda vos, todo bien?",
+];
 export const GREETINGS = [
   "¡Buenas!",
   "¡Buenas, buenas!",
-  "¡Ajá vos! ¿Cómo estás?",
+  ...VOS_GREETINGS,
   "Buenas, ¿qué tal?",
   "¡Hola, buenas!",
   "¡Qué onda!",
@@ -134,16 +141,32 @@ export const CUSTOMER_THANKS = [
   "¡Va, gracias!",
   "¡Gracias, muy amable!",
 ];
+// The clerk always uses "usted" with customers (even with the ones who use "vos").
 export const CLERK_THANKS = [
   "¡A la orden!",
   "¡Gracias a usted!",
   "¡Vuelva pronto!",
   "¡Con mucho gusto!",
+  "¡Que le vaya bien!",
+  "¡Para servirle!",
+  "¡Gracias, vuelva cuando guste!",
 ];
 export const CLERK_OFFER = [
   "¿En qué le puedo ayudar?",
   "Dígame, ¿qué ocupa?",
   "A la orden, ¿qué ocupa?",
+  "Buenas, ¿qué se le ofrece?",
+  "¡Pase adelante! ¿Qué va a llevar?",
+];
+// Taking a job (copies, printing, binding...).
+export const CLERK_ACCEPT = [
+  "¡Con gusto! Ya se lo hago.",
+  "¡Claro que sí! Ahorita se lo tengo.",
+  "¡Cómo no! Deme un ratito.",
+  "¡Va pues! Ya se lo hago.",
+  "¡Con todo gusto! Espéreme un momentito.",
+  "¡Sí, claro! Ya mismo.",
+  "¡De una! Ahorita se lo entrego.",
 ];
 export const REJECTED = [
   "Ah, bueno, otro día será.",
@@ -205,7 +228,10 @@ export const CLERK_SORRY = {
     "Disculpe, están todas ocupadas.",
     "Fíjese que no me queda ninguna compu libre.",
   ],
-  sinOficio: ["Disculpe, mi máquina no copia tamaño oficio.", "Fíjese que oficio no me cabe en la copiadora."],
+  sinOficio: [
+    "Disculpe, mi máquina no copia tamaño oficio.",
+    "Fíjese que oficio no me cabe en la copiadora.",
+  ],
   arruinada: [
     "Disculpe, se me arruinó la máquina.",
     "Fíjese que la máquina está arruinada, disculpe.",
@@ -217,7 +243,8 @@ export const IMPATIENT = [
   "Ay, ¿qué pasó pues?",
   "¿Hay alguien?",
   "Púchica, qué tardado.",
-  "Como que desayunó tortuga...",
+  { u: "Como que desayunó tortuga...", v: "Como que desayunaste tortuga..." },
+  { u: "Ando apurad{o}, fíjese...", v: "Ponete las pilas..." },
 ];
 export const ANGRY_LEAVING = [
   "¡Ya me voy, pues!",
@@ -235,13 +262,16 @@ export const DIRTY_LINES = [
 
 // Paying by card (at the register, with the bank's POS).
 export const CARD_ASK = [
-  "¿Le puedo pagar con tarjeta?",
-  "¿Agarra tarjeta?",
+  { u: "¿Le puedo pagar con tarjeta?", v: "¿Te puedo pagar con tarjeta?" },
+  { u: "¿Agarra tarjeta?", v: "¿Agarrás tarjeta?" },
   "¿Puedo pagar con tarjeta?",
 ];
 export const CARD_OK = [
   "¡Claro, pase a la caja!",
   "¡Sí, cómo no! Pase a la caja.",
+  "¡Con gusto! Venga a la caja.",
+  "¡Claro que sí! Allá en la caja.",
+  "¡Va pues! Pase por aquí, a la caja.",
 ];
 
 // Charged too little by card: the customer leaves laughing, the clerk notices too late.
@@ -258,9 +288,9 @@ export const CLERK_MAJE = [
 
 // Customer accepts fewer than they asked for (the shop didn't have enough).
 export const PARTIAL_OK = [
-  "Bueno, deme esa.",
-  "Va, deme las que tenga.",
-  "Ni modo, deme esas.",
+  { u: "Bueno, deme esa.", v: "Bueno, dame esa." },
+  { u: "Va, deme las que tenga.", v: "Va, dame las que tengás." },
+  { u: "Ni modo, deme esas.", v: "Ni modo, dame esas." },
 ];
 
 export const STILL_WAITING = [
@@ -291,25 +321,27 @@ export const STUDENT_STILL_WAITING = [
   "Con permiso, ¿ya está lo mío?",
 ];
 // The complaint lines for this customer: students get the polite ones.
-export const complaint = (customer, adult, student) => (customer?.student ? student : adult);
+export const complaint = (customer, adult, student) =>
+  customer?.student ? student : adult;
 
+// Adults' requests: { u, v } for "usted" or "vos" (see VOS_GREETINGS); plain ones fit both.
 const ITEM_TEMPLATES = [
-  "¿Tiene {item}?",
+  { u: "¿Tiene {item}?", v: "¿Tenés {item}?" },
   "Ocupo {item}, porfa.",
-  "Deme {item}, fíjese.",
-  "¿Vende {item}?",
-  "¿No tendrá {item}?",
+  { u: "Deme {item}, fíjese.", v: "Dame {item}, fijate." },
+  { u: "¿Vende {item}?", v: "¿Vendés {item}?" },
+  { u: "¿No tendrá {item}?", v: "¿No tendrás {item}?" },
 ];
 // {copies} = "dos copias", {doc} = "la identidad", {sides} = " de los dos lados" or "".
 const COPY_TEMPLATES = {
   bn: [
-    "¿Me saca {copies} de {doc}{sides}?",
+    { u: "¿Me saca {copies} de {doc}{sides}?", v: "¿Me sacás {copies} de {doc}{sides}?" },
     "Ocupo {copies} de {doc}{sides}, porfa.",
-    "Deme {copies} de {doc}{sides}, fíjese.",
+    { u: "Deme {copies} de {doc}{sides}, por favor.", v: "Dame {copies} de {doc}{sides}, porfa." },
   ],
   color: [
     "Ocupo {copies} a color de {doc}{sides}.",
-    "¿Me saca {copies} a color de {doc}{sides}?",
+    { u: "¿Me saca {copies} a color de {doc}{sides}?", v: "¿Me sacás {copies} a color de {doc}{sides}?" },
   ],
 };
 const TWO_SIDED = [" de los dos lados", " por ambos lados", " a doble cara"];
@@ -317,33 +349,33 @@ const TWO_SIDED = [" de los dos lados", " por ambos lados", " a doble cara"];
 const PRINT_TEMPLATES = {
   bn: [
     "Ocupo imprimir un trabajo, son {pages}.",
-    "¿Me imprime esto? Son {pages}.",
+    { u: "¿Me imprime esto? Son {pages}.", v: "¿Me imprimís esto? Son {pages}." },
     "Traigo una memoria, ocupo imprimir {pages}.",
   ],
   color: [
-    "¿Me imprime unas fotos? Son {pages}.",
+    { u: "¿Me imprime unas fotos? Son {pages}.", v: "¿Me imprimís unas fotos? Son {pages}." },
     "Ocupo imprimir {pages} a color, porfa.",
   ],
 };
 // Scanning to the customer's USB (scanner + PC).
 const SCAN_TEMPLATES = [
-  "¿Me escanea este documento? Son {pages}.",
+  { u: "¿Me escanea este documento? Son {pages}.", v: "¿Me escaneás este documento? Son {pages}." },
   "Ocupo escanear {pages} a mi memoria, porfa.",
-  "¿Me escanea estos papeles? Son {pages}.",
+  { u: "¿Me escanea estos papeles? Son {pages}.", v: "¿Me escaneás estos papeles? Son {pages}." },
 ];
 // Spiral binding.
 const BIND_TEMPLATES = [
-  "¿Me encuaderna este trabajo con espiral? Son {pages}.",
+  { u: "¿Me encuaderna este trabajo con espiral? Son {pages}.", v: "¿Me encuadernás este trabajo con espiral? Son {pages}." },
   "Ocupo encuadernar un trabajo con espiral, son {pages}.",
 ];
 // Plotter: planos (blueprints) and lonas (banners).
 const PLOT_TEMPLATES = {
   plano: [
-    "Ocupo imprimir {n}, fíjese.",
-    "¿Me imprime {n}? Los traigo en la memoria.",
+    { u: "Ocupo imprimir {n}, fíjese.", v: "Ocupo imprimir {n}, fijate." },
+    { u: "¿Me imprime {n}? Los traigo en la memoria.", v: "¿Me imprimís {n}? Los traigo en la memoria." },
   ],
   lona: [
-    "¿Me imprime una lona para un cumpleaños?",
+    { u: "¿Me imprime una lona para un cumpleaños?", v: "¿Me imprimís una lona para un cumpleaños?" },
     "Ocupo una lona para mi negocio, porfa.",
   ],
 };
@@ -426,7 +458,11 @@ const STUDENT_WEIGHTS = {
 function studentRequest(rand, canDo) {
   const entries = Object.entries(STUDENT_WEIGHTS).map(([t, w]) => [
     t,
-    t === "internet" && !canDo?.(t) ? 0 : t !== "compra" && canDo?.(t) ? w * 2 : w,
+    t === "internet" && !canDo?.(t)
+      ? 0
+      : t !== "compra" && canDo?.(t)
+        ? w * 2
+        : w,
   ]);
   let roll = rand() * entries.reduce((s, [, w]) => s + w, 0);
   let type = "compra";
@@ -489,25 +525,66 @@ function studentRequest(rand, canDo) {
     type: "compra",
     item: good.id,
     qty,
-    text: pick(NEEDS.includes(wanted) ? NEED_TEMPLATES : STUDENT_ITEM_TEMPLATES, rand).replace("{item}", item),
+    text: pick(
+      NEEDS.includes(wanted) ? NEED_TEMPLATES : STUDENT_ITEM_TEMPLATES,
+      rand,
+    ).replace("{item}", item),
     student: true,
   };
 }
 
 // People who walk into a copy shop for anything. {name}: a neighbor. answers: what the clerk says.
 export const ODD_REQUESTS = [
-  { text: "¿Venden baleadas? ¡Hágame dos con todo!", answers: ["¡Eso es aquí al ladito, donde Tita!", "No, pero ya me dio hambre..."] },
-  { text: "¿Pollo chuco vende?", answers: ["Aquí solo fotocopias, fíjese.", "¡Ojalá! Pero no."] },
-  { text: "¿Sabe dónde es que vive {name}?", answers: ["Fíjese que no sé, disculpe.", "Por aquí no conozco a nadie así."] },
-  { text: "¿Me da chance de cargar el teléfono?", answers: ["Ay, no tengo dónde enchufarlo.", "Disculpe, están todos ocupados."] },
-  { text: "¿Aquí pasa el bus para el centro?", answers: ["Ahí enfrente en la parada, vaya.", "Sí, pero en la parada, aquí no."] },
-  { text: "¿Me cambia un billete de quinientos?", answers: ["Uy no, no tengo tanto sencillo.", "¡Si ni eso hay en la caja!"] },
-  { text: "¿Vende recargas?", answers: ["Fíjese que recargas no.", "No, de eso no manejo."] },
+  {
+    text: { u: "¿Venden baleadas? ¡Hágame dos con todo!", v: "¿Venden baleadas? ¡Haceme dos con todo!" },
+    answers: [
+      "¡Eso es aquí al ladito, donde Tita!",
+      "No, pero ya me dio hambre...",
+    ],
+  },
+  {
+    text: { u: "¿Pollo chuco vende?", v: "¿Pollo chuco vendés?" },
+    answers: ["Aquí solo fotocopias, fíjese.", "¡Ojalá! Pero no."],
+  },
+  {
+    text: { u: "¿Sabe dónde es que vive {name}?", v: "¿Sabés dónde es que vive {name}?" },
+    answers: [
+      "Fíjese que no sé, disculpe.",
+      "Por aquí no conozco a nadie así.",
+    ],
+  },
+  {
+    text: { u: "¿Me da chance de cargar el teléfono?", v: "¿Me das chance de cargar el teléfono?" },
+    answers: [
+      "Ay, no tengo dónde enchufarlo.",
+      "Disculpe, están todos ocupados.",
+    ],
+  },
+  {
+    text: "¿Aquí pasa el bus para el centro?",
+    answers: [
+      "Ahí enfrente en la parada, vaya.",
+      "Sí, pero en la parada, aquí no.",
+    ],
+  },
+  {
+    text: { u: "¿Me cambia un billete de quinientos?", v: "¿Me cambiás un billete de quinientos?" },
+    answers: ["Uy no, no tengo tanto sencillo.", "¡Si ni eso hay en la caja!"],
+  },
+  {
+    text: { u: "¿Vende recargas?", v: "¿Vendés recargas?" },
+    answers: ["Fíjese que recargas no.", "No, de eso no manejo."],
+  },
 ];
-const oddRequest = (rand, student = false) => {
+const oddRequest = (rand, student = false, register = "usted") => {
   const odd = pick(ODD_REQUESTS, rand);
   const name = pick(NAMES[rand() < 0.5 ? "mujer" : "hombre"], rand);
-  return { type: "raro", text: odd.text.replace("{name}", name), answer: pick(odd.answers, rand), ...(student && { student: true }) };
+  return {
+    type: "raro",
+    text: voice(odd.text, register).replace("{name}", name),
+    answer: pick(odd.answers, rand),
+    ...(student && { student: true }),
+  };
 };
 
 const copiesText = (n) => (n === 1 ? "una copia" : `${count(n)} copias`);
@@ -530,9 +607,9 @@ const WEIGHTS = {
 };
 // {color}: the cover the customer wants (azul, negra, vino), always with gold letters.
 const HARDCOVER_TEMPLATES = [
-  "¿Me empasta la tesis? Pasta dura {color}, porfa.",
+  { u: "¿Me empasta la tesis? Pasta dura {color}, porfa.", v: "¿Me empastás la tesis? Pasta dura {color}, porfa." },
   "Ocupo empastar mi tesis en pasta dura {color}, son {pages}.",
-  "¿Me hace un empastado {color} con letras doradas? Son {pages}.",
+  { u: "¿Me hace un empastado {color} con letras doradas? Son {pages}.", v: "¿Me hacés un empastado {color} con letras doradas? Son {pages}." },
 ];
 const COVER_COLORS = ["azul", "negra", "vino"];
 
@@ -558,15 +635,17 @@ function pickType(rand, canDo) {
 //   ploteo:    { kind: 'plano' | 'lona', qty, file }
 // canDo(type): whether the shop has the machines for it (those come more often).
 // student: a student's request (school things) instead of an adult's.
+// register: "usted" | "vos", how this adult talks to the clerk (students always "usted").
 export function randomRequest(
   rand = Math.random,
   canDo,
-  { student = false } = {},
+  { student = false, register = "usted" } = {},
 ) {
   if (student) return studentRequest(rand, canDo);
+  const pick = (list, r) => voice(pickFrom(list, r), register); // this customer's way of talking
   const type = pickType(rand, canDo);
-  if (type === "raro") return oddRequest(rand);
-  if (type === "internet") return internetRequest(rand);
+  if (type === "raro") return oddRequest(rand, false, register);
+  if (type === "internet") return internetRequest(rand, false, register);
   if (type === "escaneo") {
     const pages = between(1, 5, rand);
     return {
@@ -611,7 +690,10 @@ export function randomRequest(
     };
   }
   if (type === "compra") {
-    const good = pick(GOODS.filter((g) => !g.kids), rand);
+    const good = pick(
+      GOODS.filter((g) => !g.kids),
+      rand,
+    );
     const qty = between(1, good.max, rand);
     const item = qty === 1 ? good.one : good.many.replace("{n}", count(qty));
     return {
@@ -650,7 +732,19 @@ export function randomRequest(
 }
 
 export const randomLine = (list, rand = Math.random) => pick(list, rand);
-export const randomGreeting = (rand = Math.random, { student = false } = {}) => pick(student ? STUDENT_GREETINGS : GREETINGS, rand);
+
+// A line as said by one customer: { u, v } picks "usted" or "vos" (whoever greets with "vos"
+// keeps it, see VOS_GREETINGS), and {o} is the customer's own o or a ("apurado", "apurada").
+// Lines that depend on the clerk's gender ({ m, f }) are picked after this (toClerk).
+export const voice = (line, register = "usted") =>
+  line && typeof line === "object" && "u" in line ? line[register === "vos" ? "v" : "u"] : line;
+export function forCustomer(line, customer) {
+  const l = voice(line, customer?.register);
+  return typeof l === "string" ? l.replaceAll("{o}", customer?.body === "mujer" ? "a" : "o") : l;
+}
+export const registerOf = (greeting) => (VOS_GREETINGS.includes(greeting) ? "vos" : "usted");
+export const randomGreeting = (rand = Math.random, { student = false } = {}) =>
+  pick(student ? STUDENT_GREETINGS : GREETINGS, rand);
 // Students get student names; some adults are "Don" / "Doña".
 export const randomName = (
   body,
