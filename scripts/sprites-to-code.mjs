@@ -7,6 +7,10 @@
 //     "palette": "GREENERY_PALETTE",         name of the exported palette
 //     "sprites": { "stump": [8, 1, 32, 30] } name: [x, y, w, h] on the sheet
 //   }
+//   optional: "scale": 0.5 shrinks each sprite to half size (or 1 over any whole number): each
+//   2×2 block becomes the color most of it has, transparent if most of it is; colors listed in
+//   "keep" (like eyes: ["#ecdd12"]) win their block so small details survive. Give scaled
+//   sprites even boxes so their edges stay aligned between frames.
 //   or, for evenly spaced sheets, instead of "sprites":
 //     "grid": { "w": 16, "h": 16, "names": ["grass", "dirt", null, "rock"] }  cells in reading order
 //                                                                           (null skips one)
@@ -87,7 +91,8 @@ function convert(file, find) {
     return
   }
 
-  for (const [name, [x, y, w, h]] of named) if (x < 0 || y < 0 || x + w > W || y + h > H) throw new Error(`${file}: "${name}" is outside the sheet`)
+  // A box may hang off the sheet's edges (that part is transparent), but not lie all outside it.
+  for (const [name, [x, y, w, h]] of named) if (x >= W || y >= H || x + w <= 0 || y + h <= 0) throw new Error(`${file}: "${name}" is outside the sheet`)
   named.forEach(([a, ba], i) => named.slice(i + 1).forEach(([b, bb]) => {
     if (overlap(ba, bb)) throw new Error(`${file}: "${a}" and "${b}" overlap`)
   }))
@@ -101,18 +106,40 @@ function convert(file, find) {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(p.hex.slice(i, i + 2), 16))
     return `rgba(${r},${g},${b},${+(p.a / 255).toFixed(3)})`
   }
+  // The pixel (or block of pixels, when scaled) at (x, y) of the sprite's grid: a color or null.
+  const n = cfg.scale ? Math.round(1 / cfg.scale) : 1
+  if (n < 1 || Math.abs(1 / n - (cfg.scale ?? 1)) > 1e-9) throw new Error(`${file}: "scale" must be 1 over a whole number (0.5, 0.25...)`)
+  const keep = (cfg.keep ?? []).map((c) => c.toLowerCase())
+  const on = (x, y) => x >= 0 && y >= 0 && x < W && y < H
+  const pixel = (x, y) => {
+    if (n === 1) {
+      const p = on(x, y) ? at(x, y) : { a: 0 }
+      return p.a ? color(p) : null
+    }
+    const seen = {}
+    let empty = 0
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const p = on(x + i, y + j) ? at(x + i, y + j) : { a: 0 }
+        if (!p.a) empty++
+        else seen[color(p)] = (seen[color(p)] ?? 0) + 1
+      }
+    if (empty * 2 > n * n) return null
+    const kept = keep.find((c) => seen[c])
+    if (kept) return kept
+    return Object.entries(seen).sort((a, b) => b[1] - a[1])[0][0]
+  }
   const out = {}
   for (const [name, [x0, y0, w, h]] of named) {
     out[name] = []
-    for (let y = y0; y < y0 + h; y++) {
+    for (let y = y0; y < y0 + h; y += n) {
       let line = ''
-      for (let x = x0; x < x0 + w; x++) {
-        const p = at(x, y)
-        if (!p.a) {
+      for (let x = x0; x < x0 + w; x += n) {
+        const c = pixel(x, y)
+        if (!c) {
           line += '.'
           continue
         }
-        const c = color(p)
         if (!byColor[c]) {
           const ch = CHARS[Object.keys(palette).length]
           if (!ch) throw new Error(`${file}: more than ${CHARS.length} colors`)

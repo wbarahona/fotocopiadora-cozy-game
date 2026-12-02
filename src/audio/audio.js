@@ -129,6 +129,10 @@ export function createAudio() {
       tone({ freq: 196, at: t, dur: 0.07, vol: 0.1, duty: 0.5, bus: b })
       tone({ freq: 147, at: t + 0.08, dur: 0.1, vol: 0.1, duty: 0.5, bus: b })
     },
+    miau: (t, b) => {
+      tone({ freq: 520, to: 880, at: t, dur: 0.14, vol: 0.09, duty: 0.125, bus: b })
+      tone({ freq: 880, to: 440, at: t + 0.14, dur: 0.3, vol: 0.09, duty: 0.125, release: 0.12, bus: b })
+    },
     bell: (t, b) => {
       tone({ type: 'triangle', freq: 1319, at: t, dur: 0.5, vol: 0.12, release: 0.45, bus: b })
       tone({ type: 'triangle', freq: 1760, at: t + 0.12, dur: 0.6, vol: 0.1, release: 0.55, bus: b })

@@ -10,6 +10,7 @@ import { withCarriedBox } from '../entities/deliveryMan.js'
 import { randomLook } from '../art/characters/looks.js'
 import { sampleLighting, createLightMap, lightCone, lightPool } from '../world/lighting.js'
 import * as A from './art.js'
+import { createCat } from './cat.js'
 
 const T = 16
 const COLS = 22 // 1 margin + 5 lots × 4 + 1 margin
@@ -50,6 +51,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
   let scroll = 0
   let drag = null
   let time = 0
+  let lastCam = { x: 0, y: 0 }
 
   // ---- Pedestrians ------------------------------------------------------------
   const people = []
@@ -143,6 +145,9 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
     }
   }
 
+  // ---- The cat ----------------------------------------------------------------
+  const cat = createCat()
+
   // ---- Loop -------------------------------------------------------------------
   function update(dt) {
     time += dt
@@ -161,15 +166,21 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
     }
     updateVehicles(dt)
     for (const p of [...people]) p.update(dt)
+    cat.update(dt)
   }
 
   const maxScroll = () => Math.max(0, MAP_W - screen.width)
 
-  // Drag sideways to look around the block.
+  // Drag sideways to look around the block; a tap that doesn't drag can startle the cat.
   function pointer(e) {
-    if (e.type === 'down') drag = { x: e.x, scroll }
-    else if (e.type === 'move' && drag) scroll = Math.min(maxScroll(), Math.max(0, drag.scroll - (e.x - drag.x)))
-    else if (e.type === 'up') drag = null
+    if (e.type === 'down') drag = { x: e.x, y: e.y, scroll, moved: false }
+    else if (e.type === 'move' && drag) {
+      if (Math.abs(e.x - drag.x) > 3) drag.moved = true
+      scroll = Math.min(maxScroll(), Math.max(0, drag.scroll - (e.x - drag.x)))
+    } else if (e.type === 'up') {
+      if (drag && !drag.moved) cat.tap(drag.x - lastCam.x, drag.y - lastCam.y)
+      drag = null
+    }
   }
 
   // ---- Drawing ----------------------------------------------------------------
@@ -268,6 +279,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
       lit(s + 47, cam.y + 77, 12, 10)
       lctx.fillRect(s + 4, cam.y + 61, 56, 10) // sign
     }
+    cat.drawEyes(lctx, cam) // they catch the light at night
     // Headlights ahead, taillights behind.
     for (const v of vehicles) {
       const gy = cam.y + LANE_GROUND[v.lane]
@@ -282,6 +294,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
   function draw(ctx, { topMin = 0 } = {}) {
     const light = sampleLighting(clock.hours)
     const cam = camera(topMin)
+    lastCam = cam
     ctx.fillStyle = '#1a1420'
     ctx.fillRect(0, 0, screen.width, screen.height)
     drawGround(ctx, cam)
@@ -303,11 +316,13 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
     items.push({ y: ROAD_Y - 1, draw: () => drawSprite(ctx, A.BUS_SIGN, cam.x + BUS_SIGN_X, cam.y + ROAD_Y - 27) })
     // The copy shop's sidewalk sign, against the wall by the door (people walk in front of it).
     if (signOut()) items.push({ y: ROWS.sidewalkTop * T + 4, draw: () => drawSprite(ctx, SIGN_OPEN, cam.x + LOTS[0].x + 41, cam.y + ROWS.sidewalkTop * T - 15) })
+    items.push({ y: cat.y, draw: () => cat.draw(ctx, cam) })
     items.sort((a, b) => a.y - b.y)
     for (const it of items) it.draw()
 
     drawCables(ctx, cam)
     lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light))
+    cat.drawBubble(ctx, cam, screen.width)
   }
 
   // Someone (delivery man, técnico) walks to the copy shop carrying something and goes in.
@@ -321,6 +336,6 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
     })
   }
 
-  return { update, draw, pointer, deliver, inspect: () => ({ people, vehicles, scroll, waitingAtStop }) }
+  return { update, draw, pointer, deliver, inspect: () => ({ people, vehicles, scroll, waitingAtStop, cat: cat.inspect() }) }
 }
 
