@@ -1,9 +1,9 @@
 // The ciber's sessions: a customer walks to their compu, sits, the time runs out by itself
 // and they come to the counter to pay (see game.js for the request and the charging).
 import { MACHINES } from '../data/machines.js'
-import { chairOf, compuFacing, ACTIVITIES, SEND_LINES, DONE_LINES, NECIO_CHANCE, NECIOS, NECIO_SCREEN, SHOUTS, CUT_CLERK, CUT_PAY, CUT_INNOCENT, CUT_OOPS, NEIGHBOR_LINES, NEIGHBOR_LEAVES, MORE_CHANCE, PRINT_CHANCE, ASK_ANNOYED, ASK_GIVE_UP, MORE_THANKS, GAVE_UP, moreRequest, printRequest } from '../data/ciber.js'
+import { chairOf, compuFacing, ACTIVITIES, SEND_LINES, DONE_LINES, NECIO_CHANCE, NECIOS, NECIO_SCREEN, SHOUTS, CUT_CLERK, CUT_PAY, CUT_INNOCENT, STUDENT_CUT_PAY, STUDENT_CUT_INNOCENT, CUT_OOPS, NEIGHBOR_LINES, NEIGHBOR_LEAVES, MORE_CHANCE, PRINT_CHANCE, ASK_ANNOYED, ASK_GIVE_UP, MORE_THANKS, GAVE_UP, moreRequest, printRequest } from '../data/ciber.js'
 import { toClerk } from '../entities/clerk.js'
-import { randomLine, IMPATIENT } from '../data/dialogue.js'
+import { randomLine, IMPATIENT, STUDENT_IMPATIENT, complaint } from '../data/dialogue.js'
 import { sfx } from '../audio/audio.js'
 
 const ANNOYED_AFTER = 25 // seconds waiting to pay (annoyed, but they always pay)
@@ -52,9 +52,9 @@ export function createCiber({ shop, clock, clerk, speak, payGoals, onLeftCounter
   function askSomething(s) {
     if (s.asked || s.wasNecio || s.customer.test || clock.over) return false
     const roll = Math.random()
-    const more = moreRequest()
+    const more = moreRequest(Math.random, s.customer.register)
     if (roll < MORE_CHANCE && clock.hours + more.minutes / 60 < 19.9) s.ask = more
-    else if (roll >= MORE_CHANCE && roll < MORE_CHANCE + PRINT_CHANCE && canPrint().any) s.ask = printRequest(canPrint().color)
+    else if (roll >= MORE_CHANCE && roll < MORE_CHANCE + PRINT_CHANCE && canPrint().any) s.ask = printRequest(canPrint().color, Math.random, s.customer.register)
     if (!s.ask) return false
     s.asked = true // only once
     s.state = 'asking'
@@ -73,7 +73,7 @@ export function createCiber({ shop, clock, clerk, speak, payGoals, onLeftCounter
     s.t += dt
     if (before < ASK_ANNOYED && s.t >= ASK_ANNOYED) {
       s.customer.setEmote('angry')
-      speak(s.customer, randomLine(IMPATIENT), 3)
+      speak(s.customer, randomLine(complaint(s.customer, IMPATIENT, STUDENT_IMPATIENT)), 3)
     }
     if (s.t < ASK_GIVE_UP && !clock.over) return
     if (s.ask.kind === 'print') onPrintDropped(s)
@@ -180,7 +180,7 @@ export function createCiber({ shop, clock, clerk, speak, payGoals, onLeftCounter
       if (kind) {
         s.cut = true
         s.left = 0
-        s.lines = CUT_PAY[kind]
+        s.lines = customer.student ? STUDENT_CUT_PAY[kind] : CUT_PAY[kind]
         s.state = 'toPay'
         clerk.say(randomLine(CUT_CLERK[kind]), 3)
         walkToPay(s)
@@ -190,7 +190,7 @@ export function createCiber({ shop, clock, clerk, speak, payGoals, onLeftCounter
       customer.state = 'served'
       customer.face('down')
       customer.setEmote('angry')
-      customer.say(toClerk(randomLine(CUT_INNOCENT)), 2.5)
+      customer.say(toClerk(randomLine(customer.student ? STUDENT_CUT_INNOCENT : CUT_INNOCENT)), 2.5)
       later(1, () => clerk.say(randomLine(CUT_OOPS), 2))
       later(1.8, () => {
         customer.leave()
@@ -246,7 +246,7 @@ export function createCiber({ shop, clock, clerk, speak, payGoals, onLeftCounter
           s.t += dt
           if (before < ANNOYED_AFTER && s.t >= ANNOYED_AFTER) {
             customer.setEmote('angry')
-            speak(customer, randomLine(IMPATIENT), 3)
+            speak(customer, randomLine(complaint(customer, IMPATIENT, STUDENT_IMPATIENT)), 3)
           }
         }
       }
