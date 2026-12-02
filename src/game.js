@@ -49,7 +49,7 @@ import { nextGap, firstGap, isStudentTime } from './data/traffic.js'
 import { createSpeech } from './entities/speech.js'
 import { tecnicoLook, withCarriedBox } from './entities/deliveryMan.js'
 import { createCharacter } from './entities/character.js'
-import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, CARD_ASK, CARD_OK, DIRTY_LINES, UNDERCHARGED, CLERK_MAJE } from './data/dialogue.js'
+import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, STUDENT_STILL_WAITING, complaint, CARD_ASK, CARD_OK, DIRTY_LINES, UNDERCHARGED, CLERK_MAJE } from './data/dialogue.js'
 import { drawSprite, outlineOf } from './engine/sprite.js'
 import { caseGoods, shelfBoxes, SHELF_BOXES, GLASS_TOP, GLASS_TOP_SHINE, GLASS_FRONT, GLASS_FRONT_SHINE } from './art/caseGoods.js'
 import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
@@ -299,11 +299,11 @@ export function createGame(screen, input, options = {}) {
       if (job) dropJob(customer)
       return finish(customer, ciber.settle(customer) + printed)
     }
-    if (customer.ciber && job?.status === 'held') return speech.say(customer, randomLine(STILL_WAITING), 2) // still on the way to the counter
+    if (customer.ciber && job?.status === 'held') return speech.say(customer, randomLine(complaint(customer, STILL_WAITING, STUDENT_STILL_WAITING)), 2) // still on the way to the counter
     if (job) {
       // Their job: hand it over if the clerk has it, otherwise they ask how it's going.
       if (job.status === 'held') deliver(job)
-      else speech.say(customer, randomLine(STILL_WAITING), 2)
+      else speech.say(customer, randomLine(complaint(customer, STILL_WAITING, STUDENT_STILL_WAITING)), 2)
       return
     }
     if (transaction || customer.state !== 'waiting') return

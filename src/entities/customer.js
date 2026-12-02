@@ -2,7 +2,7 @@
 // waits to be helped, then leaves through the door.
 import { createCharacter } from './character.js'
 import { randomLook, studentLook } from '../art/characters/looks.js'
-import { randomGreeting, randomRequest, randomName, randomLine, IMPATIENT, ANGRY_LEAVING } from '../data/dialogue.js'
+import { randomGreeting, randomRequest, randomName, randomLine, IMPATIENT, ANGRY_LEAVING, STUDENT_IMPATIENT, STUDENT_ANGRY_LEAVING, complaint } from '../data/dialogue.js'
 
 const GREETING_TIME = 2.5
 const REQUEST_TIME = 4
@@ -32,7 +32,7 @@ export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp,
   customer.counter = counters[0]
 
   const talk = speak ?? ((c, text, seconds) => c.say(text, seconds))
-  talk(customer, randomGreeting(rand), GREETING_TIME, { optional: true })
+  talk(customer, randomGreeting(rand, { student }), GREETING_TIME, { optional: true })
   // Customers stand on the front (customer) side of the display case.
   const goToCounter = () =>
     customer.goTo(spots, (spot) => {
@@ -79,11 +79,11 @@ export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp,
     customer.patience += dt * (customer.patienceRate ?? 1) // noise in the shop wears them out
     if (before < IMPATIENT_AFTER && customer.patience >= IMPATIENT_AFTER) {
       customer.setEmote('angry')
-      talk(customer, randomLine(IMPATIENT, rand), 3)
+      talk(customer, randomLine(complaint(customer, IMPATIENT, STUDENT_IMPATIENT), rand), 3)
     }
     if (customer.patience >= GIVE_UP_AFTER) {
       customer.state = 'served'
-      talk(customer, randomLine(ANGRY_LEAVING, rand), 2.5)
+      talk(customer, randomLine(complaint(customer, ANGRY_LEAVING, STUDENT_ANGRY_LEAVING), rand), 2.5)
       onGiveUp?.(customer)
       timers.push({ t: 1.2, fn: () => customer.leave() })
     }

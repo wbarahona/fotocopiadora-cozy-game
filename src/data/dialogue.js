@@ -106,6 +106,7 @@ export const STUDENT_NAMES = {
 };
 const ELDER_CHANCE = 0.2;
 
+// Adults (some talk to the clerk with "vos", like friends do).
 export const GREETINGS = [
   "¡Buenas!",
   "¡Buenas, buenas!",
@@ -116,6 +117,14 @@ export const GREETINGS = [
   "Buenas, con permiso.",
   "¡Buenas! ¿Está abierto?",
   "Hola buenas...",
+];
+// Students: polite with the clerk, an adult (kids don't use "vos" with grown-ups, it's rude).
+export const STUDENT_GREETINGS = [
+  "¡Buenas!",
+  "Buenas, con permiso.",
+  "Hola, buenas.",
+  "¡Buenas! ¿Está abierto?",
+  "Con permiso...",
 ];
 
 export const CUSTOMER_THANKS = [
@@ -261,6 +270,28 @@ export const STILL_WAITING = [
   "¿Qué pasó con mis copias?",
   "Vaya jodincho ¿Qué pasó?",
 ];
+
+// Students complain too, but politely: the clerk is a grown-up.
+export const STUDENT_IMPATIENT = [
+  "Disculpe... ¿me atiende?",
+  "Con permiso, ¿me puede atender?",
+  "Es que ya voy tarde...",
+  "Disculpe, ¿ya me atiende?",
+];
+export const STUDENT_ANGRY_LEAVING = [
+  "Mejor regreso otro día...",
+  "Ya me tengo que ir, gracias...",
+  "Ay, ya se me hizo tarde.",
+  "Mejor voy a otro lado, gracias.",
+];
+export const STUDENT_STILL_WAITING = [
+  "Disculpe, ¿ya están mis copias?",
+  "¿Ya casi están?",
+  "Disculpe, ¿cómo va lo mío?",
+  "Con permiso, ¿ya está lo mío?",
+];
+// The complaint lines for this customer: students get the polite ones.
+export const complaint = (customer, adult, student) => (customer?.student ? student : adult);
 
 const ITEM_TEMPLATES = [
   "¿Tiene {item}?",
@@ -619,7 +650,7 @@ export function randomRequest(
 }
 
 export const randomLine = (list, rand = Math.random) => pick(list, rand);
-export const randomGreeting = (rand = Math.random) => pick(GREETINGS, rand);
+export const randomGreeting = (rand = Math.random, { student = false } = {}) => pick(student ? STUDENT_GREETINGS : GREETINGS, rand);
 // Students get student names; some adults are "Don" / "Doña".
 export const randomName = (
   body,
