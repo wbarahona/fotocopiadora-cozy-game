@@ -72,6 +72,9 @@ const DELIVERY_HOURS = 1 // game hours from ordering to the boxes arriving
 const MIN_SWEEP = 0.4 // seconds: a copied side's light sweep never goes faster
 const FULL_STOCK = 200 // total units that fill the back shelf with boxes
 const CARD_CHANCE = 0.25 // adults paying by card (students always pay cash)
+// Small amounts are always cash: in Honduras most shops don't take cards for little things (the
+// bank's fee isn't worth it). Only above this many lempiras can someone pay by card.
+const CARD_MIN = 50
 const CARD_FEE = 0.03 // the bank's cut on card payments
 const CHEAT_MONEY = 1000 // dev only: press F
 
@@ -424,7 +427,7 @@ export function createGame(screen, input, options = {}) {
   function finish(customer, amount) {
     customer.state = 'served'
     customer.setEmote(null)
-    if (!customer.student && amount > 0 && !cardPayment && Math.random() < CARD_CHANCE) return askCard(customer, amount)
+    if (!customer.student && amount > CARD_MIN && !cardPayment && Math.random() < CARD_CHANCE) return askCard(customer, amount)
     cashInHand += amount
     sfx('coin')
     const { px, py } = clerk.pixel()
