@@ -3,6 +3,7 @@
 // Drag sideways to look around. Taxis, cars, pickups and the bus drive by; people walk and take the bus.
 import { SIGN_OPEN } from '../art/chores.js'
 import { drawSprite } from '../engine/sprite.js'
+import * as G from '../art/greenery.js'
 import { PALETTE } from '../art/palette.js'
 import { createCharacter } from '../entities/character.js'
 import { withCarriedBox } from '../entities/deliveryMan.js'
@@ -33,9 +34,9 @@ const ROAD_PATCHES = [[3, 8], [9, 7], [17, 9], [12, 9]]
 
 const LOTS = [
   { x: 1 * T, art: 'shop' },
-  { x: 5 * T, art: A.LOT_MANGO },
-  { x: 9 * T, art: A.LOT_SALE },
-  { x: 13 * T, art: A.LOT_BUSHES },
+  { x: 5 * T, art: A.LOT_MANGO, plants: A.LOT_PLANTS.mango },
+  { x: 9 * T, art: A.LOT_SALE, plants: A.LOT_PLANTS.sale, front: [A.SALE_SIGN, 3, 44] },
+  { x: 13 * T, art: A.LOT_BUSHES, plants: A.LOT_PLANTS.bushes },
   { x: 17 * T, art: 'restaurant' },
 ]
 
@@ -201,8 +202,14 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
       if (art === 'shop') art = !shopOpen() ? A.SHOP.closed : light.lampsOn ? A.SHOP.night : A.SHOP.day
       if (art === 'restaurant') art = light.lampsOn ? A.RESTAURANT.night : A.RESTAURANT.day
       drawSprite(ctx, art, cam.x + lot.x, cam.y)
+      for (const [name, x, y] of lot.plants ?? []) drawSprite(ctx, G[name], cam.x + lot.x + x, cam.y + y, G.GREENERY_PALETTE)
+      if (lot.front) drawSprite(ctx, lot.front[0], cam.x + lot.x + lot.front[1], cam.y + lot.front[2])
     }
-    A.HOUSES.forEach((h, i) => drawSprite(ctx, light.lampsOn ? h.night : h.day, cam.x + LOTS[i].x, cam.y + ROWS.houses * T))
+    A.HOUSES.forEach((h, i) => {
+      const x = cam.x + LOTS[i].x, y = cam.y + ROWS.houses * T
+      drawSprite(ctx, light.lampsOn ? h.night : h.day, x, y)
+      for (const [name, px, py] of A.HOUSE_PLANTS[i]) drawSprite(ctx, G[name], x + px, y + py, G.GREENERY_PALETTE)
+    })
   }
 
   function drawCables(ctx, cam) {

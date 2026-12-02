@@ -93,28 +93,6 @@ const shopFront = (state) =>
   })
 export const SHOP = { day: shopFront('day'), night: shopFront('night'), closed: shopFront('closed') }
 
-// Trees and bushes: irregular leaf clumps with a dark outline and a lit top-left.
-function canopy(g, clumps, fruit = []) {
-  const inside = new Set()
-  for (const [cx, cy, r] of clumps)
-    for (let y = -r; y <= r; y++)
-      for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + r * 0.6) inside.add(`${cx + x},${cy + y}`)
-  const has = (x, y) => inside.has(`${x},${y}`)
-  for (const key of inside) {
-    const [x, y] = key.split(',').map(Number)
-    const edge = !has(x + 1, y) || !has(x - 1, y) || !has(x, y + 1) || !has(x, y - 1)
-    let c = 'v'
-    if (edge) c = 'k'
-    else if (!has(x - 2, y - 2)) c = 'x' // light from the top-left
-    else if (!has(x + 2, y + 2) || (x * 7 + y * 13) % 11 === 0) c = 'V'
-    g.px(x, y, c)
-  }
-  for (const [x, y] of fruit) {
-    g.px(x, y, 'y')
-    g.px(x + 1, y, 'Y')
-  }
-}
-
 const lotBase = (g) => {
   g.rect(0, 0, 64, 96, 'v')
   for (let i = 0; i < 40; i++) {
@@ -127,22 +105,10 @@ const lotBase = (g) => {
   for (let x = 0; x < 64; x += 8) g.vline(x, 1, 5, 'q')
 }
 
+// The vacant lots: grass and the back wall here; their trees, bushes and stumps are the user's
+// greenery sprites (src/art/greenery.js, own palette), placed by LOT_PLANTS and drawn on top.
 export const LOT_MANGO = paint(64, 96, (g) => {
   lotBase(g)
-  // trunk and branches
-  g.rect(29, 46, 5, 36, 'O')
-  g.vline(29, 46, 36, 'k')
-  g.vline(33, 46, 36, 'D')
-  g.rect(27, 80, 9, 2, 'O')
-  for (const [x1, y1] of [[18, 36], [44, 34], [31, 24]]) {
-    g.line(31, 50, x1, y1, 'O')
-    g.line(32, 50, x1 + 1, y1, 'O')
-  }
-  canopy(
-    g,
-    [[31, 28, 11], [19, 34, 8], [44, 32, 9], [24, 20, 8], [38, 18, 8], [31, 40, 7], [12, 40, 5], [51, 40, 5], [30, 12, 6]],
-    [[22, 30], [36, 24], [42, 36], [27, 40], [33, 33], [16, 38]],
-  )
   g.rect(10, 84, 12, 6, 'd')
 })
 
@@ -150,26 +116,35 @@ export const LOT_SALE = paint(64, 96, (g) => {
   lotBase(g)
   g.rect(12, 66, 2, 22, 'O')
   g.rect(50, 66, 2, 22, 'O')
-  g.box(3, 44, 58, 24, 'w')
-  g.hline(4, 45, 56, 'r')
+})
+// The board goes over the plants (the palm's shadow falls behind it): drawn at (3, 44) in the lot.
+export const SALE_SIGN = paint(58, 24, (g) => {
+  g.box(0, 0, 58, 24, 'w')
+  g.hline(1, 1, 56, 'r')
   const a = textSprite('Se vende', 'r', { trim: true })
-  g.stamp(a, 32 - Math.floor(a[0].length / 2), 48)
+  g.stamp(a, 29 - Math.floor(a[0].length / 2), 4)
   const b = textSprite('9921-4836', 'k', { trim: true })
-  g.stamp(b, 32 - Math.floor(b[0].length / 2), 58)
-  canopy(g, [[8, 84, 4], [12, 86, 3]])
-  canopy(g, [[44, 20, 5], [49, 22, 4]])
-  canopy(g, [[54, 78, 4], [50, 80, 3]])
+  g.stamp(b, 29 - Math.floor(b[0].length / 2), 14)
 })
 
 export const LOT_BUSHES = paint(64, 96, (g) => {
   lotBase(g)
-  for (let y = 40; y < 96; y += 2) g.rect(30 + ((y / 2) % 2), y, 4, 2, 'd') // dirt path
-  canopy(g, [[12, 22, 6], [17, 25, 5], [8, 27, 4]])
-  canopy(g, [[50, 30, 7], [44, 33, 5], [55, 35, 4]])
-  canopy(g, [[16, 70, 5], [21, 72, 4]])
-  canopy(g, [[52, 74, 5], [47, 76, 4]])
-  canopy(g, [[36, 16, 4], [40, 18, 3]])
+  for (let y = 74; y < 96; y += 2) g.rect(30 + ((y / 2) % 2), y, 4, 2, 'd') // dirt path to the big tree
 })
+
+// Mangoes on the mango tree, ripe and green, hanging from the leaves (x, y inside the tree).
+const MANGOES = [
+  ['mango', 13, 22], ['mango', 31, 30], ['mango', 45, 18], ['mango', 19, 37], ['mango', 40, 38],
+  ['mangoGreen', 25, 12], ['mangoGreen', 7, 30], ['mangoGreen', 47, 30], ['mangoGreen', 36, 7], ['mangoGreen', 28, 39],
+]
+const at = (list, dx, dy) => list.map(([s, x, y]) => [s, x + dx, y + dy])
+
+// What grows on each vacant lot, back to front: [sprite in greenery.js, x, y] inside the lot.
+export const LOT_PLANTS = {
+  mango: [['roundTree', 4, 14], ...at(MANGOES, 4, 14), ['mango', 12, 83], ['mango', 17, 85]], // two fell on the dirt
+  sale: [['stump', 0, 8], ['palm', 28, 0], ['sprout', 4, 78], ['log', 18, 76], ['tinyA', 54, 88]],
+  bushes: [['leafyTree', 3, 2], ['stumpSmall', 46, 72], ['fern', 0, 72], ['topiary', 14, 78], ['bush', 36, 80], ['seedling', 50, 86]],
+}
 
 // "Baleadas Tita": small comedor with a zinc roof; its front starts right at the sidewalk.
 const restaurant = (lit) =>
@@ -272,8 +247,7 @@ const house = (wall, shade, roof, lit) =>
   paint(64, 96, (g) => {
     g.rect(0, 0, 64, 30, 'q') // yard (also behind the roof's sloped top corners)
     g.rect(37, 8, 22, 22, 'Q') // driveway from the car gate
-    g.rect(6, 12, 10, 10, 'v') // a bit of garden
-    g.disc(11, 16, 3, 'V')
+    g.rect(4, 10, 14, 13, 'v') // a bit of garden (its plant: HOUSE_PLANTS)
     // brick front wall along the sidewalk: cap on top, brick face, shadow on the yard
     g.hline(0, 0, 64, 'k')
     g.hline(0, 1, 64, 'E')
@@ -310,6 +284,14 @@ const HOUSE_LOOKS = [
   ['x', 'X', 'oxidado'],
 ]
 export const HOUSES = HOUSE_LOOKS.map(([w, s, r]) => ({ day: house(w, s, r, false), night: house(w, s, r, true) }))
+// What grows in each house's garden: [sprite in greenery.js, x, y] inside the house, one list per house.
+export const HOUSE_PLANTS = [
+  [['bush', 3, 8]],
+  [['topiary', 3, 8]],
+  [['sprout', 4, 10]], // the unfinished one
+  [['seedling', 4, 11]],
+  [['bush', 3, 8]],
+]
 
 // ---- Street furniture -----------------------------------------------------------
 
