@@ -1,0 +1,23 @@
+{
+  "out": "src/art/greenery.js",
+  "palette": "GREENERY_PALETTE",
+  "sprites": {
+    "stump": [8, 1, 32, 30],
+    "stumpSmall": [64, 1, 16, 14],
+    "log": [49, 16, 31, 16],
+    "palm": [82, 1, 36, 53],
+    "leafyTree": [121, 1, 57, 71],
+    "roundTree": [181, 1, 56, 64],
+    "fern": [0, 37, 16, 22],
+    "sapling": [16, 32, 15, 16],
+    "sprout": [33, 34, 14, 12],
+    "sproutSmall": [49, 37, 13, 8],
+    "seedling": [33, 51, 13, 10],
+    "tinyA": [49, 50, 7, 7],
+    "tinyB": [56, 55, 7, 7],
+    "topiary": [16, 49, 16, 15],
+    "bush": [16, 64, 16, 16],
+    "mango": [70, 52, 4, 7],
+    "mangoGreen": [70, 67, 4, 7]
+  }
+}
