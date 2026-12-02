@@ -1,9 +1,10 @@
-// Ajustes (☰ → Ajustes): the shop's name (with both signs as they'll look), Música, Efectos and
-// Ayudas. Time stops while it's open. Listo keeps the name if it fits both signs; if not, it says
+// Ajustes (☰ → Ajustes): the shop's name (with both signs as they'll look), who runs it (the two
+// clerks), Música, Efectos and Ayudas. Time stops while it's open. Listo keeps the name if it fits both signs; if not, it says
 // why and stays open.
 import { panel, button, buttonRect, contains, drawText } from './draw.js'
 import { drawSprite } from '../engine/sprite.js'
 import { createNameField } from './nameField.js'
+import { drawClerkPicker, PICKER_H } from './clerkPicker.js'
 import { wallSign } from '../art/props.js'
 import { streetBoard } from '../street/art.js'
 import { nameProblem } from '../shopName.js'
@@ -14,7 +15,7 @@ const ROW = 18
 
 export function createSettingsCard(screen) {
   const field = createNameField(screen)
-  let open = null // { name, onName }
+  let open = null // { name, onName, gender, onGender, picked }
   let hits = []
   let time = 0
 
@@ -37,9 +38,9 @@ export function createSettingsCard(screen) {
     get field() {
       return field
     },
-    // name: the shop's name now; onName(name) when Listo changes it.
-    open(name, onName) {
-      open = { name, onName }
+    // name, gender: as they are now; onName(name), onGender(gender) when Listo changes them.
+    open(name, onName, gender, onGender) {
+      open = { name, onName, gender, onGender, picked: gender }
       field.value = name
       time = 0
     },
@@ -54,10 +55,15 @@ export function createSettingsCard(screen) {
       if (hit?.id === 'music') audio?.setMusic(!audio.settings.music)
       if (hit?.id === 'fx') audio?.setFx(!audio.settings.fx)
       if (hit?.id === 'help') setHelp(!helpOn())
+      if (hit?.gender) {
+        open.picked = hit.gender
+        sfx('tap')
+      }
       if (hit?.id === 'done') {
         if (nameProblem(field.value)) return sfx('nope')
         const name = field.value.trim()
         if (name !== open.name) open.onName(name)
+        if (open.picked !== open.gender) open.onGender(open.picked)
         this.close()
       }
     },
@@ -74,7 +80,7 @@ export function createSettingsCard(screen) {
       const wall = wallSign(shown)
       const street = streetBoard(shown)
       const w = W - 12, x = 6
-      const h = 52 + street.h + 6 + wall.length + 6 + toggles().length * ROW + 24
+      const h = 52 + street.h + 6 + wall.length + 8 + PICKER_H + 8 + toggles().length * ROW + 24
       const y = Math.max(20, Math.floor((screen.height - h) / 2))
       panel(ctx, x, y, w, h, 'w')
       drawText(ctx, 'Ajustes', x + 6, y + 5, 'B', { bold: true })
@@ -88,6 +94,9 @@ export function createSettingsCard(screen) {
       ry += street.h + 6
       drawSprite(ctx, wall, Math.floor((W - wall[0].length) / 2), ry)
       ry += wall.length + 8
+      // Who runs it: the two clerks, tap one.
+      hits.push(...drawClerkPicker(ctx, W / 2, ry, open.picked))
+      ry += PICKER_H + 8
       for (const t of toggles()) {
         drawText(ctx, t.label, x + 6, ry + 2, 'k')
         const b = buttonRect(t.on ? 'Sí' : 'No', 0, ry, 36)

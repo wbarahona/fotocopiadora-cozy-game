@@ -1,6 +1,6 @@
 import { createRoom, TILE } from './world/room.js'
 import { SHOP } from './world/shop.js'
-import { createClerk, toClerk } from './entities/clerk.js'
+import { createClerk, toClerk, setClerkGender, clerkGender, clerkLook } from './entities/clerk.js'
 import { createMarker } from './entities/marker.js'
 import { createCustomer } from './entities/customer.js'
 import { createShopState } from './state.js'
@@ -58,7 +58,6 @@ import { wallSign, SIGN_RIGHT } from './art/props.js'
 import { createFoodCard } from './ui/foodCard.js'
 import { MENU, HUNGRY_LINES, TITA_HELLO, TITA_THANKS, TITA_BYE, CLERK_ORDER, CLERK_HAPPY } from './data/food.js'
 import { bitten, HEART, FOOD_PALETTE } from './art/food.js'
-import { CLERK_LOOK } from './art/clerk.js'
 import { drawText as drawLabel, textWidth } from './ui/draw.js'
 
 const BACKGROUND = '#1a1420'
@@ -86,6 +85,8 @@ export function createGame(screen, input, options = {}) {
   if (saved) applySave(shop, saved)
   // The shop's name (saves from before it was asked for are "Fotocopias"), on the wall sign too.
   shop.name = finalName(saved?.shopName ?? options.shopName)
+  // Who runs it (saves from before it was asked for: a man, as the clerk was).
+  setClerkGender(saved?.clerkGender ?? options.clerkGender ?? 'm')
   const wallDecal = SHOP.decals.find((d) => d.sign)
   function paintWallSign() {
     wallDecal.sprite = wallSign(shop.name)
@@ -98,6 +99,12 @@ export function createGame(screen, input, options = {}) {
     paintWallSign()
     patchSave({ shopName: name })
     hud.toast('¡Rótulos nuevos!')
+  }
+  // Ajustes changed who runs it: the clerk changes clothes right away, and the save keeps it.
+  function regender(g) {
+    setClerkGender(g)
+    clerk.setLook(clerkLook())
+    patchSave({ clerkGender: g })
   }
   const settingsCard = createSettingsCard(screen)
   const characters = []
@@ -478,7 +485,7 @@ export function createGame(screen, input, options = {}) {
         if (charged >= p.amount) return goodbye(p.customer)
         speech.say(p.customer, randomLine(UNDERCHARGED), 2)
         later(1.2, () => p.customer.leave())
-        later(1.8, () => clerk.say(randomLine(CLERK_MAJE), 2))
+        later(1.8, () => clerk.say(toClerk(randomLine(CLERK_MAJE)), 2))
       },
     })
   }
@@ -1310,7 +1317,7 @@ export function createGame(screen, input, options = {}) {
     clerk.stopTalking()
     clerk.hidden = true // he's out on the street
     lunch = { stage: 'out', order: [] }
-    street.goEat(CLERK_LOOK, () => {
+    street.goEat(clerkLook(), () => {
       lunch.stage = 'menu'
       street.titaSay(toClerk(randomLine(TITA_HELLO)), 3)
       foodCard.open(shop.money + cashInHand, orderFood, () => {
@@ -2072,6 +2079,7 @@ export function createGame(screen, input, options = {}) {
     const nextMorning = clock.over
     return {
       shopName: shop.name,
+      clerkGender: clerkGender(),
       day: nextMorning ? clock.day + 1 : clock.day,
       hours: nextMorning ? SHIFT_START : clock.hours,
       money: shop.money + cashInHand + (cardPayment?.amount ?? 0) + ciber.owed(), // cash in hand counts
@@ -2096,7 +2104,7 @@ export function createGame(screen, input, options = {}) {
     if (choice === 'inventario') inventoryCard.open()
     if (choice === 'surtir') supplyCard.open()
     if (choice === 'bodega') bodega.open()
-    if (choice === 'ajustes') settingsCard.open(shop.name, rename)
+    if (choice === 'ajustes') settingsCard.open(shop.name, rename, clerkGender(), regender)
     if (choice === 'salvar') hud.toast(save() ? 'Partida guardada' : 'No se pudo guardar')
     if (choice === 'salir') {
       const exit = () => options.onExit?.()

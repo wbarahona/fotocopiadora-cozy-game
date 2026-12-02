@@ -10,6 +10,7 @@ import { sampleLighting, rgb } from '../world/lighting.js'
 import { createConfirm } from './confirm.js'
 import { hasSave, loadSave } from '../save.js'
 import { createNameField } from './nameField.js'
+import { drawClerkPicker, PICKER_H } from './clerkPicker.js'
 import { wallSign } from '../art/props.js'
 import { DEFAULT_SHOP_NAME, nameProblem, finalName } from '../shopName.js'
 import { clearButtons, buttonAt } from './draw.js'
@@ -21,7 +22,7 @@ const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev'
 // Clouds: [x, y relative to the title, width, pixels per second].
 const CLOUDS = [[10, -4, 34, 3], [120, 52, 26, 2], [60, 84, 40, 4], [170, 118, 22, 3]]
 
-const SETUP_H = 104 // the Nueva partida panel
+const SETUP_H = 112 + PICKER_H // the Nueva partida panel
 
 // A little speaker icon (7×7).
 function drawSpeaker(ctx, x, y) {
@@ -53,10 +54,12 @@ export function createSplash(screen, input, { onContinue, onNew }) {
   let hits = []
   let time = 0
   let setup = false // the new game setup is open
+  let gender = 'm' // who runs the shop
   const field = createNameField(screen)
   const openSetup = () => {
     setup = true
     field.value = DEFAULT_SHOP_NAME
+    gender = 'm'
   }
 
   function tap(x, y) {
@@ -73,10 +76,14 @@ export function createSplash(screen, input, { onContinue, onNew }) {
         setup = false
         field.hide()
       }
+      if (h?.gender) {
+        gender = h.gender
+        sfx('tap')
+      }
       if (h?.id === 'start') {
         if (nameProblem(field.value)) return sfx('nope')
         field.hide()
-        onNew({ shopName: field.value.trim() })
+        onNew({ shopName: field.value.trim(), clerkGender: gender })
       }
       return
     }
@@ -153,7 +160,7 @@ export function createSplash(screen, input, { onContinue, onNew }) {
       drawText(ctx, VERSION, W - textWidth(VERSION) - 3, 2, 'k')
       confirm.draw(ctx)
     },
-    inspect: () => ({ hits, confirm, setup, field }),
+    inspect: () => ({ hits, confirm, setup, field, gender }),
   }
 
   // Nueva partida: the shop's name, with the wall sign as it'll look (the street one is above).
@@ -169,6 +176,8 @@ export function createSplash(screen, input, { onContinue, onNew }) {
     drawText(ctx, problem || 'Así se verá adentro:', x + 6, y + 46, problem ? 'r' : 'g')
     const sign = wallSign(shownName)
     drawSprite(ctx, sign, Math.floor((W - sign[0].length) / 2), y + 57)
+    // Who runs it: the two clerks, tap one.
+    hits.push(...drawClerkPicker(ctx, W / 2, y + 57 + sign.length + 6, gender))
     const back = buttonRect('Volver', x + 6, y + ph - 19, 60)
     const start = buttonRect('Empezar', 0, y + ph - 19, 80)
     start.x = x + w - 6 - start.w
