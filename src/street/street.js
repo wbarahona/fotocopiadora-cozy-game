@@ -53,8 +53,8 @@ const between = (a, b) => a + Math.random() * (b - a)
 // signOut(): the shop's sidewalk sign is out on the sidewalk.
 // away(): the clerk is out to eat (door shut, "Ya vengo" on it).
 // onComedor(): Baleadas Tita was tapped.
-// shopName(): the name on the copy shop's sign.
-export function createStreet(screen, { clock, shopOpen, signOut = () => false, away = () => false, onComedor = () => {}, shopName = () => DEFAULT_SHOP_NAME }) {
+// shopName(): the name on the copy shop's sign. carriers(): the recargas stickers on its front.
+export function createStreet(screen, { clock, shopOpen, signOut = () => false, away = () => false, onComedor = () => {}, shopName = () => DEFAULT_SHOP_NAME, carriers = () => [] }) {
   const lightMap = createLightMap(screen)
   let scroll = 0
   let drag = null
@@ -268,7 +268,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
       let art = lot.art
       if (art === 'shop') {
         const state = !shopOpen() ? 'closed' : light.lampsOn ? 'night' : 'day'
-        art = A.shopFrontArt(state, state === 'closed' || away(), shopName())
+        art = A.shopFrontArt(state, state === 'closed' || away(), shopName(), carriers())
       }
       if (art === 'restaurant') art = light.lampsOn ? A.RESTAURANT.night : A.RESTAURANT.day
       drawSprite(ctx, art, cam.x + lot.x, cam.y)

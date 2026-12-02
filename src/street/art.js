@@ -2,6 +2,7 @@
 import { paint, flipX } from '../engine/sprite.js'
 import { textSprite, textBlock } from '../engine/text.js'
 import { DEFAULT_SHOP_NAME, streetLines } from '../shopName.js'
+import { STICKERS } from '../art/recargas.js'
 
 const T = 16
 
@@ -82,7 +83,8 @@ export function streetBoard(name) {
 
 // day: open, glass windows; night: open, lit inside; closed: door shut, dark.
 // shut: the door closed but the windows as they are (the clerk is out to eat).
-const shopFront = (state, shut = state === 'closed', name = DEFAULT_SHOP_NAME) =>
+// carriers: the recargas stickers by the door (one per carrier's phone the shop has).
+const shopFront = (state, shut = state === 'closed', name = DEFAULT_SHOP_NAME, carriers = []) =>
   paint(64, 96, (g) => {
     roofConcrete(g, 58)
     g.box(0, 57, 64, 39, 'm')
@@ -109,12 +111,14 @@ const shopFront = (state, shut = state === 'closed', name = DEFAULT_SHOP_NAME) =
       g.rect(26, 91, 12, 4, 'f')
       g.rect(25, 76, 3, 20, 'O') // door leaf, open
     }
+    // Recargas stickers on the wall beside the door: Tigro on the left, Clarito on the right.
+    for (const c of carriers) g.stamp(STICKERS[c], c === 'tigro' ? 18 : 39, 79)
   })
 // The shop's front for a state ('day' | 'night' | 'closed'), door shut or not, with its name.
 const fronts = new Map()
-export function shopFrontArt(state, shut, name) {
-  const key = `${state}:${shut}:${name}`
-  if (!fronts.has(key)) fronts.set(key, shopFront(state, shut, name))
+export function shopFrontArt(state, shut, name, carriers = []) {
+  const key = `${state}:${shut}:${name}:${carriers.join(',')}`
+  if (!fronts.has(key)) fronts.set(key, shopFront(state, shut, name, carriers))
   return fronts.get(key)
 }
 

@@ -1,6 +1,7 @@
 // What people say, in Honduran Spanish, and how customer requests are made.
 import { GOODS, ORIGINALS } from "./catalog.js";
 import { internetRequest } from "./ciber.js";
+import { recargaRequest } from "./recargas.js";
 
 const pick = (list, rand) => list[Math.floor(rand() * list.length)];
 const pickFrom = pick;
@@ -232,6 +233,14 @@ export const CLERK_SORRY = {
     "Disculpe, mi máquina no copia tamaño oficio.",
     "Fíjese que oficio no me cabe en la copiadora.",
   ],
+  sinTelefono: [
+    "Disculpe, de esa compañía no hago recargas.",
+    "Fíjese que solo tengo el teléfono de la otra compañía.",
+  ],
+  sinSaldo: [
+    "Disculpe, se me acabó el saldo.",
+    "Fíjese que ahorita no tengo saldo, disculpe.",
+  ],
   arruinada: [
     "Disculpe, se me arruinó la máquina.",
     "Fíjese que la máquina está arruinada, disculpe.",
@@ -446,9 +455,12 @@ const STUDENT_COPY_TEMPLATES = [
   "Ocupo {copies} de {doc}, es para el colegio.",
   "¿Me saca {copies} de {doc}? Es para la matrícula.",
 ];
+// Requests that only come once the shop can do them.
+const ONLY_IF_CAN = ["internet", "recarga"];
 const STUDENT_WEIGHTS = {
   raro: 3,
   internet: 25, // only with a ciber
+  recarga: 8, // only with a recargas phone
   compra: 55,
   impresion: 20,
   encuadernado: 10,
@@ -458,7 +470,7 @@ const STUDENT_WEIGHTS = {
 function studentRequest(rand, canDo) {
   const entries = Object.entries(STUDENT_WEIGHTS).map(([t, w]) => [
     t,
-    t === "internet" && !canDo?.(t)
+    ONLY_IF_CAN.includes(t) && !canDo?.(t)
       ? 0
       : t !== "compra" && canDo?.(t)
         ? w * 2
@@ -471,7 +483,8 @@ function studentRequest(rand, canDo) {
       type = t;
       break;
     }
-  if (type === "raro") return oddRequest(rand, true);
+  if (type === "raro") return oddRequest(rand, true, "usted", canDo);
+  if (type === "recarga") return recargaRequest(rand, { student: true });
   if (type === "internet") return internetRequest(rand, true);
   if (type === "impresion") {
     const color = rand() < 0.4;
@@ -573,11 +586,13 @@ export const ODD_REQUESTS = [
   },
   {
     text: { u: "¿Vende recargas?", v: "¿Vendés recargas?" },
+    recargas: true, // not asked once the shop has a recargas phone
     answers: ["Fíjese que recargas no.", "No, de eso no manejo."],
   },
 ];
-const oddRequest = (rand, student = false, register = "usted") => {
-  const odd = pick(ODD_REQUESTS, rand);
+// canDo: once the shop does recargas, nobody asks "¿Vende recargas?" as nonsense.
+const oddRequest = (rand, student = false, register = "usted", canDo) => {
+  const odd = pick(ODD_REQUESTS.filter((o) => !(o.recargas && canDo?.("recarga"))), rand);
   const name = pick(NAMES[rand() < 0.5 ? "mujer" : "hombre"], rand);
   return {
     type: "raro",
@@ -597,6 +612,7 @@ const planosText = (n) => (n === 1 ? "un plano" : `${count(n)} planos`);
 const WEIGHTS = {
   raro: 5,
   internet: 9, // only with a ciber
+  recarga: 10, // only with a recargas phone
   compra: 32,
   copia: 30,
   impresion: 14,
@@ -616,7 +632,7 @@ const COVER_COLORS = ["azul", "negra", "vino"];
 function pickType(rand, canDo) {
   const entries = Object.entries(WEIGHTS).map(([t, w]) => [
     t,
-    t === "internet" && !canDo?.(t) ? 0 : canDo?.(t) ? w * 2 : w,
+    ONLY_IF_CAN.includes(t) && !canDo?.(t) ? 0 : canDo?.(t) ? w * 2 : w,
   ]);
   let roll = rand() * entries.reduce((s, [, w]) => s + w, 0);
   for (const [t, w] of entries) if ((roll -= w) < 0) return t;
@@ -644,7 +660,8 @@ export function randomRequest(
   if (student) return studentRequest(rand, canDo);
   const pick = (list, r) => voice(pickFrom(list, r), register); // this customer's way of talking
   const type = pickType(rand, canDo);
-  if (type === "raro") return oddRequest(rand, false, register);
+  if (type === "raro") return oddRequest(rand, false, register, canDo);
+  if (type === "recarga") return recargaRequest(rand, { register });
   if (type === "internet") return internetRequest(rand, false, register);
   if (type === "escaneo") {
     const pages = between(1, 5, rand);

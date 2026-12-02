@@ -12,6 +12,7 @@ Juego cozy gratis de pixel art para el celular: atienda su propia fotocopiadora 
 - Impresiones desde la memoria USB del cliente, escaneos, encuadernado con espiral, empastado de tesis en pasta dura, planos y lonas.
 - Venta de útiles escolares y de oficina: cuadernos, cartulinas, plumas, mochilas, libros y más. Los pedidos llegan con un repartidor.
 - Un ciber: alquile compus por minutos, cóbrele a cada cliente y córtele el servicio al que pone música a todo volumen.
+- Recargas y paquetes de internet desde un celular viejito: marque el código, el número y el monto, y no se equivoque de número.
 - Máquinas que se gastan: empieza con equipo chino barato, les da mantenimiento y ahorra para comprar mejores.
 - Pago en efectivo o con tarjeta, estudiantes con uniforme al salir del colegio y clientes que piden hasta baleadas.
 - El día pasa de 8 de la mañana a 8 de la noche, con luz de amanecer, atardecer y noche, y una calle con vida propia.
