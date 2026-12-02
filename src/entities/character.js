@@ -7,6 +7,7 @@ import { buildCharacter, FEET_Y } from '../art/characters/index.js'
 import { createBubble } from './bubble.js'
 import { ANGRY_MARK } from '../art/items.js'
 import { DROP_BUBBLE } from '../art/chores.js'
+import { FOOD_BUBBLE } from '../art/food.js'
 import { PALETTE } from '../art/palette.js'
 
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
@@ -35,7 +36,7 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
   let onArrive = null
   let stride = 0 // alternates walk frames
   const bubble = createBubble()
-  let emote = null // 'angry' | 'thirsty' | null
+  let emote = null // 'angry' | 'thirsty' | 'hungry' | null
   let emoteTime = 0
 
   const blocked = (tx, ty) => world.isBlocked(tx, ty, self)
@@ -112,6 +113,15 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
       self.goTo([{ x: tx, y: ty }])
     },
 
+    // Put it on a tile right away, without walking (e.g. coming back in through the door).
+    place(tx, ty, dir = facing) {
+      stop()
+      move = null
+      x = tx
+      y = ty
+      facing = dir
+    },
+
     // Is the point (room pixels) on this character's body? Used for taps.
     // A tap anywhere on the character's frame (16×32, head to feet) counts.
     hitTest(wx, wy) {
@@ -132,6 +142,8 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
       return facing
     },
     blush: false, // red face and a drop of sweat (embarrassed)
+    lift: 0, // pixels off the floor (a little hop)
+    shiftX: 0, // pixels sideways from its tile (e.g. lining up with a door that isn't on the tile grid)
     shaking: false, // trembling with excitement
     say(text, duration = null) {
       bubble.say(text, duration)
@@ -182,7 +194,7 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
       const cycle = frames[facing]
       const frame = !move ? cycle[0] : move.t < 0.5 ? cycle[stride ? 1 : 3] : cycle[stride ? 2 : 0]
       const dx = self.shaking ? Math.round(Math.sin(emoteTime * 40)) : 0
-      const x0 = Math.round(cam.x + px) + dx, y0 = Math.round(cam.y + py) + TILE - FEET_Y
+      const x0 = Math.round(cam.x + px + self.shiftX) + dx, y0 = Math.round(cam.y + py) + TILE - FEET_Y - Math.round(self.lift)
       drawSprite(ctx, frame, x0, y0, palette)
       if (!self.blush || facing === 'up') return
       // Just the head, redder, and a drop of sweat sliding down the forehead.
@@ -215,6 +227,11 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
         // A water drop in a little bubble over the head, bobbing.
         const bob = Math.floor(emoteTime * 3) % 2
         drawSprite(ctx, DROP_BUBBLE, cam.x + px + 3, headY - 13 - bob, PALETTE)
+      }
+      if (emote === 'hungry' && !bubble.visible) {
+        // A baleada in a little bubble over the head, bobbing.
+        const bob = Math.floor(emoteTime * 3) % 2
+        drawSprite(ctx, FOOD_BUBBLE, cam.x + px + 3, headY - 13 - bob, PALETTE)
       }
       bubble.draw(ctx, cam.x + px + TILE / 2, headY, screenWidth)
     },

@@ -1,0 +1,14 @@
+{
+  "out": "src/art/foodSprites.js",
+  "palette": "FOOD_PALETTE",
+  "sprites": {
+    "baleadaSencilla": [0, 0, 12, 10],
+    "baleadaConTodo": [0, 13, 12, 10],
+    "pastelitos": [0, 26, 12, 10],
+    "tamal": [0, 39, 12, 10],
+    "tajadas": [0, 52, 12, 10],
+    "polloChuco": [0, 65, 12, 10],
+    "horchata": [0, 78, 12, 10],
+    "cafe": [1, 91, 12, 10]
+  }
+}
