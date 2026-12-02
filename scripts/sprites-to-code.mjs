@@ -1,7 +1,7 @@
 // Converts sprite sheets into code sprites, keeping every color (see-through ones too) with a
 // palette per sheet. Each sheet has a JSON next to it saying how to cut it:
 //
-//   art-src/greenery/greenery.png + art-src/greenery/greenery.json
+//   art-src/greenery/greenery.png + art-src/greenery/greenery.json (or a .ase / .aseprite instead of the .png)
 //   {
 //     "out": "src/art/greenery.js",          where the code goes
 //     "palette": "GREENERY_PALETTE",         name of the exported palette
@@ -24,6 +24,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { readPNG } from './png.mjs'
+import { readASE } from './ase.mjs'
 
 const ROOT = 'art-src'
 // One character per color ('.' is transparent).
@@ -77,8 +78,10 @@ const overlap = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1
 
 function convert(file, find) {
   const cfg = JSON.parse(fs.readFileSync(file, 'utf8'))
-  const png = file.replace(/\.json$/, '.png')
-  const { W, H, at } = readPNG(png)
+  // The sheet: a PNG, or an Aseprite file (first frame, visible layers) with the same name.
+  const png = ['.png', '.ase', '.aseprite'].map((ext) => file.replace(/\.json$/, ext)).find((f) => fs.existsSync(f))
+  if (!png) throw new Error(`${file}: no .png, .ase or .aseprite with the same name beside it`)
+  const { W, H, at } = png.endsWith('.png') ? readPNG(png) : readASE(png)
   const boxes = boxesOf(cfg, W, H, file)
   const named = Object.entries(boxes)
 

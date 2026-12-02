@@ -129,6 +129,17 @@ export function createAudio() {
       tone({ freq: 196, at: t, dur: 0.07, vol: 0.1, duty: 0.5, bus: b })
       tone({ freq: 147, at: t + 0.08, dur: 0.1, vol: 0.1, duty: 0.5, bus: b })
     },
+    // A stomach growling: a low, wobbly rumble.
+    growl: (t, b) => {
+      for (let i = 0; i < 3; i++) tone({ type: 'triangle', freq: 70 + i * 12, to: 48 + i * 6, at: t + i * 0.16, dur: 0.22, vol: 0.16, bus: b })
+      hiss({ at: t, dur: 0.5, vol: 0.05, filter: 'lowpass', freq: 220, bus: b })
+    },
+    // A bite and a quick chew.
+    munch: (t, b) => {
+      hiss({ at: t, dur: 0.06, vol: 0.12, filter: 'bandpass', freq: 1800, bus: b })
+      hiss({ at: t + 0.12, dur: 0.05, vol: 0.07, filter: 'bandpass', freq: 1200, bus: b })
+      hiss({ at: t + 0.22, dur: 0.05, vol: 0.07, filter: 'bandpass', freq: 1200, bus: b })
+    },
     miau: (t, b) => {
       tone({ freq: 520, to: 880, at: t, dur: 0.14, vol: 0.09, duty: 0.125, bus: b })
       tone({ freq: 880, to: 440, at: t + 0.14, dur: 0.3, vol: 0.09, duty: 0.125, release: 0.12, bus: b })

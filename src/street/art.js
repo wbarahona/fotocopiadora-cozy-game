@@ -61,7 +61,8 @@ const roofConcrete = (g, h) => {
 
 // The copier shop: sign, single door and a barred window on each side.
 // day: open, glass windows; night: open, lit inside; closed: door shut, dark.
-const shopFront = (state) =>
+// shut: the door closed but the windows as they are (the clerk is out to eat).
+const shopFront = (state, shut = state === 'closed') =>
   paint(64, 96, (g) => {
     roofConcrete(g, 58)
     g.box(0, 57, 64, 39, 'm')
@@ -80,7 +81,7 @@ const shopFront = (state) =>
       g.hline(x, 88, 14, 'G')
     }
     // single door, reaching the sidewalk
-    if (state === 'closed') {
+    if (shut) {
       g.box(25, 76, 14, 20, 'O')
       g.rect(27, 78, 10, 7, 'D')
       g.rect(27, 87, 10, 7, 'D')
@@ -91,7 +92,7 @@ const shopFront = (state) =>
       g.rect(25, 76, 3, 20, 'O') // door leaf, open
     }
   })
-export const SHOP = { day: shopFront('day'), night: shopFront('night'), closed: shopFront('closed') }
+export const SHOP = { day: shopFront('day'), night: shopFront('night'), closed: shopFront('closed'), awayDay: shopFront('day', true), awayNight: shopFront('night', true) }
 
 const lotBase = (g) => {
   g.rect(0, 0, 64, 96, 'v')

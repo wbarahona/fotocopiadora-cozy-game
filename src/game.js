@@ -1,6 +1,6 @@
 import { createRoom, TILE } from './world/room.js'
 import { SHOP } from './world/shop.js'
-import { createClerk } from './entities/clerk.js'
+import { createClerk, toClerk } from './entities/clerk.js'
 import { createMarker } from './entities/marker.js'
 import { createCustomer } from './entities/customer.js'
 import { createShopState } from './state.js'
@@ -52,6 +52,10 @@ import { drawSprite, outlineOf } from './engine/sprite.js'
 import { caseGoods, shelfBoxes, SHELF_BOXES, GLASS_TOP, GLASS_TOP_SHINE, GLASS_FRONT, GLASS_FRONT_SHINE } from './art/caseGoods.js'
 import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
 import { PALETTE } from './art/palette.js'
+import { createFoodCard } from './ui/foodCard.js'
+import { MENU, HUNGRY_LINES, TITA_HELLO, TITA_THANKS, TITA_BYE, CLERK_ORDER, CLERK_HAPPY } from './data/food.js'
+import { bitten, HEART, FOOD_PALETTE } from './art/food.js'
+import { CLERK_LOOK } from './art/clerk.js'
 import { drawText as drawLabel, textWidth } from './ui/draw.js'
 
 const BACKGROUND = '#1a1420'
@@ -103,7 +107,8 @@ export function createGame(screen, input, options = {}) {
   const supplyCard = createSupplyCard(screen, { shop, clock })
   const inventoryCard = createInventoryCard(screen, { shop })
   // Street view: the shop pauses and the clock stops while you look around the block.
-  const street = createStreet(screen, { clock, shopOpen: () => !clock.over, signOut: () => shop.signOut })
+  const street = createStreet(screen, { clock, shopOpen: () => !clock.over, signOut: () => shop.signOut, away: () => lunch !== null, onComedor: () => goEat() })
+  const foodCard = createFoodCard(screen)
   let view = 'shop' // 'shop' | 'street'
   let moneyAtOpen = shop.money
   const card = createHelpCard(screen)
@@ -663,8 +668,9 @@ export function createGame(screen, input, options = {}) {
     moneyAtOpen = shop.money
     for (const p of [...shop.machines, ...shop.bodega]) if (p.type === 'planta') p.days = (p.days ?? 0) + 1 // a day without water
     thirsty = false
+    hungry = false
     clerk.setEmote(null)
-    scheduleThirst()
+    scheduleNeeds()
     customerTimer = firstGap()
   }
 
@@ -1082,6 +1088,9 @@ export function createGame(screen, input, options = {}) {
   let chore = null // { kind: 'mop' | 'water' | 'drink', x, y, t, total, entry }
   let thirsty = false
   let thirstAt = [] // game hours when the clerk gets thirsty today
+  let hungry = false
+  let hungerAt = [] // game hours when the clerk gets hungry today
+  let growlIn = 50 // seconds until the next grumble while hungry
   let complainIn = 20
   const sparkles = [] // { x, y (room pixels), t }
   // Each plant counts its own days without water.
@@ -1135,13 +1144,21 @@ export function createGame(screen, input, options = {}) {
     })
   }
 
-  // Once or twice a day the clerk gets thirsty.
-  function scheduleThirst() {
-    thirstAt = [10 + Math.random() * 2.5]
-    if (Math.random() < 0.6) thirstAt.push(14 + Math.random() * 3)
+  // Thirst and hunger take turns through the day, never at once: thirst mid-morning, hunger after
+  // the lunch rush, then maybe thirst again and a snack before closing.
+  function scheduleNeeds() {
+    thirstAt = [10 + Math.random() * 1.5]
+    if (Math.random() < 0.6) thirstAt.push(15.5 + Math.random())
+    hungerAt = [13.5 + Math.random()]
+    if (Math.random() < 0.5) hungerAt.push(17.5 + Math.random() * 0.75)
     thirstAt = thirstAt.filter((h) => h > clock.hours)
+    hungerAt = hungerAt.filter((h) => h > clock.hours)
   }
-  scheduleThirst()
+  scheduleNeeds()
+  if (saved?.hungry) {
+    hungry = true
+    clerk.setEmote('hungry')
+  }
 
   // A customer leaving may bring in dirt: a random floor tile in the customer area gets dirtier.
   function dirtyFloor(chance = DIRT_CHANCE) {
@@ -1221,17 +1238,167 @@ export function createGame(screen, input, options = {}) {
     if (mopHeld && !shop.machines.includes(mopHeld)) returnMop() // the mop was stored or moved
     if (chore?.entry && !shop.machines.includes(chore.entry)) chore = null // the plant or cooler was moved
     if (chore && (chore.t -= dt) <= 0) finishChore(chore)
-    if (!thirsty && thirstAt.length && clock.hours >= thirstAt[0]) {
+    if (!thirsty && !hungry && thirstAt.length && clock.hours >= thirstAt[0]) {
       thirstAt.shift()
       thirsty = true
       clerk.setEmote('thirsty')
       clerk.say(placedOf('garrafon').length ? '¡Qué sed!' : '¡Qué sed! Y no hay garrafón...', 2)
+    }
+    if (!thirsty && !hungry && hungerAt.length && clock.hours >= hungerAt[0]) {
+      hungerAt.shift()
+      hungry = true
+      clerk.setEmote('hungry')
+      clerk.say('¡Qué hambre! Ahorita voy donde doña Tita.', 2.4)
+      sfx('growl')
+      growlIn = 45 + Math.random() * 20
+    }
+    // Hungry for a while: grumbles now and then, with the stomach growling.
+    if (hungry && (growlIn -= dt) <= 0 && !clerk.busy && !clerk.talking) {
+      clerk.say(randomLine(HUNGRY_LINES), 2)
+      sfx('growl')
+      growlIn = 45 + Math.random() * 20
     }
     if (Object.keys(shop.dirt).length >= DIRTY_COMPLAIN && (complainIn -= dt) <= 0 && !clerk.busy && !clerk.talking) {
       clerk.say(randomLine(DIRTY_LINES), 2.2)
       complainIn = 50
     }
     for (let i = sparkles.length - 1; i >= 0; i--) if ((sparkles[i].t -= dt) <= 0) sparkles.splice(i, 1)
+  }
+
+  // ---- Lunch at Baleadas Tita (time stops for all of it) ---------------------------
+  // In street view, tap the comedor: the clerk goes out (door shut, "Ya vengo" on it), goes in
+  // the comedor's door and orders from the menu card, comes out with the bag, comes in and eats at the
+  // display case next to the register, then is happy. Only with nobody at the counter.
+  const EAT_SPOTS = [3, 4, 2, 1].map((x) => ({ x, y: 4, face: 'down' })) // behind vitrina-1 first, by the register
+  const BITES = 4
+  const SIPS = 3
+  const BITE_TIME = 0.55
+  const SIP_TIME = 0.7
+  const HAPPY_TIME = 2.2
+  // stage: 'out' | 'menu' | 'back' (street), 'walkIn' | 'eat' | 'happy' (shop, time stopped)
+  let lunch = null // { stage, order: [ids], i, bite, done, t }
+
+  function goEat() {
+    if (lunch) return
+    if (!hungry && !test?.on) return hud.toast('Todavía no tengo hambre.')
+    if (customers().some((c) => c.state !== 'leaving')) return hud.toast('Hay clientes esperando.')
+    if (signTrip) return hud.toast('Primero el rótulo.')
+    chore = null
+    returnMop()
+    marker.hide()
+    clerk.goTo([clerk.tile])
+    clerk.stopTalking()
+    clerk.hidden = true // he's out on the street
+    lunch = { stage: 'out', order: [] }
+    street.goEat(CLERK_LOOK, () => {
+      lunch.stage = 'menu'
+      street.titaSay(toClerk(randomLine(TITA_HELLO)), 3)
+      foodCard.open(shop.money + cashInHand, orderFood, () => {
+        street.titaSay(randomLine(TITA_BYE), 2)
+        walkBack()
+      })
+    })
+  }
+
+  // Pays from the cash in hand first, then from the register.
+  function orderFood(order, total) {
+    const fromHand = Math.min(cashInHand, total)
+    cashInHand -= fromHand
+    shop.money -= total - fromHand
+    hud.spend(total)
+    sfx('coin')
+    street.titaSay(randomLine(TITA_THANKS), 2.5)
+    lunch.order = order.flatMap(({ id, n }) => Array(n).fill(id))
+    walkBack()
+  }
+
+  // Back to the copy shop's door; then the shop view, and in (with food) to eat.
+  function walkBack() {
+    lunch.stage = 'back'
+    street.comeBack(lunch.order.length > 0, () => {
+      view = 'shop'
+      clerk.place(SHOP.entrance.x, SHOP.entrance.y, 'up')
+      clerk.hidden = false
+      clerk.canUseDoor = true
+      if (!lunch.order.length) {
+        lunch = null
+        clerk.goTo([{ x: SHOP.entrance.x, y: SHOP.entrance.y - 2 }], () => (clerk.canUseDoor = false))
+        return
+      }
+      lunch.stage = 'walkIn'
+      clerk.goTo(EAT_SPOTS)
+    })
+  }
+
+  const dishOf = (id) => MENU.find((m) => m.id === id)
+
+  function updateLunch(dt) {
+    clerk.update(dt)
+    if (lunch.stage === 'walkIn') {
+      if (clerk.busy) return
+      clerk.canUseDoor = false
+      clerk.face('down')
+      clerk.setEmote(null) // the food's here
+      Object.assign(lunch, { stage: 'eat', i: 0, bite: 0, done: false, t: 0.5 })
+      return
+    }
+    if (lunch.stage === 'eat') {
+      if ((lunch.t -= dt) > 0) return
+      const drink = dishOf(lunch.order[lunch.i]).drink
+      if (lunch.done) {
+        // That one's gone: on to the next, or done eating.
+        lunch.i++
+        lunch.bite = 0
+        lunch.done = false
+        lunch.t = 0.3
+        if (lunch.i >= lunch.order.length) {
+          Object.assign(lunch, { stage: 'happy', t: HAPPY_TIME })
+          hungry = false
+          clerk.setEmote(null)
+          clerk.say(CLERK_HAPPY, HAPPY_TIME)
+          sfx('ready')
+        }
+        return
+      }
+      lunch.bite++
+      sfx(drink ? 'gulp' : 'munch')
+      lunch.done = lunch.bite >= (drink ? SIPS : BITES)
+      lunch.t = lunch.done ? 0.7 : drink ? SIP_TIME : BITE_TIME
+      return
+    }
+    if (lunch.stage === 'happy') {
+      lunch.t -= dt
+      const k = HAPPY_TIME - lunch.t
+      clerk.lift = k < 0.9 ? Math.abs(Math.sin(k * Math.PI * 2.2)) * 3 : 0 // a couple of little hops
+      if (lunch.t <= 0) {
+        clerk.lift = 0
+        lunch = null
+      }
+    }
+  }
+
+  // The food on the counter in front of him (the dish being eaten first, the rest beside it).
+  function drawLunchFood(ctx, cam) {
+    const { px } = clerk.pixel()
+    const counter = room.objectAt(clerk.tile.x, 5)
+    const top = counter ? room.objectPixel(counter, cam).y : cam.y + 5 * TILE - 20
+    lunch.order.slice(lunch.i, lunch.i + 3).forEach((id, k) => {
+      const drink = dishOf(id).drink
+      const grid = k === 0 ? bitten(id, lunch.bite, drink ? SIPS : BITES) : bitten(id, 0, BITES)
+      drawSprite(ctx, grid, cam.x + px + 2 + k * 13, top + 1, FOOD_PALETTE)
+    })
+  }
+
+  // Hearts rising around his head while he's happy.
+  function drawLunchHearts(ctx, cam) {
+    const { px, py } = clerk.pixel()
+    const k = HAPPY_TIME - lunch.t
+    // Beside the head (the "¡Ah, qué rico!" bubble is above it), floating up and away.
+    for (const [i, dx] of [-9, 18, -5, 14].entries()) {
+      const t = k - i * 0.3
+      if (t < 0 || t > 1.4) continue
+      drawSprite(ctx, HEART, cam.x + px + dx, Math.round(cam.y + py - 2 - t * 10))
+    }
   }
 
   // Dirt under everything, on the floor.
@@ -1309,12 +1476,12 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
+  const canSwitchView = () => !lunch && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
 
   // ---- Test mode (dev only, press T): see dev/testMode.js ---------------------------
   // T freezes the shop and T again goes on exactly where it was.
   function enterTest() {
-    const real = { minigame, dirt: { ...shop.dirt }, signOut: shop.signOut, thirsty, days: new Map([...shop.machines, ...shop.bodega].map((m) => [m, m.days])) }
+    const real = { minigame, dirt: { ...shop.dirt }, signOut: shop.signOut, thirsty, hungry, days: new Map([...shop.machines, ...shop.bodega].map((m) => [m, m.days])) }
     const stopClerk = () => {
       returnMop()
       chore = null
@@ -1346,7 +1513,8 @@ export function createGame(screen, input, options = {}) {
       shop.signOut = real.signOut
       placeSignObject()
       thirsty = real.thirsty
-      clerk.setEmote(thirsty ? 'thirsty' : null)
+      hungry = real.hungry
+      clerk.setEmote(thirsty ? 'thirsty' : hungry ? 'hungry' : null)
       for (const [m, days] of real.days) m.days = days
       menu.close()
       if (cardPayment && !minigame) clerk.goTo(room.accessTiles(caja), () => onInteract(clerk, caja))
@@ -1381,7 +1549,7 @@ export function createGame(screen, input, options = {}) {
   const test = import.meta.env.DEV
     ? createTestMode(screen, {
         // Not with a full-screen card open, nor (to turn it on) halfway through taking the sign out.
-        canToggle: () => !(supplyCard.visible || inventoryCard.visible || bodega.visible || confirm.visible || closedCard.visible) && (test.on || !signTrip),
+        canToggle: () => !lunch && !(supplyCard.visible || inventoryCard.visible || bodega.visible || confirm.visible || closedCard.visible) && (test.on || !signTrip),
         enter: enterTest,
         play: testPlay,
         chore: testChore,
@@ -1472,6 +1640,11 @@ export function createGame(screen, input, options = {}) {
       if (e.type === 'down') confirm.tap(e.x, e.y)
       return
     }
+    if (foodCard.visible) {
+      if (e.type === 'down') foodCard.tap(e.x, e.y)
+      return
+    }
+    if (lunch && view === 'shop') return // coming in and eating
     if (e.type === 'down' && canSwitchView() && viewButton.hit(e.x, e.y)) {
       view = view === 'shop' ? 'street' : 'shop'
       return
@@ -1627,11 +1800,14 @@ export function createGame(screen, input, options = {}) {
     getAudio()?.music(view === 'street' ? 'street' : 'shop')
     for (const e of input.consumeEvents()) handlePointer(e)
     hud.update(dt)
+    foodCard.update(dt)
     supplyCard.update(dt)
     bodega.update(dt)
     // Ordering supplies, arranging the bodega, the menu or a question stop time:
     // clock, customers and deliveries wait.
     if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible) return
+    // Eating: the whole shop waits (the clock too).
+    if (lunch && view === 'shop') return updateLunch(dt)
     if (test?.on) return updateTest(dt)
     updateDelivery(dt)
     updateRepair(dt)
@@ -1784,7 +1960,9 @@ export function createGame(screen, input, options = {}) {
       street.draw(ctx, { topMin: BAR_H + 1 })
       hud.draw(ctx)
       if (test?.on) test.drawTag(ctx, BAR_H)
-      viewButton.draw(ctx, 'Tienda')
+      foodCard.draw(ctx)
+      if (canSwitchView()) viewButton.draw(ctx, 'Tienda')
+      else viewButton.hide()
       menu.hide()
       return
     }
@@ -1808,6 +1986,7 @@ export function createGame(screen, input, options = {}) {
       if ((s.state === 'active' || s.state === 'asking') && back) drawables.push({ y: (c.y + 1) * TILE + 0.5, draw: () => drawSprite(ctx, back, cam.x + c.x * TILE, cam.y + (c.y + 1) * TILE - back.length) })
     }
     if (mopHeld) drawables.push({ y: clerk.pixel().py + TILE + 0.5, draw: () => drawMopHeld(ctx, cam) })
+    if (lunch?.stage === 'eat') drawables.push({ y: 6 * TILE + 0.5, draw: () => drawLunchFood(ctx, cam) }) // on top of the counter
     if (signTrip?.carrying && !clerk.hidden) {
       const { px, py } = clerk.pixel()
       drawables.push({ y: py + TILE + 0.5, draw: () => drawSprite(ctx, SIGN_CARRIED, cam.x + px + 3, cam.y + py - 2) })
@@ -1828,6 +2007,7 @@ export function createGame(screen, input, options = {}) {
     drawMachineStatus(ctx, cam)
     drawHeld(ctx, cam)
     drawChores(ctx, cam)
+    if (lunch?.stage === 'happy') drawLunchHearts(ctx, cam)
     drawShopGuide(ctx, cam)
     for (const f of floaters) {
       const k = 1 - f.t / 1.4
@@ -1856,7 +2036,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ guideTargets, ciber, room, world, test, pick: (x, y) => pickAt(x, y), chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ guideTargets, ciber, room, world, test, pick: (x, y) => pickAt(x, y), chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -1875,6 +2055,7 @@ export function createGame(screen, input, options = {}) {
       delivery: shop.delivery && { supplier: shop.delivery.supplier.id, suppliers: (shop.delivery.suppliers ?? [shop.delivery.supplier]).map((s) => s.id), items: shop.delivery.items, hoursLeft: Math.max(0, shop.delivery.hoursLeft), arrived: ['inShop', 'dropped'].includes(shop.delivery.state) },
       dirt: { ...shop.dirt },
       signOut: nextMorning ? false : shop.signOut,
+      hungry: nextMorning ? false : hungry,
       repair: shop.repair && { uid: shop.repair.uid, hoursLeft: shop.repair.state === 'onTheWay' ? Math.max(0, shop.repair.hoursLeft) : 0 },
     }
   }

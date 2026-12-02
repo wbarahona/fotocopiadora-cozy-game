@@ -11,6 +11,8 @@ import { randomLook } from '../art/characters/looks.js'
 import { sampleLighting, createLightMap, lightCone, lightPool } from '../world/lighting.js'
 import * as A from './art.js'
 import { createCat } from './cat.js'
+import { createBubble } from '../entities/bubble.js'
+import { FOOD_BAG, YA_VENGO, YA_VENGO_X } from '../art/food.js'
 
 const T = 16
 const COLS = 22 // 1 margin + 5 lots × 4 + 1 margin
@@ -23,6 +25,8 @@ const TUMULO_X = 14 * T
 const STOP_X = 11 * T // where the bus stops, on the top sidewalk
 const BUS_SIGN_X = 9 * T + 2 // the queue forms to its right
 const SHOP_DOOR = { x: 3, y: 6 } // sidewalk tile in front of the copy shop's door
+const TITA_DOOR = { x: 20, y: 6 } // sidewalk tile in front of Baleadas Tita's door
+const COMEDOR = { x0: 17 * T, x1: 21 * T, y0: 56, y1: ROWS.road * T } // tap here to go eat
 // Street lamps right beside the copy shop and Baleadas Tita; the right one points left
 // so it doesn't cover the comedor's sign. pole: x of the pole's center, bulb: x of the light.
 const LAMPS = [
@@ -46,7 +50,9 @@ const between = (a, b) => a + Math.random() * (b - a)
 
 // shopOpen(): whether the copier shop has its cortina up.
 // signOut(): the shop's sidewalk sign is out on the sidewalk.
-export function createStreet(screen, { clock, shopOpen, signOut = () => false }) {
+// away(): the clerk is out to eat (door shut, "Ya vengo" on it).
+// onComedor(): Baleadas Tita was tapped.
+export function createStreet(screen, { clock, shopOpen, signOut = () => false, away = () => false, onComedor = () => {} }) {
   const lightMap = createLightMap(screen)
   let scroll = 0
   let drag = null
@@ -57,7 +63,8 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
   const people = []
   const waitingAtStop = []
   const walkable = (x, y) => (y === ROWS.sidewalkTop || y === ROWS.sidewalkBottom) && x >= -1 && x <= COLS
-  const world = { isBlocked: (x, y) => !walkable(x, y) }
+  // The clerk on his way to eat can also step into Baleadas Tita's doorway.
+  const world = { isBlocked: (x, y, who) => !walkable(x, y) && !(who && who === luncher && x === TITA_DOOR.x && y === TITA_DOOR.y - 1) }
   let personTimer = 1
 
   function spawnPerson(at, goal, then) {
@@ -145,6 +152,44 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
     }
   }
 
+  // ---- Lunch: the clerk walks to Baleadas Tita's window and back ------------------
+  let luncher = null
+  const tita = createBubble() // doña Tita talks from her serving window
+
+  // He walks up into the comedor's doorway, fading as he goes in, and stays inside (out of
+  // sight) while he orders.
+  const DOORWAY = { x: TITA_DOOR.x, y: TITA_DOOR.y - 1 }
+  function goEat(look, onInside) {
+    luncher = createCharacter({ look, ...SHOP_DOOR, facing: 'right', world, stepTime: 0.3 })
+    people.push(luncher)
+    luncher.goTo([{ ...DOORWAY, face: 'up' }], () => {
+      luncher.hidden = true
+      onInside()
+    })
+  }
+  // How visible he is: fully on the sidewalk, fading out over the step into the doorway.
+  const lunchAlpha = (p) => (p === luncher ? Math.min(1, Math.max(0, (p.pixel().py - DOORWAY.y * T) / T)) : 1)
+  // The comedor's door (x 42-55 on its lot) is centered on the line between two tiles: over his
+  // last step toward it he eases sideways so he goes in through the middle of the door.
+  const DOOR_CENTER = LOTS[4].x + 49
+  const lunchShift = (p) => {
+    if (p !== luncher) return 0
+    const near = 1 - Math.min(1, Math.abs(p.pixel().px - DOORWAY.x * T) / T)
+    return Math.round((DOOR_CENTER - (DOORWAY.x * T + T / 2)) * near)
+  }
+
+  // Out the comedor's door again, fading in as he steps out (with the bag if he bought
+  // something), and back to the shop.
+  function comeBack(withBag, onDoor) {
+    luncher.hidden = false
+    if (withBag) withCarriedBox(luncher, FOOD_BAG)
+    luncher.goTo([{ ...SHOP_DOOR, face: 'up' }], () => {
+      removePerson(luncher)
+      luncher = null
+      onDoor()
+    })
+  }
+
   // ---- The cat ----------------------------------------------------------------
   const cat = createCat()
 
@@ -167,6 +212,12 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
     updateVehicles(dt)
     for (const p of [...people]) p.update(dt)
     cat.update(dt)
+    tita.update(dt)
+    // On the way to eat (and back), the view follows the clerk.
+    if (luncher) {
+      const want = Math.min(maxScroll(), Math.max(0, luncher.pixel().px + T / 2 - screen.width / 2))
+      scroll += (want - scroll) * Math.min(1, dt * 4)
+    }
   }
 
   const maxScroll = () => Math.max(0, MAP_W - screen.width)
@@ -178,7 +229,10 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
       if (Math.abs(e.x - drag.x) > 3) drag.moved = true
       scroll = Math.min(maxScroll(), Math.max(0, drag.scroll - (e.x - drag.x)))
     } else if (e.type === 'up') {
-      if (drag && !drag.moved) cat.tap(drag.x - lastCam.x, drag.y - lastCam.y)
+      if (drag && !drag.moved) {
+        const wx = drag.x - lastCam.x, wy = drag.y - lastCam.y
+        if (!cat.tap(wx, wy) && wx >= COMEDOR.x0 && wx < COMEDOR.x1 && wy >= COMEDOR.y0 && wy < COMEDOR.y1) onComedor()
+      }
       drag = null
     }
   }
@@ -210,11 +264,12 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
   function drawLots(ctx, cam, light) {
     for (const lot of LOTS) {
       let art = lot.art
-      if (art === 'shop') art = !shopOpen() ? A.SHOP.closed : light.lampsOn ? A.SHOP.night : A.SHOP.day
+      if (art === 'shop') art = !shopOpen() ? A.SHOP.closed : away() ? (light.lampsOn ? A.SHOP.awayNight : A.SHOP.awayDay) : light.lampsOn ? A.SHOP.night : A.SHOP.day
       if (art === 'restaurant') art = light.lampsOn ? A.RESTAURANT.night : A.RESTAURANT.day
       drawSprite(ctx, art, cam.x + lot.x, cam.y)
       for (const [name, x, y] of lot.plants ?? []) drawSprite(ctx, G[name], cam.x + lot.x + x, cam.y + y, G.GREENERY_PALETTE)
       if (lot.front) drawSprite(ctx, lot.front[0], cam.x + lot.x + lot.front[1], cam.y + lot.front[2])
+      if (lot.art === 'shop' && shopOpen() && away()) drawSprite(ctx, YA_VENGO, cam.x + lot.x + YA_VENGO_X, cam.y + 74)
     }
     A.HOUSES.forEach((h, i) => {
       const x = cam.x + LOTS[i].x, y = cam.y + ROWS.houses * T
@@ -274,7 +329,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
     lctx.fillRect(rest + 8, cam.y + 61, 48, 18) // sign
     if (shopOpen()) {
       const s = cam.x + LOTS[0].x
-      lit(s + 26, cam.y + 77, 12, 18) // door
+      if (!away()) lit(s + 26, cam.y + 77, 12, 18) // door (shut while the clerk is out)
       lit(s + 5, cam.y + 77, 12, 10) // windows
       lit(s + 47, cam.y + 77, 12, 10)
       lctx.fillRect(s + 4, cam.y + 61, 56, 10) // sign
@@ -302,7 +357,17 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
 
     // Everything standing on the ground, sorted by where it touches it.
     const items = []
-    for (const p of people) items.push({ y: p.pixel().py + T, draw: () => p.draw(ctx, cam) })
+    for (const p of people)
+      if (!p.hidden)
+        items.push({
+          y: p.pixel().py + T,
+          draw: () => {
+            ctx.globalAlpha = lunchAlpha(p)
+            p.shiftX = lunchShift(p)
+            p.draw(ctx, cam)
+            ctx.globalAlpha = 1
+          },
+        })
     for (const v of vehicles) {
       const sprite = v.dir > 0 ? A.VEHICLES[v.kind] : A.VEHICLES_LEFT[v.kind]
       const gy = LANE_GROUND[v.lane]
@@ -323,6 +388,8 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
     drawCables(ctx, cam)
     lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light))
     cat.drawBubble(ctx, cam, screen.width)
+    tita.draw(ctx, cam.x + LOTS[4].x + 18, cam.y + 80, screen.width)
+    for (const p of people) if (!p.hidden) p.drawBubble(ctx, cam, screen.width)
   }
 
   // Someone (delivery man, técnico) walks to the copy shop carrying something and goes in.
@@ -336,6 +403,6 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false })
     })
   }
 
-  return { update, draw, pointer, deliver, inspect: () => ({ people, vehicles, scroll, waitingAtStop, cat: cat.inspect() }) }
+  return { update, draw, pointer, deliver, goEat, comeBack, titaSay: (text, s = 2.5) => tita.say(text, s), inspect: () => ({ people, vehicles, scroll, waitingAtStop, cat: cat.inspect(), luncher }) }
 }
 
