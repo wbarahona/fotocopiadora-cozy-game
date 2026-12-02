@@ -18,6 +18,7 @@ export function hasSave() {
 
 export function loadSave() {
   try {
+    storage()?.removeItem(`${KEY}:respaldo`) // leftover copy from the old-save gift, no longer used
     const data = JSON.parse(storage()?.getItem(KEY) ?? 'null')
     return data?.version === VERSION ? data : null
   } catch {
@@ -31,16 +32,6 @@ export function writeSave(data) {
     return true
   } catch {
     return false
-  }
-}
-
-// A copy of the save as it is, kept aside before changing it (see src/gift.js).
-export function backupSave() {
-  try {
-    const raw = storage()?.getItem(KEY)
-    if (raw) storage().setItem(`${KEY}:respaldo`, raw)
-  } catch {
-    // no room for it; the save itself isn't touched
   }
 }
 
