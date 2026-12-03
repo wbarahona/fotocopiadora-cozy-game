@@ -6,11 +6,11 @@ import { paint } from '../engine/sprite.js'
 // Which case shows which goods (left to right).
 export const CASE_GROUPS = [
   // Papel
-  ['resma', 'resma-oficio', 'cartulina-roja', 'cartulina-azul', 'cartulina-amarilla', 'cartulina-verde', 'cartulina-blanca', 'papel-lustre', 'crepe', 'foami', 'folder', 'sobre', 'libro-naturales', 'libro-sociales', 'libro-espanol'],
+  ['resma', 'resma-oficio', 'cartulina-roja', 'cartulina-azul', 'cartulina-amarilla', 'cartulina-verde', 'cartulina-blanca', 'papel-lustre', 'crepe', 'foami', 'folder', 'sobre', 'libro-naturales', 'libro-sociales', 'libro-espanol', 'sobre-blanco', 'folder-plastico'],
   // Para escribir
-  ['pluma-azul', 'pluma-roja', 'pluma-negra', 'lapiz', 'marcador', 'fosforescente', 'corrector', 'borrador', 'sacapuntas', 'regla', 'pincel', 'temperas', 'geometrico', 'compas', 'estuche'],
+  ['pluma-azul', 'pluma-roja', 'pluma-negra', 'lapiz', 'marcador', 'fosforescente', 'corrector', 'borrador', 'sacapuntas', 'regla', 'pincel', 'temperas', 'geometrico', 'compas', 'estuche', 'marcador-pizarra', 'portaminas', 'minas', 'pluma-gel', 'lapices-color'],
   // Oficina y escuela
-  ['cuaderno-espiral', 'cuaderno-cosido', 'tape', 'masking', 'clips', 'grapas', 'grapadora', 'pega', 'resistol', 'tijera', 'crayolas', 'calculadora', 'mochila', 'usb', 'tinta'],
+  ['cuaderno-espiral', 'cuaderno-cosido', 'tape', 'masking', 'clips', 'grapas', 'grapadora', 'pega', 'resistol', 'tijera', 'crayolas', 'calculadora', 'mochila', 'usb', 'tinta', 'perforadora', 'archivador', 'post-it', 'tape-ancho', 'pizarra', 'borrador-pizarra', 'agenda', 'plastilina', 'silicon-barra', 'pistola-silicon', 'calc-cientifica', 'cable-usb', 'cargador', 'audifonos', 'mouse'],
 ]
 
 // How each item looks: [shape, main color, second color].
@@ -60,6 +60,28 @@ const LOOK = {
   tijera: ['long', 'r', 'G'],
   crayolas: ['box', 'y', 'crayons'],
   calculadora: ['box', 'K', 'screen'],
+  perforadora: ['box', 'K', 'g'],
+  archivador: ['notebook', 'b', 'B'],
+  'post-it': ['block', 'y', 'Y'],
+  'tape-ancho': ['roll', 'o', 'O'],
+  'sobre-blanco': ['sheets', 'w', 'G'],
+  'folder-plastico': ['sheets', 'c', 'C'],
+  pizarra: ['box', 'w', 'g'],
+  'marcador-pizarra': ['pens', 'b'],
+  'borrador-pizarra': ['block', 'K', 'w'],
+  agenda: ['notebook', 'K', 'r'],
+  portaminas: ['pens', 'C'],
+  minas: ['block', 'c', 'k'],
+  'pluma-gel': ['pens', 'i'],
+  'lapices-color': ['box', 'v', 'crayons'],
+  plastilina: ['block', 'r', 'v'],
+  'silicon-barra': ['pens', 'G'],
+  'pistola-silicon': ['box', 'y', 'K'],
+  'calc-cientifica': ['box', 'B', 'screen'],
+  'cable-usb': ['roll', 'K', 'G'],
+  cargador: ['block', 'w', 'G'],
+  audifonos: ['box', 'k', 'G'],
+  mouse: ['block', 'K', 'G'],
 }
 
 // Stock → how much of it shows (1 to 3).

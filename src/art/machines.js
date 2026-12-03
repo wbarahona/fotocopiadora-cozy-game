@@ -4,6 +4,7 @@ import { COPIER } from './props.js'
 import { COMPU } from './ciber.js'
 import { compuFacing } from '../data/ciber.js'
 import { decorSprite } from './decor.js'
+import { isDecor } from '../data/machines.js'
 
 // Copiers: body color, panel color, accent.
 const copier = (body, shade, panel, accent) =>
@@ -186,7 +187,7 @@ export const MUEBLE = paint(16, 20, (g) => {
   g.hline(1, 17, 14, 'O')
 })
 
-const MACHINES_DECOR = new Set(['planta', 'garrafon', 'trapeador', 'banca', 'ventilador', 'basurero', 'palmera', 'revistero'])
+const MACHINES_DECOR = { has: (type) => isDecor(type) } // every decoration (kind 'deco' in data/machines.js)
 // Hard cover press (empastadora): a cabinet with a press plate, its screw wheel on top and a
 // little pot of hot glue on the side.
 export const EMPASTADORA = paint(16, 26, (g) => {

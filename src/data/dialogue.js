@@ -6,7 +6,7 @@ import { recargaRequest } from "./recargas.js";
 const pick = (list, rand) => list[Math.floor(rand() * list.length)];
 const pickFrom = pick;
 const between = (min, max, rand) => min + Math.floor(rand() * (max - min + 1));
-const NUMBER_WORDS = { 2: "dos", 3: "tres" };
+const NUMBER_WORDS = { 2: "dos", 3: "tres", 4: "cuatro", 5: "cinco" }; // bigger amounts stay as digits (easy to read when setting a copier)
 const count = (n) => NUMBER_WORDS[n] ?? String(n);
 
 // Customer names, common in Honduras. Some adults are older folks ("Don" / "Doña");
@@ -295,6 +295,15 @@ export const CLERK_MAJE = [
   { m: "¡Qué bruto soy!", f: "¡Qué bruta soy!" }, // { m, f }: by the clerk's gender (toClerk)
 ];
 
+// With a jar of bobaloos on the counter, some take one on their way out (L2).
+export const BOBALOO_PRICE = 2;
+export const BOBALOO_LINES = [
+  { u: "¡Ah, y deme un bobaloo!", v: "¡Ah, y dame un bobaloo!" },
+  "Y un bobaloo, porfa.",
+  { u: "¿Me vende un bobaloo?", v: "¿Me vendés un bobaloo?" },
+];
+export const STUDENT_BOBALOO_LINES = ["¿Me da un bobaloo, porfa?", "¿Y un bobaloo? Tengo dos lempiras."];
+
 // Customer accepts fewer than they asked for (the shop didn't have enough).
 export const PARTIAL_OK = [
   { u: "Bueno, deme esa.", v: "Bueno, dame esa." },
@@ -429,14 +438,30 @@ const STUDENT_ITEMS = [
   "crepe",
   "temperas",
   "pincel",
+  "lapices-color",
+  "plastilina",
+  "silicon-barra",
+  "pistola-silicon",
+  "portaminas",
+  "minas",
+  "pluma-gel",
+  "post-it",
+  "folder-plastico",
+  "calc-cientifica",
   ...NEEDS,
 ];
 const STUDENT_ITEM_TEMPLATES = [
-  "Ocupo {item} para una maqueta.",
   "¿Me vende {item}? Es para la escuela.",
   "Deme {item}, es para una tarea.",
   "¿Tiene {item}? La profe nos pidió.",
 ];
+// Craft materials can also be "for a maqueta" (a school model); pens and calculators can't.
+const CRAFTS = [
+  "cartulina-roja", "cartulina-azul", "cartulina-amarilla", "cartulina-verde", "cartulina-blanca",
+  "papel-lustre", "foami", "crepe", "temperas", "pincel", "resistol", "pega", "tijera",
+  "plastilina", "silicon-barra", "pistola-silicon", "lapices-color", "crayolas", "marcador",
+];
+const CRAFT_TEMPLATES = ["Ocupo {item} para una maqueta.", ...STUDENT_ITEM_TEMPLATES];
 const STUDENT_PRINT_TEMPLATES = {
   bn: [
     "¿Me imprime la tarea? Son {pages}.",
@@ -539,7 +564,7 @@ function studentRequest(rand, canDo) {
     item: good.id,
     qty,
     text: pick(
-      NEEDS.includes(wanted) ? NEED_TEMPLATES : STUDENT_ITEM_TEMPLATES,
+      NEEDS.includes(wanted) ? NEED_TEMPLATES : CRAFTS.includes(wanted) ? CRAFT_TEMPLATES : STUDENT_ITEM_TEMPLATES,
       rand,
     ).replace("{item}", item),
     student: true,

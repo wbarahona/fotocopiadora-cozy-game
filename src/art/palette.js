@@ -53,4 +53,6 @@ export const PALETTE = {
   L: '#cc8f68', // peach paint shadow
   x: '#a6d870', // light green paint
   X: '#7fb24e', // light green paint shadow
+  1: '#1ea3dc', // Honduras flag turquoise blue
+  2: '#1683b3', // its shade
 }

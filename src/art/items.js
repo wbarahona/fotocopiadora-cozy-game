@@ -158,6 +158,108 @@ const ICON_PAINTERS = {
     g.rect(2, 1, 4, 2, 'c')
     for (let y = 4; y < 7; y += 2) for (let x = 2; x < 6; x += 2) g.px(x, y, 'G')
   },
+  // A scientific one: darker, more keys.
+  sciCalc: (g, c) => {
+    g.box(1, 0, 6, 8, c)
+    g.rect(2, 1, 4, 2, 'x')
+    for (let y = 4; y < 8; y++) for (let x = 2; x < 6; x += 2) if (y % 2 === 0 || x === 2) g.px(x + (y % 2), y, 'G')
+  },
+  // Hole punch: a lever over a base.
+  punch: (g, c) => {
+    g.box(0, 5, 8, 3, 'g')
+    g.box(1, 2, 6, 4, c)
+    g.hline(2, 3, 4, 'G')
+    g.px(2, 7, 'k')
+    g.px(5, 7, 'k')
+  },
+  // Lever arch file: a fat spine with a ring.
+  binder: (g, c) => {
+    g.box(1, 0, 6, 8, c)
+    g.rect(2, 1, 2, 6, 'w')
+    g.px(5, 3, 'G')
+    g.px(5, 4, 'G')
+  },
+  // A pad of sticky notes, one curling up.
+  postit: (g, c) => {
+    g.box(1, 2, 7, 6, c)
+    g.rect(0, 1, 5, 4, 'Y')
+    g.rect(1, 1, 3, 3, c)
+    g.hline(2, 5, 4, 'Y')
+  },
+  whiteEnvelope: (g) => {
+    g.box(0, 2, 8, 6, 'w')
+    g.line(1, 3, 3, 5, 'G')
+    g.line(6, 3, 4, 5, 'G')
+  },
+  // Clear plastic folder with its snap.
+  plasticFolder: (g, c) => {
+    g.box(0, 1, 8, 7, c)
+    g.rect(1, 2, 6, 5, 'c')
+    g.rect(3, 1, 2, 1, 'w')
+  },
+  // Whiteboard in its aluminum frame, with a scribble.
+  board: (g) => {
+    g.box(0, 1, 8, 6, 'w', 'g')
+    g.line(2, 4, 4, 3, 'b')
+    g.px(5, 4, 'b')
+    g.hline(1, 7, 6, 'G')
+  },
+  boardEraser: (g, c) => {
+    g.box(0, 3, 8, 3, c)
+    g.rect(0, 6, 8, 2, 'G')
+    g.hline(1, 4, 6, 'K')
+  },
+  // A little tube of leads.
+  leads: (g, c) => {
+    g.box(2, 0, 4, 8, 'c')
+    g.vline(3, 1, 6, c)
+    g.vline(4, 2, 5, c)
+  },
+  colorPencils: (g) => {
+    for (const [x, col] of [[1, 'r'], [3, 'y'], [5, 'v']]) {
+      g.vline(x, 1, 6, col)
+      g.vline(x + 1, 2, 5, col)
+      g.px(x, 0, 'u')
+    }
+    g.hline(0, 7, 8, 'b')
+  },
+  // Sticks of modeling clay in colors.
+  clay: (g) => {
+    g.rect(0, 1, 8, 7, 'k')
+    for (const [y, col] of [[2, 'r'], [4, 'y'], [6, 'v']]) g.rect(1, y, 6, 1, col)
+  },
+  glueGun: (g, c) => {
+    g.box(0, 1, 7, 4, c)
+    g.box(2, 4, 3, 4, c)
+    g.hline(7, 2, 1, 'G') // nozzle
+    g.px(1, 2, 'w')
+  },
+  // A coiled USB cable.
+  cable: (g, c) => {
+    g.rect(0, 2, 2, 3, 'G') // plug
+    for (let x = 2; x < 7; x++) g.px(x, 3 + ((x % 2) ? -1 : 1), c)
+    g.rect(6, 2, 2, 3, 'G')
+  },
+  // Wall charger: a white cube with prongs.
+  charger: (g, c) => {
+    g.box(1, 2, 6, 6, c, 'g')
+    g.vline(2, 0, 2, 'G')
+    g.vline(5, 0, 2, 'G')
+  },
+  headphones: (g, c) => {
+    g.hline(2, 0, 4, c)
+    g.px(1, 1, c)
+    g.px(6, 1, c)
+    g.vline(0, 2, 2, c)
+    g.vline(7, 2, 2, c)
+    g.rect(0, 4, 2, 4, c)
+    g.rect(6, 4, 2, 4, c)
+  },
+  mouse: (g, c) => {
+    g.box(1, 1, 6, 7, c)
+    g.vline(4, 1, 3, 'g')
+    g.px(4, 0, 'k') // the cord
+  },
 }
 
 export const ICONS = Object.fromEntries(

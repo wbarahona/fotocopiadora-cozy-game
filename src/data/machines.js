@@ -60,6 +60,11 @@ export const MACHINES = {
   basurero: { name: 'Basurero', kind: 'deco', place: 'decor', price: 130, features: 'De aluminio' },
   palmera: { name: 'Palmera', kind: 'deco', place: 'decor', price: 560, features: 'No ocupa agua' },
   revistero: { name: 'Revistero', kind: 'deco', place: 'decor', price: 400, features: 'Revistas' },
+  sabila: { name: 'Mata de sábila', kind: 'deco', place: 'decor', price: 320, features: 'Para la buena suerte' },
+  pecera: { name: 'Pecera', kind: 'deco', place: 'decor', price: 1400, features: 'Con pececitos' },
+  // Customers sometimes take one (L2 each, see game.js): it pays for itself little by little.
+  bobaloos: { name: 'Frasco de bobaloos', kind: 'deco', place: 'decor', price: 700, features: 'Chicles, L2 cada uno' },
+  bandera: { name: 'Bandera de Honduras', kind: 'deco', place: 'decor', price: 480, features: 'En su asta' },
 }
 export const isDecor = (type) => MACHINES[type]?.kind === 'deco'
 // Does this machine work as `kind`? (an all-in-one is a printer, a scanner and a copier)
