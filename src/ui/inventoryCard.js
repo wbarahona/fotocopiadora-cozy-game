@@ -1,5 +1,5 @@
 // "Inventario": full-screen card to see what the shop has. Tabs: Artículos (stock, sold out
-// and low first) and Máquinas (where each machine is and how worn it is). Time stops while open.
+// and low first) and Equipo (where each machine is and how worn it is). Time stops while open.
 import { panel, fill, button, buttonRect, contains, drawText, textWidth, BUTTON_H } from './draw.js'
 import { drawSprite } from '../engine/sprite.js'
 import { ICONS } from '../art/items.js'
@@ -94,7 +94,7 @@ export function createInventoryCard(screen, { shop }) {
 
       // Tabs and close.
       let tx = x + 4
-      for (const [id, label] of [['articulos', 'Artículos'], ['maquinas', 'Máquinas']]) {
+      for (const [id, label] of [['articulos', 'Artículos'], ['maquinas', 'Equipo']]) {
         const r = buttonRect(label, tx, y + 4)
         button(ctx, r, tab === id ? 'B' : 'g')
         hit(r, ['tab', id])
