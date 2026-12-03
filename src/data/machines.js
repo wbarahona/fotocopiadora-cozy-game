@@ -1,4 +1,8 @@
 import { ORIGINALS } from './catalog.js'
+// Prices were raised ×1.6 (equipment and decoration) when customers started coming more often
+// (data/traffic.js): an economy simulation of a medium player keeps upgrades paced (Kanon ~day 6,
+// empastadora ~day 33, Rikoh ~day 50). scrap: what a Chinese one (or the básica) the shop
+// started with sells for (bought ones sell for half of what was paid, SELL_BACK).
 // Machines for the shop (upgrades). Bought in "Surtir → Mejoras", kept in the bodega,
 // placed behind the counter. place: 'floor' (free floor tile) or 'table' (back counter tile).
 // Brands are parodies: Kanon (Canon), Rikoh (Ricoh), Deyl (Dell), Epzon (Epson).
@@ -7,55 +11,55 @@ import { ORIGINALS } from './catalog.js'
 // normal play (~7 copy jobs a day); better machines last longer.
 export const MACHINES = {
   'copiadora-basica': {
-    name: 'Copiadora básica', brand: 'barata', kind: 'copier', place: 'floor', price: 0,
+    name: 'Copiadora básica', brand: 'barata', kind: 'copier', place: 'floor', price: 0, scrap: 60,
     shake: 1, speed: 1, color: false, duplex: false, wear: 0.7, features: 'Blanco y negro',
   },
   'copiadora-kanon': {
-    name: 'Copiadora Kanon', brand: 'Kanon', kind: 'copier', place: 'floor', price: 1800,
+    name: 'Copiadora Kanon', brand: 'Kanon', kind: 'copier', place: 'floor', price: 2900,
     shake: 0.4, speed: 1.6, color: true, duplex: false, wear: 0.4, features: 'A color, rápida',
   },
   'copiadora-rikoh': {
-    name: 'Copiadora Rikoh', brand: 'Rikoh', kind: 'copier', place: 'floor', price: 6000,
+    name: 'Copiadora Rikoh', brand: 'Rikoh', kind: 'copier', place: 'floor', price: 9600,
     shake: 0, speed: 2.5, color: true, duplex: true, wear: 0.25, features: 'Color, dúplex',
   },
-  computadora: { name: 'Computadora Deyl', kind: 'pc', place: 'table', price: 1500, features: 'Para imprimir' },
-  impresora: { name: 'Impresora Epzon', kind: 'printer', place: 'table', price: 1200, color: true, wear: 0.4, features: 'Imprime a color' },
-  escaner: { name: 'Escáner Kanon', brand: 'Kanon', kind: 'scanner', place: 'table', price: 800, wear: 0.3, features: 'Escanea a una USB' },
-  encuadernadora: { name: 'Encuadernadora', kind: 'binder', place: 'floor', price: 700, wear: 0.3, features: 'Espiral' },
-  plotter: { name: 'Plotter Epzon', kind: 'plotter', place: 'floor', w: 2, price: 8000, wear: 0.5, features: 'Planos y lonas' },
+  computadora: { name: 'Computadora Deyl', kind: 'pc', place: 'table', price: 2400, features: 'Para imprimir' },
+  impresora: { name: 'Impresora Epzon', kind: 'printer', place: 'table', price: 1900, color: true, wear: 0.4, features: 'Imprime a color' },
+  escaner: { name: 'Escáner Kanon', brand: 'Kanon', kind: 'scanner', place: 'table', price: 1300, wear: 0.3, features: 'Escanea a una USB' },
+  encuadernadora: { name: 'Encuadernadora', kind: 'binder', place: 'floor', price: 1100, wear: 0.3, features: 'Espiral' },
+  plotter: { name: 'Plotter Epzon', kind: 'plotter', place: 'floor', w: 2, price: 12800, wear: 0.5, features: 'Planos y lonas' },
   // The Chinese line (便宜货): what a new shop starts with. Cheap, slow (slow: the PC boots every
   // time, the scanner crawls; speed: printing), B/N only, rattles and wears 4-5 times faster.
-  'compu-china': { name: 'Compu china', brand: 'barata', kind: 'pc', place: 'table', price: 350, slow: true, features: 'Lenta' },
-  'impresora-china': { name: 'Impresora china', brand: 'barata', kind: 'printer', place: 'table', price: 250, color: false, speed: 0.5, rattle: true, wear: 1.6, features: 'Blanco y negro' },
-  'escaner-chino': { name: 'Escáner chino', brand: 'barata', kind: 'scanner', place: 'table', price: 150, slow: true, rattle: true, wear: 1.5, features: 'Lento' },
-  'encuadernadora-china': { name: 'Encuadernadora china', brand: 'barata', kind: 'binder', place: 'floor', price: 200, rattle: true, wear: 1.5, features: 'Espiral' },
+  'compu-china': { name: 'Compu china', brand: 'barata', kind: 'pc', place: 'table', price: 350, scrap: 35, slow: true, features: 'Lenta' },
+  'impresora-china': { name: 'Impresora china', brand: 'barata', kind: 'printer', place: 'table', price: 250, scrap: 25, color: false, speed: 0.5, rattle: true, wear: 1.6, features: 'Blanco y negro' },
+  'escaner-chino': { name: 'Escáner chino', brand: 'barata', kind: 'scanner', place: 'table', price: 150, scrap: 15, slow: true, rattle: true, wear: 1.5, features: 'Lento' },
+  'encuadernadora-china': { name: 'Encuadernadora china', brand: 'barata', kind: 'binder', place: 'floor', price: 200, scrap: 20, rattle: true, wear: 1.5, features: 'Espiral' },
   // All-in-one (heavy duty, big floor machines like office copiers): prints from the PC, scans to a USB, copies in color and B/N. One job at
   // a time. `also`: what it counts as. maxSize: the biggest original its glass takes.
   'multi-epzon': {
-    name: 'Multifuncional Epzon', brand: 'Epzon', kind: 'multi', also: ['printer', 'scanner', 'copier'], place: 'floor', price: 3200,
+    name: 'Multifuncional Epzon', brand: 'Epzon', kind: 'multi', also: ['printer', 'scanner', 'copier'], place: 'floor', price: 5100,
     shake: 0.2, speed: 1.4, color: true, duplex: false, maxSize: 'carta', wear: 0.3, features: 'Todo en uno, carta',
   },
   'multi-kanon': {
-    name: 'Multifuncional Kanon Pro', brand: 'Kanon Pro', kind: 'multi', also: ['printer', 'scanner', 'copier'], place: 'floor', price: 6000,
+    name: 'Multifuncional Kanon Pro', brand: 'Kanon Pro', kind: 'multi', also: ['printer', 'scanner', 'copier'], place: 'floor', price: 9600,
     shake: 0, speed: 2, color: true, duplex: true, wear: 0.25, features: 'Todo en uno, oficio',
   },
-  empastadora: { name: 'Empastadora', kind: 'hardcover', place: 'floor', price: 3500, wear: 0.35, features: 'Pasta dura' },
+  empastadora: { name: 'Empastadora', kind: 'hardcover', place: 'floor', price: 5600, wear: 0.35, features: 'Pasta dura' },
   // An internet compu for customers (the ciber): desk and chair (two tiles) in the customer
   // area, turned toward the wall it's against (data/ciber.js). Managed from the PC (minigames/ciberControl.js).
-  ciber: { name: 'Compu de ciber', kind: 'ciber', place: 'ciber', price: 1500, features: 'Para alquilar' },
+  ciber: { name: 'Compu de ciber', kind: 'ciber', place: 'ciber', price: 2400, features: 'Para alquilar' },
   // A counter section: placed on the floor, it holds one table machine on top.
-  mueble: { name: 'Mueble', kind: 'counter', place: 'floor', price: 500, features: 'Más espacio' },
+  mueble: { name: 'Mueble', kind: 'counter', place: 'floor', price: 800, features: 'Más espacio' },
 
   // Decoration (Mejoras → Decoración): placed on any free floor tile of the shop that doesn't
   // block anyone's way. use: sides the clerk uses it from (only the ones with a chore).
-  planta: { name: 'Planta', kind: 'deco', place: 'decor', price: 150, use: ['left', 'down'], features: 'Hay que regarla' },
-  garrafon: { name: 'Garrafón de agua', kind: 'deco', place: 'decor', price: 300, use: ['left', 'right'], features: 'Para la sed' },
-  trapeador: { name: 'Trapeador', kind: 'deco', place: 'decor', price: 120, use: ['left', 'up', 'right'], features: 'Para limpiar' },
-  banca: { name: 'Banca', kind: 'deco', place: 'decor', w: 2, price: 400, features: 'Para esperar' },
-  ventilador: { name: 'Ventilador de pie', kind: 'deco', place: 'decor', price: 600, features: 'Aire fresco' },
-  basurero: { name: 'Basurero', kind: 'deco', place: 'decor', price: 80, features: 'De aluminio' },
-  palmera: { name: 'Palmera', kind: 'deco', place: 'decor', price: 350, features: 'No ocupa agua' },
-  revistero: { name: 'Revistero', kind: 'deco', place: 'decor', price: 250, features: 'Revistas' },
+  planta: { name: 'Planta', kind: 'deco', place: 'decor', price: 240, use: ['left', 'down'], features: 'Hay que regarla' },
+  garrafon: { name: 'Garrafón de agua', kind: 'deco', place: 'decor', price: 480, use: ['left', 'right'], features: 'Para la sed' },
+  trapeador: { name: 'Trapeador', kind: 'deco', place: 'decor', price: 190, use: ['left', 'up', 'right'], features: 'Para limpiar' },
+  banca: { name: 'Banca', kind: 'deco', place: 'decor', w: 2, price: 640, features: 'Para esperar' },
+  ventilador: { name: 'Ventilador de pie', kind: 'deco', place: 'decor', price: 960, features: 'Aire fresco' },
+  basurero: { name: 'Basurero', kind: 'deco', place: 'decor', price: 130, features: 'De aluminio' },
+  palmera: { name: 'Palmera', kind: 'deco', place: 'decor', price: 560, features: 'No ocupa agua' },
+  revistero: { name: 'Revistero', kind: 'deco', place: 'decor', price: 400, features: 'Revistas' },
 }
 export const isDecor = (type) => MACHINES[type]?.kind === 'deco'
 // Does this machine work as `kind`? (an all-in-one is a printer, a scanner and a copier)

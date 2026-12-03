@@ -218,6 +218,7 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
       return value
     },
     // A dead plant is worth nothing (it just gets thrown away).
-    sellValue: (stored) => (stored.type === 'planta' && (stored.days ?? 0) >= 7 ? 0 : Math.round(stored.paid * SELL_BACK)),
+    // The Chinese line the shop started with (paid nothing) still fetches a little (scrap).
+    sellValue: (stored) => (stored.type === 'planta' && (stored.days ?? 0) >= 7 ? 0 : stored.paid ? Math.round(stored.paid * SELL_BACK) : MACHINES[stored.type].scrap ?? 0),
   }
 }

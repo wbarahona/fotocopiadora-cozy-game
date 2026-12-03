@@ -48,7 +48,7 @@ import { drawGuide, helpOn, flashOn } from './minigames/guide.js'
 import { createTestMode } from './dev/testMode.js'
 import { createConfirm } from './ui/confirm.js'
 import { createTickets } from './ui/tickets.js'
-import { nextGap, firstGap, isStudentTime } from './data/traffic.js'
+import { nextGap, firstGap, isStudentTime, maxCustomers, freedSpot, MAX_WAITING } from './data/traffic.js'
 import { createSpeech } from './entities/speech.js'
 import { tecnicoLook, withCarriedBox } from './entities/deliveryMan.js'
 import { createCharacter } from './entities/character.js'
@@ -66,7 +66,6 @@ import { drawText as drawLabel, textWidth } from './ui/draw.js'
 const BACKGROUND = '#1a1420'
 // How many customers can be in the shop at once. Early game is cozy: one at a time.
 // The rest of the game already supports more (tickets, parallel machines); raise this as the shop grows.
-const MAX_CUSTOMERS = 1
 const PLOT_SECONDS = { plano: 2.5, lona: 4 } // plotter printing by itself, each
 const CARD_BELOW_ROW = 7 // the card sits below this room row, so the characters stay visible
 const TUBE_ALPHA = 0.5
@@ -181,8 +180,8 @@ export function createGame(screen, input, options = {}) {
   const speech = createSpeech() // customers talk one at a time
   const JOB_KIND = { copia: 'copy', impresion: 'print', escaneo: 'scan', encuadernado: 'bind', empastado: 'cover', ploteo: 'plot', internet: 'ciber' }
   let minigame = null
-  // Seconds until the next customer may come in. It restarts when a customer leaves,
-  // with a gap that depends on the time of day (src/data/traffic.js).
+  // Seconds until the next customer may come in: counted from the last one coming in, with a gap
+  // that depends on the time of day (src/data/traffic.js); shorter with the sign out.
   let customerTimer = firstGap()
   const timers = [] // { t, fn }
   const testTimers = [] // the test mode has its own, the real ones freeze
@@ -220,7 +219,7 @@ export function createGame(screen, input, options = {}) {
     dirtyFloor()
     speech.forget(customer)
     characters.splice(characters.indexOf(customer), 1)
-    if (!customer.ciber) customerTimer = nextGap(clock.hours) * (shop.signOut ? SIGN_GAP : 1) // the shop stays empty a while (less with the sign out)
+    if (!customer.ciber) customerTimer = Math.max(customerTimer, freedSpot()) // someone may take the spot in a moment
   }
   const customers = () => characters.filter((c) => c.request && !c.ciber) // not the ones at (or coming from) the compus
 
@@ -239,7 +238,7 @@ export function createGame(screen, input, options = {}) {
     onPrintDropped: (s) => dropJob(s.customer),
     waitingForSheets: (s) => jobs.some((j) => j.customer === s.customer),
     payGoals: () => counters.flatMap((c) => room.accessTiles({ ...c, use: ['down'] })), // never at the register: that's for cards
-    onLeftCounter: () => (customerTimer = nextGap(clock.hours) * (shop.signOut ? SIGN_GAP : 1)),
+    onLeftCounter: () => (customerTimer = Math.max(customerTimer, freedSpot())), // a seated one freed a spot
   })
 
   function dropJob(customer) {
@@ -1946,11 +1945,13 @@ export function createGame(screen, input, options = {}) {
     }
 
     clock.update(dt)
-    // Customers keep coming, up to MAX_CUSTOMERS at once.
+    // Customers keep coming: up to the hour's limit at once, and only while nobody else is still
+    // waiting to be attended (the others are being served).
     const doorFree = !characters.some((c) => c.occupies(SHOP.entrance.x, SHOP.entrance.y))
-    if ((customerTimer -= dt) <= 0 && doorFree && customers().length < MAX_CUSTOMERS && clock.hours < LAST_CUSTOMER) {
+    const unattended = customers().filter((c) => c.state === 'entering' || (c.state === 'waiting' && !c.patiencePaused)).length
+    if ((customerTimer -= dt) <= 0 && doorFree && customers().length < maxCustomers(clock.hours) && unattended < MAX_WAITING && clock.hours < LAST_CUSTOMER) {
       spawnCustomer()
-      customerTimer = nextGap(clock.hours) // only matters when more than one fits at once
+      customerTimer = nextGap(clock.hours) * (shop.signOut ? SIGN_GAP : 1) // the next one, less of a wait with the sign out
     }
     // Closing time: once the last customer is gone, show the day's summary.
     if (clock.over && !closedCard.visible && !transaction && !jobs.length && characters.length === 1) {

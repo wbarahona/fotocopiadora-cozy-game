@@ -9,7 +9,7 @@ export const CARRIERS = {
 }
 export const CARRIER_IDS = Object.keys(CARRIERS)
 export const CODE = '*123#'
-export const PHONE_PRICE = 250 // the phone with its chip
+export const PHONE_PRICE = 400 // the phone with its chip (×1.6 with the other equipment)
 export const SALDO_PACKS = [250, 500] // saldo you can load at once
 export const SALDO_DISCOUNT = 0.05 // saldo costs 5% less than what it sends
 export const saldoCost = (face) => Math.round(face * (1 - SALDO_DISCOUNT))
