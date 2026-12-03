@@ -52,7 +52,7 @@ import { nextGap, firstGap, isStudentTime, maxCustomers, freedSpot, MAX_WAITING 
 import { createSpeech } from './entities/speech.js'
 import { tecnicoLook, withCarriedBox } from './entities/deliveryMan.js'
 import { createCharacter } from './entities/character.js'
-import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_ACCEPT, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, STUDENT_STILL_WAITING, complaint, CARD_ASK, CARD_OK, DIRTY_LINES, UNDERCHARGED, CLERK_MAJE } from './data/dialogue.js'
+import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_ACCEPT, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, STUDENT_STILL_WAITING, complaint, BOBALOO_PRICE, BOBALOO_LINES, STUDENT_BOBALOO_LINES, CARD_ASK, CARD_OK, DIRTY_LINES, UNDERCHARGED, CLERK_MAJE } from './data/dialogue.js'
 import { drawSprite, outlineOf } from './engine/sprite.js'
 import { caseGoods, shelfBoxes, SHELF_BOXES, GLASS_TOP, GLASS_TOP_SHINE, GLASS_FRONT, GLASS_FRONT_SHINE } from './art/caseGoods.js'
 import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
@@ -453,6 +453,15 @@ export function createGame(screen, input, options = {}) {
   }
 
   function goodbye(customer) {
+    // A jar of bobaloos in the shop: some take one (students more often), L2 into the clerk's hand.
+    const jar = placedOf('bobaloos')[0]
+    if (jar && Math.random() < (customer.student ? 0.5 : 0.25)) {
+      speech.say(customer, randomLine(customer.student ? STUDENT_BOBALOO_LINES : BOBALOO_LINES), 2)
+      cashInHand += BOBALOO_PRICE
+      sfx('coin')
+      const { x, y } = room.objectPixel(machines.objectOf(jar), { x: 0, y: 0 })
+      floatText(`+L${BOBALOO_PRICE}`, x + 7, y + 2)
+    }
     speech.say(customer, randomLine(CUSTOMER_THANKS), 2)
     later(1, () => clerk.say(randomLine(CLERK_THANKS), 2))
     later(1.6, () => customer.leave())

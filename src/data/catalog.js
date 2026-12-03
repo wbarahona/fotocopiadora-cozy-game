@@ -78,6 +78,32 @@ export const ITEMS = [
   { id: 'libro-naturales', name: 'Libro Naturales', price: 90, start: 2, icon: ['book', 'v'], kids: true, one: 'un Libro de Ciencias Naturales', many: '{n} Libros de Ciencias Naturales', max: 1 },
   { id: 'libro-sociales', name: 'Libro Sociales', price: 90, start: 2, icon: ['book', 'o'], kids: true, one: 'un Libro de Estudios Sociales', many: '{n} Libros de Estudios Sociales', max: 1 },
   { id: 'libro-espanol', name: 'Libro Español', price: 90, start: 2, icon: ['book', 'r'], kids: true, one: 'un Libro de Español', many: '{n} Libros de Español', max: 1 },
+  // office (more)
+  { id: 'perforadora', name: 'Perforadora', price: 150, icon: ['punch', 'K'], one: 'una perforadora', many: '{n} perforadoras', max: 1 },
+  { id: 'archivador', name: 'Archivador', price: 95, icon: ['binder', 'b'], one: 'un archivador', many: '{n} archivadores', max: 2 },
+  { id: 'post-it', name: 'Post-it', price: 35, icon: ['postit', 'y'], one: 'unos post-it', many: '{n} paquetes de post-it', max: 3 },
+  { id: 'tape-ancho', name: 'Tape ancho', price: 45, icon: ['tape', 'o'], one: 'un tape ancho', many: '{n} tapes anchos', max: 2 },
+  { id: 'sobre-blanco', name: 'Sobre blanco', price: 3, icon: ['whiteEnvelope', 'w'], one: 'un sobre blanco', many: '{n} sobres blancos', max: 5 },
+  { id: 'folder-plastico', name: 'Fólder plástico', price: 15, icon: ['plasticFolder', 'C'], one: 'un fólder plástico con broche', many: '{n} fólderes plásticos con broche', max: 4 },
+  { id: 'pizarra', name: 'Pizarra acrílica', price: 140, icon: ['board', 'w'], one: 'una pizarra acrílica', many: '{n} pizarras acrílicas', max: 1 },
+  { id: 'marcador-pizarra', name: 'Marcador pizarra', price: 35, icon: ['marker', 'b'], one: 'un marcador de pizarra', many: '{n} marcadores de pizarra', max: 3 },
+  { id: 'borrador-pizarra', name: 'Borrador pizarra', price: 40, icon: ['boardEraser', 'K'], one: 'un borrador de pizarra', many: '{n} borradores de pizarra', max: 1 },
+  { id: 'agenda', name: 'Agenda', price: 120, icon: ['notebook', 'K'], one: 'una agenda', many: '{n} agendas', max: 1 },
+  // writing (more)
+  { id: 'portaminas', name: 'Portaminas', price: 35, icon: ['pencil', 'C'], one: 'un portaminas', many: '{n} portaminas', max: 2 },
+  { id: 'minas', name: 'Minas', price: 15, icon: ['leads', 'k'], one: 'un tubito de minas', many: '{n} tubitos de minas', max: 2 },
+  { id: 'pluma-gel', name: 'Pluma de gel', price: 20, icon: ['pen', 'i'], one: 'una pluma de gel', many: '{n} plumas de gel', max: 3 },
+  { id: 'lapices-color', name: 'Lápices de color', price: 60, icon: ['colorPencils', 'v'], one: 'una caja de lápices de color', many: '{n} cajas de lápices de color', max: 2 },
+  // school and crafts (more)
+  { id: 'plastilina', name: 'Plastilina', price: 25, icon: ['clay', 'r'], kids: true, one: 'una plastilina', many: '{n} plastilinas', max: 2 },
+  { id: 'silicon-barra', name: 'Silicón en barra', price: 10, icon: ['stick', 'G'], one: 'un silicón en barra', many: '{n} silicones en barra', max: 4 },
+  { id: 'pistola-silicon', name: 'Pistola de silicón', price: 100, icon: ['glueGun', 'y'], one: 'una pistola de silicón', many: '{n} pistolas de silicón', max: 1 },
+  { id: 'calc-cientifica', name: 'Calc. científica', price: 450, icon: ['sciCalc', 'B'], one: 'una calculadora científica', many: '{n} calculadoras científicas', max: 1 },
+  // phone and computer accessories
+  { id: 'cable-usb', name: 'Cable USB', price: 90, icon: ['cable', 'K'], one: 'un cable USB para el celular', many: '{n} cables USB', max: 2 },
+  { id: 'cargador', name: 'Cargador', price: 180, icon: ['charger', 'w'], one: 'un cargador de celular', many: '{n} cargadores de celular', max: 1 },
+  { id: 'audifonos', name: 'Audífonos', price: 150, icon: ['headphones', 'k'], one: 'unos audífonos', many: '{n} pares de audífonos', max: 1 },
+  { id: 'mouse', name: 'Mouse', price: 160, icon: ['mouse', 'K'], one: 'un mouse', many: '{n} mouse', max: 1 },
   // For the shop itself (not for sale to customers): one per machine maintenance.
   { id: 'kit', name: 'Kit mantenimiento', price: 220, start: 4, icon: ['kit', 'r'], forShop: true },
 ]
@@ -99,20 +125,20 @@ export const SUPPLIERS = [
     items: ITEMS.map((i) => i.id).filter((id) => !['foami', 'papel-lustre', 'crepe'].includes(id)),
   },
   {
-    id: 'precio-listo', name: 'PrecioListo', color: 'azul', factor: 0.5, pack: 10, packs: { resma: 5, 'resma-oficio': 5, usb: 5 },
-    items: ['resma', 'resma-oficio', 'pluma-azul', 'pluma-roja', 'pluma-negra', 'lapiz', 'folder', 'sobre', 'cuaderno-espiral', 'borrador', 'grapas', 'clips', 'usb'],
+    id: 'precio-listo', name: 'PrecioListo', color: 'azul', factor: 0.5, pack: 10, packs: { resma: 5, 'resma-oficio': 5, usb: 5, 'cable-usb': 5, audifonos: 5 },
+    items: ['post-it', 'sobre-blanco', 'marcador-pizarra', 'pluma-gel', 'minas', 'silicon-barra', 'cable-usb', 'audifonos', 'resma', 'resma-oficio', 'pluma-azul', 'pluma-roja', 'pluma-negra', 'lapiz', 'folder', 'sobre', 'cuaderno-espiral', 'borrador', 'grapas', 'clips', 'usb'],
   },
   {
     id: 'utiles-de-catrachos', name: 'Útiles de Catrachos', color: 'celeste', factor: 0.6, pack: 1,
-    items: ['cuaderno-espiral', 'cuaderno-cosido', 'lapiz', 'pluma-azul', 'pluma-negra', 'pluma-roja', 'borrador', 'sacapuntas', 'regla', 'tijera', 'resistol', 'pega', 'crayolas', 'marcador', 'fosforescente', 'corrector', 'tape', 'mochila', 'estuche', 'geometrico', 'compas', 'libro-naturales', 'libro-sociales', 'libro-espanol'],
+    items: ['portaminas', 'minas', 'pluma-gel', 'lapices-color', 'plastilina', 'silicon-barra', 'calc-cientifica', 'agenda', 'archivador', 'post-it', 'folder-plastico', 'cuaderno-espiral', 'cuaderno-cosido', 'lapiz', 'pluma-azul', 'pluma-negra', 'pluma-roja', 'borrador', 'sacapuntas', 'regla', 'tijera', 'resistol', 'pega', 'crayolas', 'marcador', 'fosforescente', 'corrector', 'tape', 'mochila', 'estuche', 'geometrico', 'compas', 'libro-naturales', 'libro-sociales', 'libro-espanol'],
   },
   {
     id: 'abz-escolar', name: 'ABZ Escolar', color: 'amarillo', factor: 0.6, pack: 1,
-    items: ['cartulina-roja', 'cartulina-azul', 'cartulina-amarilla', 'cartulina-verde', 'cartulina-blanca', 'papel-lustre', 'foami', 'crayolas', 'resistol', 'pega', 'tijera', 'marcador', 'mochila', 'temperas', 'pincel', 'crepe', 'libro-naturales', 'libro-sociales', 'libro-espanol'],
+    items: ['lapices-color', 'plastilina', 'silicon-barra', 'pistola-silicon', 'post-it', 'marcador-pizarra', 'cartulina-roja', 'cartulina-azul', 'cartulina-amarilla', 'cartulina-verde', 'cartulina-blanca', 'papel-lustre', 'foami', 'crayolas', 'resistol', 'pega', 'tijera', 'marcador', 'mochila', 'temperas', 'pincel', 'crepe', 'libro-naturales', 'libro-sociales', 'libro-espanol'],
   },
   {
     id: 'dispropa', name: 'Dispropa', color: 'verde', factor: 0.6, pack: 1,
-    items: ['kit', 'resma', 'resma-oficio', 'folder', 'sobre', 'grapas', 'grapadora', 'clips', 'tape', 'masking', 'calculadora', 'corrector', 'usb', 'tinta'],
+    items: ['perforadora', 'archivador', 'tape-ancho', 'sobre-blanco', 'folder-plastico', 'pizarra', 'marcador-pizarra', 'borrador-pizarra', 'agenda', 'cable-usb', 'cargador', 'audifonos', 'mouse', 'kit', 'resma', 'resma-oficio', 'folder', 'sobre', 'grapas', 'grapadora', 'clips', 'tape', 'masking', 'calculadora', 'corrector', 'usb', 'tinta'],
   },
 ]
 export const SUPPLIERS_CLOSE = 19 // 7:00 p. m.
