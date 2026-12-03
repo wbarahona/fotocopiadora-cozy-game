@@ -155,14 +155,16 @@ export function createSupplyCard(screen, { shop, clock }) {
       fill(ctx, x + 1, y + 21, w - 2, 1, 'G')
 
       if (tab === 'mejoras') {
-        // Sub-tabs: Equipo (machines) and Decoración.
-        let kx = x + 4
-        for (const [id, label] of [['equipo', 'Equipo'], ['decoracion', 'Decoración'], ['recargas', 'Recargas']]) {
-          const r = buttonRect(label, kx, y + 25, 0, 5)
+        // Sub-tabs: Equipo (machines), Decoración and Recargas, splitting the row in equal parts so
+        // they always fit the card (a label too wide for its part drops the bold).
+        const kinds = [['equipo', 'Equipo'], ['decoracion', 'Decoración'], ['recargas', 'Recargas']]
+        const gap = 3, kw = Math.floor((w - 8 - gap * (kinds.length - 1)) / kinds.length)
+        kinds.forEach(([id, label], i) => {
+          const bold = textWidth(label, { bold: true }) <= kw - 4
+          const r = { ...buttonRect(label, 0, y + 25, 0, 0, bold), x: x + 4 + i * (kw + gap), w: kw }
           button(ctx, r, upgradeKind === id ? 'K' : 'G', { textColor: upgradeKind === id ? 'w' : 'K' })
           hit(r, ['ukind', id])
-          kx += r.w + 3
-        }
+        })
         let my = y + 44
         if (upgradeKind === 'recargas') {
           // One phone per carrier (it sits on the register counter), then saldo for it.
@@ -190,8 +192,13 @@ export function createSupplyCard(screen, { shop, clock }) {
             }
             my += 33
           }
-          drawText(ctx, `El saldo cuesta ${Math.round(SALDO_DISCOUNT * 100)}% menos:`, x + 5, my + 2, 'g')
-          drawText(ctx, `+${SALDO_PACKS[1]} le sale en L${saldoCost(SALDO_PACKS[1])}.`, x + 5, my + 12, 'g')
+          // What each load really costs, and what it earns once it's all sent to customers.
+          drawText(ctx, `Saldo con ${Math.round(SALDO_DISCOUNT * 100)}% de descuento:`, x + 5, my + 2, 'k')
+          SALDO_PACKS.forEach((face, i) => {
+            const cost = saldoCost(face)
+            drawText(ctx, `L${face} de saldo le cuesta L${cost}`, x + 5, my + 13 + i * 20, 'g')
+            drawText(ctx, `(gana L${face - cost} al venderlo todo)`, x + 9, my + 23 + i * 20, 'V')
+          })
           drawText(ctx, `Caja: L${shop.money}`, x + 5, y + h - 14, 'g')
         }
         // Picture, name, features, price, Comprar. Everything bought goes to the bodega.
