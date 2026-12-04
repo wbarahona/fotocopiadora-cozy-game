@@ -92,17 +92,26 @@ export function lightPool(ctx, cx, cy, rx, ry, color, power, bounds) {
 export function createLightMap(screen) {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
+  let lastKey = null
   return {
     // draw(lctx): adds lights. emissive: rects that keep their own colors (sky, lit tubes).
-    apply(target, ambient, draw) {
+    // key: the light map is only rebuilt when it changes (the shop's lights only depend on the
+    // game minute and the camera); null rebuilds it every frame (the street's moving headlights).
+    // Laying it over the scene still happens every frame (one cheap drawImage).
+    apply(target, ambient, draw, key = null) {
+      let resized = false
       if (canvas.width !== screen.width || canvas.height !== screen.height) {
         canvas.width = screen.width
         canvas.height = screen.height
+        resized = true
       }
-      ctx.globalCompositeOperation = 'source-over'
-      ctx.fillStyle = rgb(ambient)
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      draw(ctx)
+      if (key === null || key !== lastKey || resized) {
+        ctx.globalCompositeOperation = 'source-over'
+        ctx.fillStyle = rgb(ambient)
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        draw(ctx)
+        lastKey = key
+      }
       target.globalCompositeOperation = 'multiply'
       target.drawImage(canvas, 0, 0)
       target.globalCompositeOperation = 'source-over'

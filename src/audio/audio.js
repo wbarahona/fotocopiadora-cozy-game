@@ -1,11 +1,16 @@
 // Chiptune music and sound effects, all made in code with Web Audio (pulse, triangle and
 // noise voices, like a classic handheld). Browsers only allow sound after a tap, so nothing
-// plays until unlock() is called from a tap. Without Web Audio (tests) everything is a no-op.
+// plays until unlock() is called from a tap; iPhones only allow it *inside* the tap itself, so
+// main.js calls unlock() straight from the touch events. Without Web Audio (tests) it's a no-op.
+// To save battery the sound sleeps (the AudioContext is suspended) while the game is hidden,
+// and when nothing plays: no music and no effect for SLEEP_AFTER seconds. The music timer only
+// runs while a song plays.
 import { SONGS, songEvents } from './songs.js'
 
 const SETTINGS_KEY = 'historia-de-fotocopias:sound'
 const LOOKAHEAD = 0.15 // seconds of music scheduled ahead
 const FADE = 0.8 // crossfade between songs
+const SLEEP_AFTER = 1.5 // seconds of silence (no music) before the sound sleeps
 
 const readSettings = () => {
   try {
@@ -25,7 +30,10 @@ export function createAudio() {
   const pulses = {} // duty → PeriodicWave
   let current = null // { name, gain, events, length, stepDur, step, next }
   let wanted = null // song name that should be playing
-  let timer = null
+  let timer = null // schedules the music; only while a song plays
+  let heard = false // the sound has run at least once (a tap unlocked it)
+  let sleepTimer = null
+  let canWakeAlone = true // false on devices that only wake the sound inside a tap: then it doesn't sleep on silence
 
   const save = () => {
     try {
@@ -93,7 +101,7 @@ export function createAudio() {
   }
 
   function schedule() {
-    if (!ctx || !current) return
+    if (!ctx || !current) return stopTimer()
     const s = current
     while (s.next < ctx.currentTime + LOOKAHEAD) {
       for (const e of s.events[s.step] ?? []) VOICES[e.voice]({ ...e, dur: e.steps * s.stepDur * 0.95 }, s.next, s.gain)
@@ -111,7 +119,11 @@ export function createAudio() {
       old.gain.gain.linearRampToValueAtTime(0, now + FADE)
       setTimeout(() => old.gain.disconnect(), FADE * 1000 + 100)
     }
-    if (!name || !settings.music) return
+    if (!name || !settings.music) {
+      stopTimer()
+      sleepSoon()
+      return
+    }
     const song = SONGS[name]
     const gain = ctx.createGain()
     gain.gain.setValueAtTime(0, now)
@@ -119,7 +131,39 @@ export function createAudio() {
     gain.connect(musicBus)
     const { events, length } = songEvents(song)
     current = { name, gain, events, length, stepDur: 60 / song.bpm / 4, step: 0, next: now + 0.05 }
+    clearTimeout(sleepTimer)
+    if (ctx.state === 'suspended' && !hidden()) ctx.resume()
+    if (!timer) timer = setInterval(schedule, 25)
   }
+
+  function stopTimer() {
+    clearInterval(timer)
+    timer = null
+  }
+
+  const hidden = () => globalThis.document?.hidden === true
+
+  // No music and no effect for a moment: the sound sleeps (effects wake it up).
+  function sleepSoon() {
+    clearTimeout(sleepTimer)
+    if (!canWakeAlone) return
+    sleepTimer = setTimeout(() => {
+      if (ctx && !current && ctx.state === 'running') ctx.suspend()
+    }, SLEEP_AFTER * 1000)
+  }
+
+  // Hidden (another app, screen locked): sleep. Back: wake if there's music to play.
+  globalThis.document?.addEventListener('visibilitychange', () => {
+    if (!ctx) return
+    if (hidden()) {
+      clearTimeout(sleepTimer)
+      stopTimer()
+      ctx.suspend()
+    } else if (current) {
+      ctx.resume()
+      if (!timer) timer = setInterval(schedule, 25)
+    }
+  })
 
   // ---- Sound effects -------------------------------------------------------------
 
@@ -228,14 +272,25 @@ export function createAudio() {
     get settings() {
       return { ...settings }
     },
+    // A tap has let the sound work (it may be sleeping now, to save battery).
     get unlocked() {
-      return ctx !== null && ctx.state === 'running'
+      return heard
     },
-    // Call from a tap: creates or resumes the audio and starts the wanted song.
+    // Call from a tap (inside the touch event on iPhones): creates or wakes the audio and starts
+    // the wanted song.
     unlock() {
       if (!AC) return
       if (!ctx) {
+        // iPhones: play as a game does, even with the ring/silent switch on (it pauses other audio).
+        try {
+          if (globalThis.navigator?.audioSession) globalThis.navigator.audioSession.type = 'playback'
+        } catch {
+          // older iOS: the silent switch mutes it
+        }
         ctx = new AC()
+        ctx.onstatechange = () => {
+          if (ctx.state === 'running') heard = true
+        }
         master = ctx.createGain()
         master.gain.value = 0.7
         master.connect(ctx.destination)
@@ -247,10 +302,19 @@ export function createAudio() {
         noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
         const data = noise.getChannelData(0)
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-        timer = setInterval(schedule, 25)
+        // A silent instant, played inside the tap: older iPhones need it to really unlock.
+        const blip = ctx.createBufferSource()
+        blip.buffer = ctx.createBuffer(1, 1, ctx.sampleRate)
+        blip.connect(ctx.destination)
+        blip.start(0)
         if (wanted) startSong(wanted)
+        else sleepSoon()
       }
-      if (ctx.state === 'suspended') ctx.resume()
+      if (ctx.state === 'suspended' && !hidden()) {
+        ctx.resume()
+        if (!current) sleepSoon()
+      }
+      if (ctx.state === 'running') heard = true
     },
     // Which song should play ('intro' | 'shop' | 'street' | null). Safe to call every frame.
     music(name) {
@@ -259,8 +323,18 @@ export function createAudio() {
       if (ctx) startSong(name)
     },
     fx(name) {
-      if (!ctx || !settings.fx || !FX[name] || ctx.state !== 'running') return
-      FX[name](ctx.currentTime + 0.01, fxBus)
+      if (!ctx || !settings.fx || !FX[name] || hidden()) return
+      const play = () => {
+        FX[name](ctx.currentTime + 0.01, fxBus)
+        if (!current) sleepSoon()
+      }
+      if (ctx.state === 'running') return play()
+      // Asleep: wake it (a few ms late, fine for an effect). Devices that refuse without a tap
+      // keep the sound awake from now on, so no effect gets lost.
+      ctx.resume().then(
+        () => (ctx.state === 'running' ? play() : (canWakeAlone = false)),
+        () => (canWakeAlone = false),
+      )
     },
     setMusic(on) {
       settings.music = on
@@ -272,8 +346,11 @@ export function createAudio() {
       save()
     },
     stop() {
-      clearInterval(timer)
+      stopTimer()
+      clearTimeout(sleepTimer)
     },
+    // For tests and dev tools.
+    inspect: () => ({ state: ctx?.state ?? 'none', timer: timer !== null, song: current?.name ?? null, heard, canWakeAlone }),
   }
 }
 
