@@ -78,11 +78,17 @@ export function wrapText(text, maxWidth, opts) {
   return lines
 }
 
+// Text drawn once is kept as a sprite. The clock, money and timers keep making new strings, so
+// the cache is bounded: the ones used least recently are dropped (and their canvases freed).
 const cache = new Map()
+const CACHE_MAX = 400
 
 export function drawText(ctx, text, x, y, color, opts = {}) {
   const key = `${color}|${opts.bold ? 1 : 0}|${text}`
   let grid = cache.get(key)
-  if (!grid) cache.set(key, (grid = textSprite(text, color, opts)))
+  if (grid) cache.delete(key) // moved to the end: most recently used
+  else grid = textSprite(text, color, opts)
+  cache.set(key, grid)
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value)
   drawSprite(ctx, grid, x, y)
 }
