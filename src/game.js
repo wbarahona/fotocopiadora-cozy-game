@@ -2150,7 +2150,9 @@ export function createGame(screen, input, options = {}) {
     ctx.globalAlpha = 1
 
     // Lighting covers the world only; UI below stays readable.
-    lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light))
+    // The shop's lights only change with the game minute (and the camera): rebuilt once a real second.
+    const lightKey = `${Math.floor(clock.hours * 60)}|${cam.x}|${cam.y}|${room.pixelWidth}`
+    lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light), lightKey)
 
     drawCompus(ctx, cam)
     drawMachineStatus(ctx, cam)
