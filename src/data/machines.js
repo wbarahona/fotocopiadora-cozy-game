@@ -47,6 +47,11 @@ export const MACHINES = {
   // An internet compu for customers (the ciber): desk and chair (two tiles) in the customer
   // area, turned toward the wall it's against (data/ciber.js). Managed from the PC (minigames/ciberControl.js).
   ciber: { name: 'Compu de ciber', kind: 'ciber', place: 'ciber', price: 2400, features: 'Para alquilar' },
+  // Consoles for rent (parodies): a TV on a low stand with the console, and a seat, placed like a
+  // ciber compu. Kids (mostly) rent them by time; see data/consolas.js. The newer one also has
+  // the shooter. Cheap (secondhand consoles, as they were): each session only brings L10–30.
+  pleisteicho: { name: 'PleiSteicho', kind: 'consola', place: 'ciber', price: 1200, features: 'Fútbol, carros, peleas' },
+  ecsbos: { name: 'Ecsbos', kind: 'consola', place: 'ciber', price: 1800, features: 'Y uno de disparos' },
   // A counter section: placed on the floor, it holds one table machine on top.
   mueble: { name: 'Mueble', kind: 'counter', place: 'floor', price: 800, features: 'Más espacio' },
 
@@ -67,6 +72,8 @@ export const MACHINES = {
   bandera: { name: 'Bandera de Honduras', kind: 'deco', place: 'decor', price: 480, features: 'En su asta' },
 }
 export const isDecor = (type) => MACHINES[type]?.kind === 'deco'
+// Devices placed with a seat in front (a ciber compu, a console station).
+export const isSeated = (type) => MACHINES[type]?.place === 'ciber'
 // Does this machine work as `kind`? (an all-in-one is a printer, a scanner and a copier)
 export const provides = (type, kind) => MACHINES[type]?.kind === kind || Boolean(MACHINES[type]?.also?.includes(kind))
 // Can this copier (or all-in-one) take this copy job? Color, and the original's size on its glass.

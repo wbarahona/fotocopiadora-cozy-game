@@ -2,6 +2,7 @@
 import { GOODS, ORIGINALS } from "./catalog.js";
 import { internetRequest } from "./ciber.js";
 import { recargaRequest } from "./recargas.js";
+import { consolaRequest } from "./consolas.js";
 
 const pick = (list, rand) => list[Math.floor(rand() * list.length)];
 const pickFrom = pick;
@@ -236,6 +237,14 @@ export const CLERK_SORRY = {
   sinTelefono: [
     "Disculpe, de esa compañía no hago recargas.",
     "Fíjese que solo tengo el teléfono de la otra compañía.",
+  ],
+  sinConsola: [
+    "Disculpe, todavía no tengo esa consola.",
+    "Fíjese que esa consola no la tengo, disculpe.",
+  ],
+  consolaOcupada: [
+    "Disculpe, ahorita están todas ocupadas.",
+    "Fíjese que están jugando en todas, disculpe.",
   ],
   sinSaldo: [
     "Disculpe, se me acabó el saldo.",
@@ -481,11 +490,12 @@ const STUDENT_COPY_TEMPLATES = [
   "¿Me saca {copies} de {doc}? Es para la matrícula.",
 ];
 // Requests that only come once the shop can do them.
-const ONLY_IF_CAN = ["internet", "recarga"];
+const ONLY_IF_CAN = ["internet", "recarga", "consola"];
 const STUDENT_WEIGHTS = {
   raro: 3,
   internet: 25, // only with a ciber
   recarga: 8, // only with a recargas phone
+  consola: 22, // only with a console station
   compra: 55,
   impresion: 20,
   encuadernado: 10,
@@ -510,6 +520,7 @@ function studentRequest(rand, canDo) {
     }
   if (type === "raro") return oddRequest(rand, true, "usted", canDo);
   if (type === "recarga") return recargaRequest(rand, { student: true });
+  if (type === "consola") return consolaRequest(rand, { student: true });
   if (type === "internet") return internetRequest(rand, true);
   if (type === "impresion") {
     const color = rand() < 0.4;
@@ -638,6 +649,7 @@ const WEIGHTS = {
   raro: 5,
   internet: 9, // only with a ciber
   recarga: 10, // only with a recargas phone
+  consola: 4, // only with a console station (mostly kids ask)
   compra: 32,
   copia: 30,
   impresion: 14,
@@ -687,6 +699,7 @@ export function randomRequest(
   const type = pickType(rand, canDo);
   if (type === "raro") return oddRequest(rand, false, register, canDo);
   if (type === "recarga") return recargaRequest(rand, { register });
+  if (type === "consola") return consolaRequest(rand, { register });
   if (type === "internet") return internetRequest(rand, false, register);
   if (type === "escaneo") {
     const pages = between(1, 5, rand);

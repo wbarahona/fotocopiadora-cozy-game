@@ -2,6 +2,7 @@
 // shows up close in Control Ciber. All original.
 import { paint, flipX } from '../engine/sprite.js'
 import { fill, panel, drawText, textWidth } from '../ui/draw.js'
+import { drawGame } from './screenGames.js'
 
 // By where the customer looks: 'up' (middle of the floor), 'left' / 'right' (against that
 // wall, seen from the side), 'down' (against the front wall: we see the monitor's back).
@@ -94,7 +95,8 @@ export const NOTE = paint(7, 8, (g) => {
 export const GLOW = { paginas: 'E', web: 'w', tarea: 'f', chat: 'c', musica: 'P', juego: 'x' }
 
 // Someone's screen inside the rectangle r. what: an activity, 'libre', 'fin' or 'cortada'.
-export function drawScreen(ctx, r, what, time) {
+// game: which game, when they're gaming (art/screenGames.js).
+export function drawScreen(ctx, r, what, time, game) {
   ctx.save()
   ctx.beginPath()
   ctx.rect(r.x, r.y, r.w, r.h)
@@ -174,21 +176,8 @@ export function drawScreen(ctx, r, what, time) {
       box(9, 56 + i * 8, 40 + i * 9, 1, 'G')
     }
   } else if (what === 'juego') {
-    // A little original game: a star ship dodging and shooting bugs.
-    box(0, 0, r.w, r.h, 'N')
-    for (let i = 0; i < 16; i++) box((i * 37) % r.w, Math.floor((i * 23 + time * 30) % r.h), 1, 1, 'G')
-    const px = Math.round(r.w / 2 + Math.sin(time * 1.6) * (r.w / 3))
-    for (let i = 0; i < 4; i++) {
-      const bx = Math.round(12 + i * 26 + Math.sin(time * 2 + i) * 6)
-      const by = Math.floor((time * 14 + i * 19) % (r.h - 14)) + 10
-      box(bx, by, 7, 5, ['r', 'v', 'y', 'i'][i])
-      box(bx - 1, by + 5, 2, 2, 'w')
-      box(bx + 6, by + 5, 2, 2, 'w')
-    }
-    for (let i = 0; i < 3; i++) box(px + 3, Math.floor(r.h - 14 - ((time * 60 + i * 24) % (r.h - 14))), 1, 4, 'y')
-    box(px, r.h - 9, 7, 5, 'c')
-    box(px + 2, r.h - 12, 3, 3, 'w')
-    text(String(Math.floor(time * 10) % 10000).padStart(4, '0'), 4, 0, 'w', true)
+    // One of the shared little games (also on the consoles' TVs).
+    drawGame(ctx, r, game ?? 'naves', time)
   }
   ctx.restore()
 }

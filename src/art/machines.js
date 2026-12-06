@@ -4,6 +4,7 @@ import { COPIER } from './props.js'
 import { COMPU } from './ciber.js'
 import { compuFacing } from '../data/ciber.js'
 import { decorSprite } from './decor.js'
+import { STATIONS } from './consolas.js'
 import { isDecor } from '../data/machines.js'
 
 // Copiers: body color, panel color, accent.
@@ -215,6 +216,7 @@ const BY_TYPE = { 'compu-china': COMPU_CHINA, 'escaner-chino': SCANNER_CHINA, 'e
 export const machineSprite = (type, status = 'idle', entry) => {
   if (MACHINES_DECOR.has(type)) return decorSprite(type, entry)
   if (type === 'ciber') return COMPU[entry?.x ? compuFacing(entry) : 'up']
+  if (STATIONS[type]) return STATIONS[type][entry?.x ? compuFacing(entry) : 'up'] // console stations
   if (type === 'impresora') return PRINTER[status] ?? PRINTER.idle
   if (type === 'impresora-china') return PRINTER_CHINA[status] ?? PRINTER_CHINA.idle
   if (type === 'plotter') return PLOTTER[status] ?? PLOTTER.idle

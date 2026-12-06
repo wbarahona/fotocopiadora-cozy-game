@@ -390,6 +390,16 @@ export const JOB_ICONS = {
     g.box(1, 0, 7, 8, 'w')
     for (let y = 1; y < 8; y += 2) g.px(0, y, 'b')
   }),
+  // A game controller.
+  consola: paint(8, 8, (g) => {
+    g.box(0, 2, 8, 5, 'K')
+    g.rect(0, 5, 2, 3, 'K')
+    g.rect(6, 5, 2, 3, 'K')
+    g.hline(1, 4, 3, 'G') // the cross
+    g.vline(2, 3, 3, 'G')
+    g.px(5, 3, 'r')
+    g.px(6, 4, 'v')
+  }),
   ciber: paint(8, 8, (g) => {
     g.box(0, 0, 8, 6, 'K')
     g.rect(1, 1, 6, 4, 'c')

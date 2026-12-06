@@ -143,7 +143,7 @@ export function createCiberControl(screen, { compus, waiting, assign, cut = () =
       panel(ctx, sub.x, sub.y, sub.w, sub.h, 'K', 'B')
       fill(ctx, sub.x + 1, sub.y + 1, sub.w - 2, 11, 'B')
       drawText(ctx, `Pantalla ${selected + 1}`, sub.x + 4, sub.y + 1, 'w', { bold: true })
-      drawScreen(ctx, glass, c.status === 'activa' || c.status === 'pide' ? c.activity : c.status === 'fin' || c.status === 'cortada' ? c.status : 'libre', time)
+      drawScreen(ctx, glass, c.status === 'activa' || c.status === 'pide' ? c.activity : c.status === 'fin' || c.status === 'cortada' ? c.status : 'libre', time, c.game)
       // Who is there.
       if (c.name) drawText(ctx, c.name, sub.x + 2, sub.y + sub.h + 3, 'B', { bold: true })
       if (c.status === 'activa') drawText(ctx, `Quedan ${Math.ceil(c.left)} min`, sub.x + 2, sub.y + sub.h + 14, 'k')

@@ -12,6 +12,7 @@ import { createPrintGame } from '../minigames/printJob.js'
 import { createPlotGame } from '../minigames/plotJob.js'
 import { createMaintenanceGame } from '../minigames/maintenance.js'
 import { createCardPayment } from '../minigames/cardPayment.js'
+import { createConsolaAdmin } from '../minigames/consolaAdmin.js'
 import { panel, fill, button, buttonRect, contains, drawText, textWidth, BUTTON_H } from '../ui/draw.js'
 
 const between = (a, b) => a + Math.floor(Math.random() * (b - a + 1))
@@ -65,6 +66,7 @@ export function createTestMode(screen, api) {
       const plot = (kind, qty) => () => api.play(createPlotGame, { kind, qty, mode: 'load' }, () => api.play(createPlotGame, { kind, qty, mode: 'roll' }))
       list.push(['Plano', plot('plano', between(1, 2))], ['Lona', plot('lona', 1)])
     }
+    if (model.kind === 'consola') list.push(['Console Admin', () => api.play(createConsolaAdmin, { want: { text: '¿Me alquila el ' + model.name + ' media hora, porfa?' }, model: entry.type })])
     const tasks = MAINTENANCE_TASKS[model.kind]
     if (tasks) list.push(['Mantenimiento', () => api.play(createMaintenanceGame, { tasks, name: model.name })])
     return list
