@@ -1,4 +1,5 @@
 // What people say, in Honduran Spanish, and how customer requests are made.
+import { isReserved } from './story/characters.js';
 import { GOODS, ORIGINALS } from "./catalog.js";
 import { internetRequest } from "./ciber.js";
 import { recargaRequest } from "./recargas.js";
@@ -806,8 +807,10 @@ export const randomName = (
   rand = Math.random,
   { student = false } = {},
 ) => {
-  if (student) return pick(STUDENT_NAMES[body], rand);
+  // The story's regulars' names are reserved (data/story/characters.js).
+  const free = (list) => list.filter((n) => !isReserved(n));
+  if (student) return pick(free(STUDENT_NAMES[body]), rand);
   return rand() < ELDER_CHANCE
-    ? pick(ELDER_NAMES[body], rand)
-    : pick(NAMES[body], rand);
+    ? pick(free(ELDER_NAMES[body]), rand)
+    : pick(free(NAMES[body]), rand);
 };

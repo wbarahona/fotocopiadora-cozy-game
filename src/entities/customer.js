@@ -4,6 +4,8 @@ import { createCharacter } from './character.js'
 import { randomLook, studentLook } from '../art/characters/looks.js'
 import { randomGreeting, randomRequest, randomName, randomLine, IMPATIENT, ANGRY_LEAVING, STUDENT_IMPATIENT, STUDENT_ANGRY_LEAVING, complaint, registerOf, forCustomer } from '../data/dialogue.js'
 import { toClerk } from './clerk.js'
+import { karmaTier } from '../world/karma.js'
+import { mood } from '../data/story/karmaLines.js'
 
 const GREETING_TIME = 2.5
 const REQUEST_TIME = 4
@@ -16,18 +18,27 @@ const GIVE_UP_AFTER = 40
 // canDo(type): which services the shop can offer (customers ask for those more).
 // speak(customer, text, seconds, { optional }): talk through the shared speech queue (one at a time).
 // student: a student in uniform (shorter, asks for school things).
-export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp, onGone, canDo, speak, student = false, rand = Math.random }) {
-  const look = student ? studentLook(rand) : randomLook(rand)
+// story: a regular from the story (data/story): { chapter, look, name, student, greeting, text }.
+export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp, onGone, canDo, speak, student = false, story = null, rand = Math.random }) {
+  if (story) student = Boolean(story.student)
+  const look = story ? story.look : student ? studentLook(rand) : randomLook(rand)
   const customer = createCharacter({ look, x, y, facing: 'up', world })
   const entrance = { x, y }
 
   customer.student = student
   customer.body = look.body
-  customer.name = randomName(look.body, rand, { student })
+  customer.name = story ? story.name : randomName(look.body, rand, { student })
   // How they talk to the clerk: whoever greets with "vos" keeps "vos" the whole visit.
-  const greeting = randomGreeting(rand, { student })
+  const greeting = story ? story.greeting : randomGreeting(rand, { student })
   customer.register = registerOf(greeting)
-  customer.request = randomRequest(rand, canDo, { student, register: customer.register })
+  if (story) {
+    customer.story = story.chapter
+    customer.request = { type: 'historia', qty: 1, text: story.text }
+  } else {
+    customer.request = randomRequest(rand, canDo, { student, register: customer.register })
+    // The shop's fame: shy and a bit afraid with bad karma, warm with good.
+    customer.request.text = mood(customer.request.text, karmaTier(), { student, rand })
+  }
   // Every line they say comes out their way: usted or vos, their own o or a, the clerk's gender.
   const say = customer.say
   customer.say = (text, seconds) => say(toClerk(forCustomer(text, customer)), seconds)

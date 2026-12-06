@@ -11,8 +11,9 @@ export function createClosedCard(screen) {
       return shown !== null
     },
     // earned: the day's earnings, not counting machines bought (equipment, shown apart).
-    show(day, earned, loan = null, equipment = 0) {
-      shown = { day, earned, loan, equipment }
+    // date: the story's date ("9 de febrero"), or null after the year.
+    show(day, earned, loan = null, equipment = 0, date = null) {
+      shown = { day, earned, loan, equipment, date }
     },
     hide() {
       shown = null
@@ -39,7 +40,7 @@ export function createClosedCard(screen) {
       panel(ctx, x, y, w, h, 'w')
       const center = (text, ty, color, bold) => drawText(ctx, text, x + Math.floor((w - textWidth(text, { bold })) / 2), ty, color, { bold })
       center('Cerrado', y + 5, 'B', true)
-      center(`Fin del día ${shown.day}.`, y + 18, 'k')
+      center(shown.date ? `Fin del día ${shown.day} · ${shown.date}` : `Fin del día ${shown.day}.`, y + 18, 'k')
       center(`Ganancia del día: ${shown.earned < 0 ? `-L${-shown.earned}` : `L${shown.earned}`}`, y + 30, 'k')
       lines.forEach(([text, color, bold], i) => center(text, y + 42 + i * 12, color, bold))
       const label = 'Abrir mañana'

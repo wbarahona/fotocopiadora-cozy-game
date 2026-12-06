@@ -12,6 +12,7 @@ import { sampleLighting, createLightMap, lightCone, lightPool } from '../world/l
 import * as A from './art.js'
 import { DEFAULT_SHOP_NAME } from '../shopName.js'
 import { createCat } from './cat.js'
+import { createNando } from './nando.js'
 import { createBubble } from '../entities/bubble.js'
 import { FOOD_BAG, YA_VENGO, YA_VENGO_X } from '../art/food.js'
 
@@ -54,7 +55,8 @@ const between = (a, b) => a + Math.random() * (b - a)
 // away(): the clerk is out to eat (door shut, "Ya vengo" on it).
 // onComedor(): Baleadas Tita was tapped.
 // shopName(): the name on the copy shop's sign. carriers(): the recargas stickers on its front.
-export function createStreet(screen, { clock, shopOpen, signOut = () => false, away = () => false, onComedor = () => {}, shopName = () => DEFAULT_SHOP_NAME, carriers = () => [] }) {
+// nando(): { tent, out }: Nando's tent is on the lots / he's out roaming (not visiting the shop).
+export function createStreet(screen, { clock, shopOpen, signOut = () => false, away = () => false, onComedor = () => {}, shopName = () => DEFAULT_SHOP_NAME, carriers = () => [], nando: nandoState = () => ({ tent: false, out: false }) }) {
   const lightMap = createLightMap(screen)
   let scroll = 0
   let drag = null
@@ -194,6 +196,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
 
   // ---- The cat ----------------------------------------------------------------
   const cat = createCat()
+  const nando = createNando({ hours: () => clock.hours })
 
   // ---- Loop -------------------------------------------------------------------
   function update(dt) {
@@ -214,6 +217,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     updateVehicles(dt)
     for (const p of [...people]) p.update(dt)
     cat.update(dt)
+    if (nandoState().out) nando.update(dt)
     tita.update(dt)
     // On the way to eat (and back), the view follows the clerk.
     if (luncher) {
@@ -233,7 +237,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     } else if (e.type === 'up') {
       if (drag && !drag.moved) {
         const wx = drag.x - lastCam.x, wy = drag.y - lastCam.y
-        if (!cat.tap(wx, wy) && wx >= COMEDOR.x0 && wx < COMEDOR.x1 && wy >= COMEDOR.y0 && wy < COMEDOR.y1) onComedor()
+        if (!(nandoState().out && nando.tap(wx, wy)) && !cat.tap(wx, wy) && wx >= COMEDOR.x0 && wx < COMEDOR.x1 && wy >= COMEDOR.y0 && wy < COMEDOR.y1) onComedor()
       }
       drag = null
     }
@@ -360,6 +364,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     ctx.fillRect(0, 0, screen.width, screen.height)
     drawGround(ctx, cam)
     drawLots(ctx, cam, light)
+    if (nandoState().tent) nando.drawTent(ctx, cam)
 
     // Everything standing on the ground, sorted by where it touches it.
     const items = []
@@ -388,12 +393,14 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     // The copy shop's sidewalk sign, against the wall by the door (people walk in front of it).
     if (signOut()) items.push({ y: ROWS.sidewalkTop * T + 4, draw: () => drawSprite(ctx, SIGN_OPEN, cam.x + LOTS[0].x + 41, cam.y + ROWS.sidewalkTop * T - 15) })
     items.push({ y: cat.y, draw: () => cat.draw(ctx, cam) })
+    if (nandoState().out) items.push({ y: nando.y, draw: () => nando.draw(ctx, cam) })
     items.sort((a, b) => a.y - b.y)
     for (const it of items) it.draw()
 
     drawCables(ctx, cam)
     lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light))
     cat.drawBubble(ctx, cam, screen.width)
+    if (nandoState().out) nando.drawBubble(ctx, cam, screen.width)
     tita.draw(ctx, cam.x + LOTS[4].x + 18, cam.y + 80, screen.width)
     for (const p of people) if (!p.hidden) p.drawBubble(ctx, cam, screen.width)
   }

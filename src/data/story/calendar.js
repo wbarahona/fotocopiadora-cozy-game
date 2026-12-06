@@ -1,0 +1,16 @@
+// The story's year: 2005, in 4 trimesters of 20 game days (80 days), following the Honduran school
+// year from February. Each game day is about 4.5 days of the calendar. After day 80: free play.
+export const YEAR = 2005
+export const DAYS_PER_TRIMESTER = 20
+export const STORY_DAYS = 80
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+const ORDINAL = ['Primer', 'Segundo', 'Tercer', 'Cuarto']
+
+// The calendar date a story day falls on: { day, month (name), year }.
+export function dateOf(storyDay) {
+  const d = new Date(Date.UTC(YEAR, 1, 1) + Math.round(((Math.min(storyDay, STORY_DAYS) - 1) * 365) / STORY_DAYS) * 86400000)
+  return { day: d.getUTCDate(), month: MONTHS[d.getUTCMonth()], year: d.getUTCFullYear() }
+}
+export const trimesterOf = (storyDay) => Math.min(4, Math.ceil(Math.min(storyDay, STORY_DAYS) / DAYS_PER_TRIMESTER))
+export const trimesterName = (t) => `${ORDINAL[t - 1]} trimestre`
+export const yearDone = (storyDay) => storyDay > STORY_DAYS

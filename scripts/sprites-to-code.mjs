@@ -30,11 +30,13 @@ const ROOT = 'art-src'
 // One character per color ('.' is transparent).
 const CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#$%&*+-=?@^~!:;<>[]{}()|_'
 
-function sheets() {
+// Every JSON under art-src, in any subfolder (e.g. art-src/characters/portraits/128/nando.json).
+function sheets(dir = ROOT) {
   const found = []
-  for (const dir of fs.readdirSync(ROOT, { withFileTypes: true })) {
-    if (!dir.isDirectory()) continue
-    for (const f of fs.readdirSync(path.join(ROOT, dir.name))) if (f.endsWith('.json')) found.push(path.join(ROOT, dir.name, f))
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name)
+    if (e.isDirectory()) found.push(...sheets(p))
+    else if (e.name.endsWith('.json')) found.push(p)
   }
   return found
 }
@@ -173,6 +175,6 @@ const args = process.argv.slice(2)
 const find = args.includes('--find')
 const wanted = args.filter((a) => !a.startsWith('--'))
 const all = sheets()
-const picked = wanted.length ? wanted.map((n) => all.find((f) => path.basename(f, '.json') === n) ?? (() => { throw new Error(`no sheet "${n}" (art-src/*/${n}.json)`) })()) : all
+const picked = wanted.length ? wanted.map((n) => all.find((f) => path.basename(f, '.json') === n) ?? (() => { throw new Error(`no sheet "${n}" (art-src/**/${n}.json)`) })()) : all
 if (!picked.length) console.log('No sheets: add a JSON next to a PNG in art-src (see the top of this script).')
 for (const f of picked) convert(f, find)

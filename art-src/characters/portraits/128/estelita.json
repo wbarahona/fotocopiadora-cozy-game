@@ -1,0 +1,5 @@
+{
+  "out": "src/art/portraits/estelita.js",
+  "palette": "ESTELITA_PALETTE",
+  "sprites": { "estelita": [0, 0, 128, 128] }
+}
