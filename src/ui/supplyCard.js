@@ -28,7 +28,7 @@ export function createSupplyCard(screen, { shop, clock }) {
   let bought = 0 // seconds left showing "¡En la bodega!"
   let upgradePage = 0
   let upgradeKind = 'equipo' // Mejoras: 'equipo' (machines) | 'decoracion' | 'recargas'
-  let confirmBuy = null // waiting for "¿Comprar?": a machine type, or { name, price, result } (a recargas phone)
+  let confirmBuy = null // waiting for "¿Comprar?": a machine type, or { name, price, question?, result } (a recargas phone, saldo)
 
   const closed = () => clock.hours >= SUPPLIERS_CLOSE
   const pending = () => shop.delivery !== null
@@ -84,7 +84,8 @@ export function createSupplyCard(screen, { shop, clock }) {
     } else if (kind === 'saldo') {
       const [carrier, face] = arg
       if (saldoCost(face) > shop.money) return shakeIt(`${carrier}${face}`)
-      return { type: 'buySaldo', carrier, face }
+      // Ask first, like any purchase.
+      confirmBuy = { name: `Saldo ${CARRIERS[carrier].name}`, price: saldoCost(face), question: `¿Cargar L${face} de saldo por L${saldoCost(face)}?`, result: { type: 'buySaldo', carrier, face } }
     } else if (kind === 'confirm') {
       const want = confirmBuy
       confirmBuy = null
@@ -245,7 +246,7 @@ export function createSupplyCard(screen, { shop, clock }) {
           const cw = 170, ch = 52, cx = Math.floor((W - cw) / 2), cy = Math.floor((screen.height - ch) / 2)
           panel(ctx, cx, cy, cw, ch, 'w')
           drawText(ctx, m.name, cx + 6, cy + 5, 'B', { bold: true })
-          drawText(ctx, `¿Comprar por L${m.price}?`, cx + 6, cy + 16, 'k')
+          drawText(ctx, m.question ?? `¿Comprar por L${m.price}?`, cx + 6, cy + 16, 'k')
           const yes = buttonRect('Sí', cx + 6, cy + ch - 19, 60)
           const no = buttonRect('No', 0, cy + ch - 19, 60)
           no.x = cx + cw - no.w - 6
