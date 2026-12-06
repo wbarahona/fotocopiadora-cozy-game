@@ -1,6 +1,8 @@
 // Card payment at the register: the bank's POS terminal (loaned by "BAQ", a wink at a
 // Honduran bank, with its own original logo). Type the amount on the keypad and press green;
-// the customer's card comes to the contactless spot by itself, ¡Ding! Approved.
+// the customer's card goes into the swipe slot on top (the 2000s: magnetic stripe, no chip, no
+// contactless): drag it left all the way through. Too slow, or now and then a bad read: "Error de
+// lectura", swipe again. Then ¡Ding! Approved.
 // Charging too much: the customer complains from off screen and it won't charge until it's right.
 // Charging too little: it goes through (the shop loses the difference).
 import { sfx } from '../audio/audio.js'
@@ -10,13 +12,19 @@ import { ANGRY_MARK } from '../art/items.js'
 
 const HEIGHT = 300
 const SLIDE_IN = 0.35
-const CARD_TIME = 0.9 // the card coming to the terminal
+const CARD_TIME = 0.6 // the customer putting the card in the slot
+const SLOW_SWIPE = 1.6 // seconds: slower than this and it can't read the stripe
+const MISREAD_CHANCE = 0.15 // a bad read now and then (at most once per payment)
+const MISREAD_TIME = 1.2
+const CARD_SHOWN = 36 // rows of the card above the slot
 const PROCESS_TIME = 0.6
 const APPROVED_TIME = 1.1
 const MAX_DIGITS = 5
 const ANGRY_TIME = 2.6
 const HINTS = {
-  card: 'El cliente acerca la tarjeta...',
+  card: 'El cliente le da la tarjeta...',
+  swipe: 'Deslice la tarjeta por la ranura.',
+  misread: 'No la leyó. Deslícela otra vez.',
   processing: 'Procesando...',
   approved: '¡Pagado!',
 }
@@ -45,24 +53,12 @@ const CARD = paint(104, 66, (g) => {
   g.hline(2, 1, 100, 'C')
   for (const [x, y] of [[0, 0], [1, 0], [0, 1], [103, 0], [102, 0], [103, 1], [0, 65], [1, 65], [0, 64], [103, 65], [102, 65], [103, 64]]) g.px(x, y, '.')
   for (const [x, y] of [[1, 1], [102, 1], [1, 64], [102, 64]]) g.px(x, y, 'k') // rounded corners
-  g.rect(1, 8, 102, 5, 'B') // stripe
-  g.box(10, 20, 17, 13, 'y', 'Y') // chip
-  g.vline(16, 21, 11, 'Y')
-  g.vline(20, 21, 11, 'Y')
-  g.hline(11, 24, 5, 'Y')
-  g.hline(11, 28, 5, 'Y')
-  g.hline(21, 24, 5, 'Y')
-  g.hline(21, 28, 5, 'Y')
-  for (let i = 0; i < 3; i++) {
-    // contactless waves
-    g.vline(33 + i * 4, 24 - i * 2, 5 + i * 4, 'w')
-    g.px(32 + i * 4, 23 - i * 2, 'w')
-    g.px(32 + i * 4, 29 + i * 2, 'w')
-  }
-  for (let n = 0; n < 4; n++) for (let d = 0; d < 4; d++) g.rect(10 + n * 22 + d * 4, 40, 3, 4, 'G') // number
-  g.rect(10, 53, 40, 3, 'C') // name
-  g.disc(86, 55, 5, 'c') // made-up emblem
-  g.disc(92, 55, 5, 'n')
+  g.rect(1, 6, 102, 4, 'B') // band
+  g.rect(8, 14, 24, 4, 'C') // the bank's name
+  for (let n = 0; n < 4; n++) for (let d = 0; d < 4; d++) g.rect(8 + n * 22 + d * 4, 22, 3, 4, 'G') // embossed number
+  g.rect(8, 30, 40, 3, 'C') // name
+  g.disc(84, 22, 5, 'c') // made-up emblem
+  g.disc(90, 22, 5, 'n')
 })
 
 const money = (n) => `L ${n.toFixed(2)}`
@@ -92,6 +88,14 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone, registe
   let fee = 0
   let t = 0
   let time = 0
+  // The swipe: the card's x, where it rests, and the drag.
+  const CARD_W = CARD[0].length
+  const headX = pos.x + Math.floor(pos.w / 2) // the reader, in the middle of the slot
+  const restX = W - CARD_W + 6 // its left edge right by the reader, the rest off to the right
+  const passX = headX - CARD_W + 2 // the whole stripe went past the reader
+  let cardX = W + 4
+  let drag = null // { grab, began }
+  let misreads = 0
 
   function press(key) {
     if (/^\d$/.test(key)) {
@@ -115,11 +119,41 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone, registe
       angry = 0
       step = 'card'
       t = 0
+      cardX = W + 4
       sfx('beep')
     }
   }
 
+  const cardRect = () => ({ x: Math.max(0, cardX), y: pos.y - CARD_SHOWN, w: Math.min(W, cardX + CARD_W) - Math.max(0, cardX), h: CARD_SHOWN })
+  const slotRect = { x: pos.x + 4, y: pos.y - 4, w: pos.w - 8, h: 6 }
+
+  function swiped() {
+    drag = null
+    const slow = time - drag0 > SLOW_SWIPE
+    if (slow || (misreads === 0 && Math.random() < MISREAD_CHANCE)) {
+      misreads++
+      step = 'misread'
+      t = 0
+      return sfx('nope')
+    }
+    step = 'processing'
+    t = 0
+    sfx('beep')
+  }
+  let drag0 = 0
+
   function pointer(e) {
+    if (step === 'swipe') {
+      if (e.type === 'down' && contains(cardRect(), e.x, e.y)) {
+        drag = { grab: e.x - cardX }
+        drag0 = time
+      } else if (e.type === 'move' && drag) {
+        cardX = Math.min(restX, e.x - drag.grab)
+        if (cardX > restX - 2) drag0 = time // the clock starts when it moves
+        if (cardX <= passX) swiped()
+      } else if (e.type === 'up' && drag) drag = null // let go halfway: it slides back
+      return
+    }
     if (e.type !== 'down' || step !== 'type' || time < SLIDE_IN) return
     const k = keyRects.find((r) => contains(r, e.x, e.y - slideOffset()))
     if (k) press(k.key)
@@ -129,10 +163,20 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone, registe
     time += dt
     t += dt
     if (angry > 0) angry -= dt
-    if (step === 'card' && t >= CARD_TIME) {
-      step = 'processing'
-      t = 0
-    } else if (step === 'processing' && t >= PROCESS_TIME) {
+    if (step === 'card') {
+      cardX = Math.round(W + 4 - (W + 4 - restX) * (1 - (1 - Math.min(1, t / CARD_TIME)) ** 3))
+      if (t >= CARD_TIME) {
+        step = 'swipe'
+        t = 0
+      }
+    } else if ((step === 'swipe' && !drag) || step === 'misread') {
+      cardX = Math.min(restX, cardX + Math.ceil(dt * 400)) // back to the start
+      if (step === 'misread' && t >= MISREAD_TIME) {
+        step = 'swipe'
+        t = 0
+      }
+    } else if (step === 'processing') cardX -= Math.ceil(dt * 300) // out the other side, back to them
+    if (step === 'processing' && t >= PROCESS_TIME) {
       step = 'approved'
       sfx('ding')
       t = 0
@@ -141,10 +185,6 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone, registe
       onDone(charged, fee)
     }
   }
-
-  // Where the card rests: right under the screen's contactless mark, over the keypad.
-  const cardX = Math.floor((W - CARD[0].length) / 2)
-  const s0y = () => lcd.y + lcd.h - 4 + slideOffset()
 
   // The terminal slides up into view at the start.
   const slideOffset = () => {
@@ -162,11 +202,24 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone, registe
       const how = 'Teclee el monto y presione verde.'
       drawText(ctx, how, centerX(how), oy + 13, 'w')
     } else {
+      // Below the terminal: the card sits in the slot on top.
       const hint = HINTS[step] ?? ''
-      drawText(ctx, hint, centerX(hint), oy + 6, 'w')
+      drawText(ctx, hint, centerX(hint), pos.y + pos.h + 6, 'w')
     }
     const dy = slideOffset()
     const at = (r) => ({ ...r, y: r.y + dy })
+
+    // The swipe slot on top: its back wall, the card standing in it, then the body covers its foot.
+    fill(ctx, slotRect.x, slotRect.y + dy, slotRect.w, slotRect.h, 'k')
+    if (['card', 'swipe', 'misread', 'processing'].includes(step) && cardX < W) {
+      ctx.save() // only what's above the slot shows
+      ctx.beginPath()
+      ctx.rect(0, 0, W, pos.y + dy - 1)
+      ctx.clip()
+      drawSprite(ctx, CARD, cardX, pos.y - CARD_SHOWN + dy)
+      ctx.restore()
+      fill(ctx, slotRect.x, pos.y + dy - 2, slotRect.w, 2, 'K') // the slot's front lip
+    }
 
     // Body and the bank's band with the logo.
     panel(ctx, pos.x, pos.y + dy, pos.w, pos.h, 'K')
@@ -184,17 +237,23 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone, registe
       const cursor = Math.floor(time * 2) % 2 ? '_' : ' '
       center(`L ${typed || '0'}${cursor}`, s.y + 20, 'k', true)
       center('Verde: cobrar', s.y + 40, 'K')
-    } else if (step === 'card' || step === 'processing') {
+    } else if (step === 'misread') {
+      center('Error de', s.y + 10, 'r', true)
+      center('lectura', s.y + 20, 'r', true)
+      center('Deslice otra vez', s.y + 38, 'K')
+    } else if (step === 'card' || step === 'swipe' || step === 'processing') {
       center(money(charged), s.y + 4, 'k', true)
-      if (step === 'card') {
-        center('Acerque', s.y + 14, 'K')
-        center('su tarjeta', s.y + 23, 'K')
+      if (step !== 'processing') {
+        center('Deslice', s.y + 14, 'K')
+        center('la tarjeta', s.y + 23, 'K')
+        // Which way: arrows running left.
+        const run = Math.floor(time * 8) % 6
+        for (let i = 0; i < 3; i++) {
+          const ax = s.x + s.w - 20 - ((run + i * 6) % 18) * 3, ay = s.y + 44
+          if (ax < s.x + 4) continue
+          for (let j = 0; j < 3; j++) fill(ctx, ax + j, ay - j, 1, 2 * j + 1, 'B')
+        }
       } else center('Procesando...', s.y + 18, 'K')
-      // Contactless mark: a small dot and three waves, pulsing outwards.
-      const wave = Math.floor(time * 6) % 4
-      const mx = s.x + 6, my = s.y + 44
-      fill(ctx, mx, my - 1, 2, 2, 'B')
-      for (let i = 0; i < 3; i++) if (i < wave) fill(ctx, mx + 4 + i * 3, my - 2 - i * 2, 1, 4 + i * 4, 'B')
     } else {
       center('¡Aprobado!', s.y + 8, 'V', true)
       center(money(charged), s.y + 22, 'k', true)
@@ -213,15 +272,6 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone, registe
           drawText(ctx, label, kx + Math.floor((KEY.w - textWidth(label)) / 2), ky + 2, 'K')
         }
       }
-    // The customer's card comes in from the right to the NFC spot, then goes away.
-    if (step === 'card' || step === 'processing' || step === 'approved') {
-      const k = step === 'card' ? Math.min(1, t / CARD_TIME) : 1
-      const ease = 1 - (1 - k) ** 3
-      const away = step === 'approved' ? Math.min(1, t / 0.4) : 0
-      const cx = Math.round(W + 4 - (W + 4 - cardX) * ease + away * (W + 4 - cardX))
-      const cy = Math.round(s0y() + away * 20)
-      drawSprite(ctx, CARD, cx, cy)
-    }
     if (step === 'approved' && t < 0.7) {
       const ding = '¡Ding!'
       drawText(ctx, ding, pos.x + pos.w - 10, pos.y + dy - 14 - Math.round(t * 10), 'y', { bold: true })
@@ -246,10 +296,14 @@ export function createCardPayment(screen, { amount, feeRate = 0, onDone, registe
 
   // What to touch now (see guide.js): the digits, then the green key too. Never which digits.
   function guide() {
+    if (step === 'swipe') {
+      if (cardX < restX - 2 && !drag) return { busy: true } // sliding back
+      return { touch: [cardRect()], goal: [{ x: 0, y: pos.y - CARD_SHOWN, w: headX - 4, h: CARD_SHOWN }], dragging: !!drag, over: false, arrow: 'left' }
+    }
     if (step !== 'type' || time < SLIDE_IN) return { busy: true }
     const pad = { x: keys.x, y: keys.y, w: 3 * KEY.w + 2 * KEY.gx, h: 4 * KEY.h + 3 * KEY.gy }
     return { touch: [typed ? green : pad] }
   }
 
-  return { pointer, update, draw, guide, inspect: () => ({ step, green, amount, typed, charged, fee, angry, keyRects, slide: slideOffset() }) }
+  return { pointer, update, draw, guide, inspect: () => ({ step, cardX, restX, passX, cardRect: cardRect(), misreads, green, amount, typed, charged, fee, angry, keyRects, slide: slideOffset() }) }
 }
