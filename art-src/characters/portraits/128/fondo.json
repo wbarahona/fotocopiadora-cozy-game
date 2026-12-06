@@ -1,0 +1,5 @@
+{
+  "out": "src/art/portraits/fondo.js",
+  "palette": "FONDO_PALETTE",
+  "sprites": { "fondo": [0, 0, 128, 128] }
+}

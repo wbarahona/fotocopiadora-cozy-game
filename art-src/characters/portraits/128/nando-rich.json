@@ -1,0 +1,5 @@
+{
+  "out": "src/art/portraits/nando-rich.js",
+  "palette": "NANDO_RICH_PALETTE",
+  "sprites": { "nandoRich": [0, 0, 128, 128] }
+}

@@ -1,0 +1,5 @@
+{
+  "out": "src/art/portraits/lic-rigo.js",
+  "palette": "LIC_RIGO_PALETTE",
+  "sprites": { "licRigo": [0, 0, 128, 128] }
+}

@@ -1,0 +1,5 @@
+{
+  "out": "src/art/portraits/dona-marta.js",
+  "palette": "DONA_MARTA_PALETTE",
+  "sprites": { "donaMarta": [0, 0, 128, 128] }
+}

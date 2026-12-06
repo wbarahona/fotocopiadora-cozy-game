@@ -1,0 +1,5 @@
+{
+  "out": "src/art/misc.js",
+  "palette": "MISC_PALETTE",
+  "sprites": { "tent": [0, 0, 52, 41] }
+}

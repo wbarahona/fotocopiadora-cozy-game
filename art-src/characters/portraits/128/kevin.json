@@ -1,0 +1,5 @@
+{
+  "out": "src/art/portraits/kevin.js",
+  "palette": "KEVIN_PALETTE",
+  "sprites": { "kevin": [0, 0, 128, 128] }
+}

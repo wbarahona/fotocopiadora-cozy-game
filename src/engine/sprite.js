@@ -60,6 +60,9 @@ export const flipX = (grid) => grid.map((r) => [...r].reverse().join(''))
 // Cache per palette, then per grid.
 const caches = new WeakMap()
 
+// The sprite baked into a canvas (cached), e.g. to draw only part of it.
+export const spriteCanvas = (grid, palette = PALETTE) => bake(grid, palette)
+
 function bake(grid, palette) {
   let cache = caches.get(palette)
   if (!cache) caches.set(palette, (cache = new WeakMap()))

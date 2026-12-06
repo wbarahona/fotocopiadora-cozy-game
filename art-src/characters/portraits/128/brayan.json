@@ -1,0 +1,5 @@
+{
+  "out": "src/art/portraits/brayan.js",
+  "palette": "BRAYAN_PALETTE",
+  "sprites": { "brayan": [0, 0, 128, 128] }
+}
