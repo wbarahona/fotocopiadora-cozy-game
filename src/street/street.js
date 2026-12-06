@@ -277,9 +277,11 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
       if (art === 'restaurant') art = light.lampsOn ? A.RESTAURANT.night : A.RESTAURANT.day
       drawSprite(ctx, art, cam.x + lot.x, cam.y)
       for (const [name, x, y] of lot.plants ?? []) drawSprite(ctx, G[name], cam.x + lot.x + x, cam.y + y, G.GREENERY_PALETTE)
-      if (lot.front) drawSprite(ctx, lot.front[0], cam.x + lot.x + lot.front[1], cam.y + lot.front[2])
       if (lot.art === 'shop' && shopOpen() && away()) drawSprite(ctx, YA_VENGO, cam.x + lot.x + YA_VENGO_X, cam.y + 74)
     }
+    // Nando's tent, then the lots' signs ("Se vende") in front of it.
+    if (nandoState().tent) nando.drawTent(ctx, cam)
+    for (const lot of LOTS) if (lot.front) drawSprite(ctx, lot.front[0], cam.x + lot.x + lot.front[1], cam.y + lot.front[2])
     A.HOUSES.forEach((h, i) => {
       const x = cam.x + LOTS[i].x, y = cam.y + ROWS.houses * T
       drawSprite(ctx, light.lampsOn ? h.night : h.day, x, y)
@@ -364,7 +366,6 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     ctx.fillRect(0, 0, screen.width, screen.height)
     drawGround(ctx, cam)
     drawLots(ctx, cam, light)
-    if (nandoState().tent) nando.drawTent(ctx, cam)
 
     // Everything standing on the ground, sorted by where it touches it.
     const items = []

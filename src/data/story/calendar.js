@@ -4,12 +4,13 @@ export const YEAR = 2005
 export const DAYS_PER_TRIMESTER = 20
 export const STORY_DAYS = 80
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 const ORDINAL = ['Primer', 'Segundo', 'Tercer', 'Cuarto']
 
-// The calendar date a story day falls on: { day, month (name), year }.
+// The calendar date a story day falls on: { day, month (name), year, weekday }.
 export function dateOf(storyDay) {
   const d = new Date(Date.UTC(YEAR, 1, 1) + Math.round(((Math.min(storyDay, STORY_DAYS) - 1) * 365) / STORY_DAYS) * 86400000)
-  return { day: d.getUTCDate(), month: MONTHS[d.getUTCMonth()], year: d.getUTCFullYear() }
+  return { day: d.getUTCDate(), month: MONTHS[d.getUTCMonth()], year: d.getUTCFullYear(), weekday: WEEKDAYS[d.getUTCDay()] }
 }
 export const trimesterOf = (storyDay) => Math.min(4, Math.ceil(Math.min(storyDay, STORY_DAYS) / DAYS_PER_TRIMESTER))
 export const trimesterName = (t) => `${ORDINAL[t - 1]} trimestre`

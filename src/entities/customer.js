@@ -19,7 +19,8 @@ const GIVE_UP_AFTER = 40
 // speak(customer, text, seconds, { optional }): talk through the shared speech queue (one at a time).
 // student: a student in uniform (shorter, asks for school things).
 // story: a regular from the story (data/story): { chapter, look, name, student, greeting, text }.
-export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp, onGone, canDo, speak, student = false, story = null, rand = Math.random }) {
+// theme: request types to ask for (an event day, data/story/events.js), or null.
+export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp, onGone, canDo, speak, student = false, story = null, theme = null, rand = Math.random }) {
   if (story) student = Boolean(story.student)
   const look = story ? story.look : student ? studentLook(rand) : randomLook(rand)
   const customer = createCharacter({ look, x, y, facing: 'up', world })
@@ -36,6 +37,7 @@ export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp,
     customer.request = { type: 'historia', qty: 1, text: story.text }
   } else {
     customer.request = randomRequest(rand, canDo, { student, register: customer.register })
+    for (let i = 0; theme && !theme.includes(customer.request.type) && i < 15; i++) customer.request = randomRequest(rand, canDo, { student, register: customer.register })
     // The shop's fame: shy and a bit afraid with bad karma, warm with good.
     customer.request.text = mood(customer.request.text, karmaTier(), { student, rand })
   }

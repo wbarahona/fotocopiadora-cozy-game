@@ -17,6 +17,21 @@ export const CHARACTERS = {
     // Ragged: a faded green t-shirt, grey pants, worn shoes, grey in his hair.
     look: { body: 'hombre', skin: 'morena', hair: 'corto', hairColor: 'canoso', top: 'camiseta', topColor: 'verde', bottom: 'jeans', bottomColor: 'gris', shoes: 'tenis', shoesColor: 'negro', extras: [] },
   },
-  // Coming in later phases: Doña Marta, el Licenciado (Rigoberto), Brayan. Don Wilfredo is kept
-  // for a future update.
+  donaMarta: {
+    name: 'Doña Marta',
+    portrait: 'donaMarta',
+    look: { body: 'mujer', skin: 'morena', hair: 'cola', hairColor: 'canoso', top: 'blusa', topColor: 'rosado', bottom: 'falda', bottomColor: 'vino', shoes: 'tenis', shoesColor: 'negro', extras: [] },
+  },
+  licRigo: {
+    name: 'Lic. Rigoberto',
+    portrait: 'licRigo',
+    look: { body: 'hombre', skin: 'triguena', hair: 'corto', hairColor: 'negro', top: 'polo', topColor: 'negro', bottom: 'jeans', bottomColor: 'negro', shoes: 'tenis', shoesColor: 'negro', extras: [] },
+  },
+  brayan: {
+    name: 'Brayan',
+    student: true, // a kid: polite, no "vos", pays cash
+    portrait: 'brayan',
+    look: { body: 'hombre', skin: 'morena', hair: 'rapado', hairColor: 'negro', top: 'camiseta', topColor: 'rojo', bottom: 'jeans', bottomColor: 'jeans', shoes: 'tenis', shoesColor: 'blanco', extras: [], short: true },
+  },
+  // Don Wilfredo (Fotocopias El Rápido) is kept for a future update.
 }

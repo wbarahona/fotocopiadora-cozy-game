@@ -16,12 +16,14 @@ import { createSettingsCard } from './ui/settingsCard.js'
 import { createLoansCard } from './ui/loansCard.js'
 import { createChoiceCard } from './ui/choiceCard.js'
 import { createHistoryCard } from './ui/historyCard.js'
+import { createNewspaperCard } from './ui/newspaperCard.js'
+import { eventOn, THEME_CHANCE, PAPERS, PAPER } from './data/story/events.js'
 import { createStory } from './world/story.js'
 import { CHAPTER, REACTIONS } from './data/story/chapters.js'
 import { CHARACTERS } from './data/story/characters.js'
 import { dateOf, yearDone } from './data/story/calendar.js'
 import { karmaGap, karmaTier, getKarma, addKarma, setKarma } from './world/karma.js'
-import { TIP_LINES, SHY_THANKS, WARM_THANKS } from './data/story/karmaLines.js'
+import { TIP_LINES, SHY_THANKS, WARM_THANKS, MARTA_GOSSIP } from './data/story/karmaLines.js'
 import { LOAN_AMOUNTS, loanLimit, newLoan, payInstallment, BANK_CALL, CALL_DAYS, HISTORY_DAYS } from './data/loans.js'
 import { createPcBoot } from './minigames/pcBoot.js'
 import { createCornerButton } from './ui/viewButton.js'
@@ -138,6 +140,16 @@ export function createGame(screen, input, options = {}) {
   if (options.clock?.storyDay !== undefined && !saved?.story) for (let d = 1; d < options.clock.storyDay; d++) story.nextDay() // dev: ?storyday=4
   const choiceCard = createChoiceCard(screen) // a story decision
   const historyCard = createHistoryCard(screen) // ☰ → Historia
+  const newspaper = createNewspaperCard(screen) // El Heráldico
+  // A trimester's front page, the first time its day comes (now, or when the day opens).
+  function checkPaper() {
+    const paper = PAPERS.find((p) => p.day === story.day)
+    const seen = (story.flags.papers ??= [])
+    if (!paper || seen.includes(paper.id)) return
+    seen.push(paper.id)
+    later(1.2, () => newspaper.show(paper))
+  }
+  const storyEvent = () => eventOn(story.day) // today's event (data/story/events.js), or null
   let customersToday = 0
   const characters = []
 
@@ -233,9 +245,13 @@ export function createGame(screen, input, options = {}) {
   function spawnCustomer(chapter = null) {
     sfx('bell') // the door
     const who = chapter && CHARACTERS[chapter.who]
-    const storyPreset = chapter && { chapter, look: who.look, name: who.name, student: who.student, greeting: chapter.greeting, text: chapter.text }
+    const storyPreset = chapter && { chapter, look: who.look, name: who.name, student: who.student, greeting: chapter.greeting, text: chapter.text.replace('{premio}', brayanPrize()) }
     if (chapter) story.arrived(chapter)
-    const customer = createCustomer({ ...SHOP.entrance, world, room, counters, canDo, speak: speech.say, student: isStudentTime(clock.hours), story: storyPreset, onReach: onInteract, onGiveUp, onGone: removeCustomer })
+    // An event day: more students, and half of them ask for the event's things.
+    const event = storyEvent()
+    const student = isStudentTime(clock.hours) || Math.random() < (event?.students ?? 0)
+    const theme = event?.theme && Math.random() < THEME_CHANCE ? event.theme : null
+    const customer = createCustomer({ ...SHOP.entrance, world, room, counters, canDo, speak: speech.say, student, theme, story: storyPreset, onReach: onInteract, onGiveUp, onGone: removeCustomer })
     characters.push(customer)
     // Two kids renting a console together: the friend comes in right behind.
     if (customer.request.pair) later(1.2, () => characters.push(createFriend(customer, { world, entrance: SHOP.entrance, leaderGone: () => !characters.includes(customer), onGone: (f) => characters.splice(characters.indexOf(f), 1) })))
@@ -362,7 +378,8 @@ export function createGame(screen, input, options = {}) {
       // Their internet time, plus what they printed if the clerk has it.
       const printed = job ? jobPrice(customer.request) : 0
       if (job) dropJob(customer)
-      return finish(customer, ciber.settle(customer) + consolas.settle(customer) + printed)
+      const owed = ciber.settle(customer) + consolas.settle(customer) + printed
+      return finish(customer, customer.request.free ? 0 : owed) // Brayan's game is on the house
     }
     if (customer.ciber && job?.status === 'held') return speech.say(customer, randomLine(complaint(customer, STILL_WAITING, STUDENT_STILL_WAITING)), 2) // still on the way to the counter
     if (job) {
@@ -677,8 +694,9 @@ export function createGame(screen, input, options = {}) {
     hud.toast(`+L${face} de saldo ${CARRIERS[carrier].name}`)
   }
 
+  // free: on the house (a story decision); double: the Licenciado pays twice.
   const jobPrice = (want) =>
-    want.free ? 0 : want.type === 'copia' ? copyJobPrice(want) : want.type === 'impresion' ? want.pages * PRINT_PRICE[want.color ? 'color' : 'bn'] : servicePrice(want)
+    want.free ? 0 : (want.double ? 2 : 1) * (want.type === 'copia' ? copyJobPrice(want) : want.type === 'impresion' ? want.pages * PRINT_PRICE[want.color ? 'color' : 'bn'] : servicePrice(want))
 
   // Hand a finished job (in the clerk's hands) to its customer.
   function deliver(job) {
@@ -890,6 +908,8 @@ export function createGame(screen, input, options = {}) {
     scheduleNeeds()
     customerTimer = firstGap()
     if (shop.loan?.late >= CALL_DAYS) later(1.5, () => clerk.say(randomLine(BANK_CALL), 4)) // the bank called
+    if (storyEvent()?.id === 'semanaSanta') later(2.5, () => clerk.say('Semana Santa... qué calmado está todo. Y doña Tita cerró.', 4))
+    checkPaper()
   }
 
   // ---- World taps -------------------------------------------------------------
@@ -1512,6 +1532,7 @@ export function createGame(screen, input, options = {}) {
   function goEat() {
     if (lunch) return
     if (!hungry && !test?.on) return hud.toast('Todavía no tengo hambre.')
+    if (storyEvent()?.titaClosed) return hud.toast('Baleadas Tita: cerrado por Semana Santa.')
     if (customers().some((c) => c.state !== 'leaving')) return hud.toast('Hay clientes esperando.')
     if (signTrip) return hud.toast('Primero el rótulo.')
     chore = null
@@ -1707,7 +1728,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !lunch && !settingsCard.visible && !loansCard.visible && !historyCard.visible && !choiceCard.visible && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
+  const canSwitchView = () => !lunch && !settingsCard.visible && !loansCard.visible && !historyCard.visible && !choiceCard.visible && !newspaper.visible && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
 
   // ---- Test mode (dev only, press T): see dev/testMode.js ---------------------------
   // T freezes the shop and T again goes on exactly where it was.
@@ -1897,6 +1918,7 @@ export function createGame(screen, input, options = {}) {
       return
     }
     if (loansCard.visible) return loansCard.pointer(e)
+    if (newspaper.visible) return newspaper.pointer(e)
     if (historyCard.visible) return historyCard.pointer(e)
     if (choiceCard.visible && view === 'shop') {
       if (e.type !== 'down') return
@@ -2062,10 +2084,11 @@ export function createGame(screen, input, options = {}) {
     supplyCard.update(dt)
     settingsCard.update(dt)
     loansCard.update(dt)
+    newspaper.update(dt)
     bodega.update(dt)
     // Ordering supplies, arranging the bodega, the menu or a question stop time:
     // clock, customers and deliveries wait.
-    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible || loansCard.visible || historyCard.visible) return
+    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible || loansCard.visible || historyCard.visible || newspaper.visible) return
     // Eating: the whole shop waits (the clock too).
     if (lunch && view === 'shop') return updateLunch(dt)
     if (test?.on) return updateTest(dt)
@@ -2083,7 +2106,7 @@ export function createGame(screen, input, options = {}) {
     const unattended = customers().filter((c) => c.state === 'entering' || (c.state === 'waiting' && !c.patiencePaused)).length
     if ((customerTimer -= dt) <= 0 && doorFree && customers().length < maxCustomers(clock.hours) && unattended < MAX_WAITING && clock.hours < LAST_CUSTOMER) {
       spawnCustomer(story.due(clock.hours)) // a regular from the story, when one is due
-      customerTimer = nextGap(clock.hours) * (shop.signOut ? SIGN_GAP : 1) * karmaGap() // the next one: less of a wait with the sign out, and with a good fame
+      customerTimer = nextGap(clock.hours) * (shop.signOut ? SIGN_GAP : 1) * karmaGap() * (storyEvent()?.quiet ?? 1) // the next one: less of a wait with the sign out and a good fame, more on a quiet holiday
     }
     // Closing time: once the last customer is gone, show the day's summary.
     if (clock.over && !closedCard.visible && !transaction && !jobs.length && characters.length === 1) {
@@ -2346,6 +2369,7 @@ export function createGame(screen, input, options = {}) {
     settingsCard.draw(ctx)
     loansCard.draw(ctx)
     historyCard.draw(ctx)
+    newspaper.draw(ctx)
     closedCard.draw(ctx)
     confirm.draw(ctx)
     test?.drawPicker(ctx)
@@ -2359,7 +2383,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ guideTargets, ciber, consolas, room, world, test, pick: (x, y) => pickAt(x, y), recarga: () => recarga, chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, loansCard, historyCard, choiceCard, story, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ guideTargets, ciber, consolas, room, world, test, pick: (x, y) => pickAt(x, y), recarga: () => recarga, chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, loansCard, historyCard, choiceCard, newspaper, story, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -2440,8 +2464,54 @@ export function createGame(screen, input, options = {}) {
       if (choiceId === 'reir') return leaves()
       return copies(choiceId === 'regalar')
     }
+    if (id === 'marta-fiado') {
+      // Then the neighborhood's voice: what people say about the shop.
+      later(4.4, () => speech.say(customer, MARTA_GOSSIP[karmaTier()], 3.5))
+      if (choiceId === 'no') {
+        customer.state = 'served'
+        return later(8, () => customer.leave())
+      }
+      const qty = Math.min(3, shop.inventory.find((i) => i.id === 'cuaderno-cosido')?.stock ?? 0)
+      story.flags.martaOwes = (story.flags.martaOwes ?? 0) + qty * ITEM['cuaderno-cosido'].price
+      for (const it of shop.inventory) if (it.id === 'cuaderno-cosido') it.stock -= qty
+      return later(7, () => finish(customer, 0))
+    }
+    if (id === 'lic-identidad') {
+      if (choiceId === 'negar') return leaves()
+      // Two copies of someone else's ID, both sides, and he pays double.
+      customer.request = { type: 'copia', doc: 'identidad', color: false, twoSided: true, qty: 2, double: true, text: 'Dos copias de la identidad, de los dos lados.' }
+      if (whyNot(customer.request)) return leaves()
+      jobs.push({ customer, kind: JOB_KIND.copia, status: 'todo' })
+      customer.state = 'ticket'
+      return
+    }
+    if (id === 'brayan-barrer') {
+      if (choiceId === 'no') return leaves()
+      const prize = brayanPrize()
+      story.flags.brayanPremio = prize
+      customer.state = 'served'
+      // He mops the whole shop.
+      later(3.5, () => {
+        shop.dirt = {}
+        sfx('ready')
+        hud.toast('Brayan dejó la tienda rechinando de limpia.')
+      })
+      const station = consolas.free()[0]
+      if (prize.includes('consola') && station) {
+        // Fifteen minutes on the house.
+        return later(5, () => {
+          customer.request = { type: 'consola', model: station.type, minutes: 15, price: 0, free: true, text: 'Quince minutos.' }
+          consolas.start(customer, station, 15)
+        })
+      }
+      if (prize === 'un lápiz') for (const it of shop.inventory) if (it.id === 'lapiz' && it.stock) it.stock--
+      later(5, () => speech.say(customer, `¡Gracias por ${prize}!`, 2.5))
+      return later(7, () => customer.leave())
+    }
     leaves()
   }
+  // What Brayan asks for, by what the shop has: a game, a bobaloo, or a pencil.
+  const brayanPrize = () => (consolas.stations().length ? 'quince minutos en la consola' : placedOf('bobaloos').length ? 'un bobaloo' : 'un lápiz')
 
   // Banco Atlas (☰ → Préstamos): borrow (confirm, then read and sign the contract), or pay it off.
   // In test mode (T) it's practice: every amount, any day, and signing doesn't lend anything.
@@ -2484,7 +2554,7 @@ export function createGame(screen, input, options = {}) {
     if (choice === 'historia')
       historyCard.open(
         () => ({ story, stats: shop.stats, today: { customers: customersToday, earned: shop.money + cashInHand - moneyAtOpen + equipment }, testing: Boolean(test?.on), karma: getKarma() }),
-        { onForce: (id) => (story.force(id), hud.toast('Llega al salir de la prueba (T)')), onKarma: (d) => addKarma(d) },
+        { onForce: (id) => (story.force(id), hud.toast('Llega al salir de la prueba (T)')), onKarma: (d) => addKarma(d), onPaper: (id) => (historyCard.close(), newspaper.show(PAPER[id], () => onMenu('historia'))) },
       )
     if (choice === 'ajustes') settingsCard.open(shop.name, rename, clerkGender(), regender)
     if (choice === 'salvar') hud.toast(save() ? 'Partida guardada' : 'No se pudo guardar')
@@ -2498,6 +2568,8 @@ export function createGame(screen, input, options = {}) {
   if (shop.delivery?.state === 'dropped') {
     boxes = room.addObject({ id: 'cajas', sprite: BOX_STACK, ...SHOP.deliveryDrops[0].box, interactable: true, use: ['up', 'down', 'left', 'right'] })
   }
+
+  checkPaper() // El Heráldico, if today brings one (a new game: the first trimester's)
 
   return { update, render, inspect }
 }

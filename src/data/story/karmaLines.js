@@ -18,5 +18,11 @@ export function mood(text, tier, { student = false, rand = Math.random } = {}) {
 // Thanks: quick and shy with bad karma, warm with good.
 export const SHY_THANKS = ['Gracias... con permiso.', 'Ya, gracias.', 'Gracias, disculpe.']
 export const WARM_THANKS = ['¡Muchas gracias! ¡Aquí vuelvo!', '¡Gracias! Usted sí es buena gente.', '¡Gracias! Le voy a recomendar con todos.']
+// Doña Marta, the neighborhood's voice: what people say about the shop (by karma tier).
+export const MARTA_GOSSIP = {
+  buena: { m: 'Fíjese que en el barrio dicen que usted es bien atento. ¡Así se hace!', f: 'Fíjese que en el barrio dicen que usted es bien atenta. ¡Así se hace!' },
+  normal: { m: 'En el barrio todavía no lo conocen mucho... ya lo van a conocer.', f: 'En el barrio todavía no la conocen mucho... ya la van a conocer.' },
+  mala: 'Fíjese que en el barrio andan diciendo que aquí lo tratan mal a uno...',
+}
 // Good karma, now and then: they leave the change.
 export const TIP_LINES = ['Quédese con el cambio.', 'Ahí déjese el vuelto.', 'No me dé vuelto, así está bien.']

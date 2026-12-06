@@ -7,6 +7,7 @@ import { CHAPTERS } from '../data/story/chapters.js'
 import { CHARACTERS } from '../data/story/characters.js'
 import { drawFace } from '../art/portraits/index.js'
 import { STORY_DAYS, dateOf, trimesterOf, trimesterName, yearDone } from '../data/story/calendar.js'
+import { PAPERS } from '../data/story/events.js'
 
 const JOB_NAMES = { compra: 'Ventas', copia: 'Copias', impresion: 'Impresiones', escaneo: 'Escaneos', encuadernado: 'Encuadernados', empastado: 'Empastados', ploteo: 'Ploteos', internet: 'Ciber', consola: 'Consolas', recarga: 'Recargas' }
 
@@ -77,7 +78,7 @@ export function createHistoryCard(screen) {
       y += 11
       if (lived) {
         const date = dateOf(ch.day)
-        const text = `${ch.choices.find((c) => c.id === choice).journal} (${date.day} de ${date.month})`
+        const text = `${ch.choices.find((c) => c.id === choice).journal.replace('{premio}', d.story.flags.brayanPremio ?? 'algo')} (${date.day} de ${date.month})`
         for (const l of wrapText(text, w - 50)) {
           drawText(ctx, l, tx, y, 'k')
           y += 10
@@ -88,6 +89,21 @@ export function createHistoryCard(screen) {
     }
     drawText(ctx, 'Más capítulos próximamente...', x + 6, y, 'g')
     y += 14
+    // El Heráldico's front pages seen so far: read them again.
+    const seen = PAPERS.filter((p) => (d.story.flags.papers ?? []).includes(p.id))
+    if (seen.length) {
+      drawText(ctx, 'Portadas de El Heráldico', x + 6, y, 'K', { bold: true })
+      y += 12
+      for (const p of seen) {
+        const date = dateOf(p.day)
+        drawText(ctx, `${date.day} de ${date.month}`, x + 6, y + 2, 'k')
+        const b = buttonRect('Leer', 0, y, 0, 4, false)
+        b.x = x + w - b.w - 6
+        button(ctx, b, 'K')
+        hits.push({ rect: b, id: 'paper', paper: p.id })
+        y += 16
+      }
+    }
     if (d.testing) {
       drawText(ctx, `Prueba: karma ${d.karma}`, x + 6, y + 2, 'r', { bold: true })
       const minus = buttonRect('-25', 0, y, 26)
@@ -109,8 +125,8 @@ export function createHistoryCard(screen) {
     get hits() {
       return hits
     },
-    open(data, { onForce = () => {}, onKarma = () => {} } = {}) {
-      open = { tab: 'year', data, onForce, onKarma }
+    open(data, { onForce = () => {}, onKarma = () => {}, onPaper = () => {} } = {}) {
+      open = { tab: 'year', data, onForce, onKarma, onPaper }
     },
     close() {
       open = null
@@ -124,6 +140,7 @@ export function createHistoryCard(screen) {
       if (hit.id === 'tab') open.tab = hit.tab
       if (hit.id === 'force') open.onForce(hit.chapter)
       if (hit.id === 'karma') open.onKarma(hit.delta)
+      if (hit.id === 'paper') open.onPaper(hit.paper)
     },
     draw(ctx) {
       if (!open) return
