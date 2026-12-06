@@ -154,6 +154,7 @@ export function createGame(screen, input, options = {}) {
   const foodCard = createFoodCard(screen)
   let view = 'shop' // 'shop' | 'street'
   let moneyAtOpen = shop.money
+  let equipment = 0 // spent on machines and phones today, minus what was sold (not the day's earnings, for the bank)
   const card = createHelpCard(screen)
   const confirm = createConfirm(screen)
   const counters = room.objects.filter((o) => o.id.startsWith('vitrina'))
@@ -178,6 +179,7 @@ export function createGame(screen, input, options = {}) {
       canLift: (entry) => entry.status === 'idle' && !machines.holdsSomething(entry) && !ciber.of(entry) && !(jobs.some((j) => j.kind === 'ciber') && ['ciber', 'pc'].includes(MACHINES[entry.type].kind)),
       onSold(amount) {
         shop.money += amount
+        equipment -= amount
         if (amount) hud.gain(amount)
       },
     },
@@ -611,6 +613,7 @@ export function createGame(screen, input, options = {}) {
   function buyPhone(carrier) {
     if (shop.phones[carrier] || shop.money < PHONE_PRICE) return
     shop.money -= PHONE_PRICE
+    equipment += PHONE_PRICE
     hud.spend(PHONE_PRICE)
     shop.phones[carrier] = { saldo: 0 }
     hud.toast(`¡Teléfono ${CARRIERS[carrier].name}! Cárguele saldo.`)
@@ -827,6 +830,7 @@ export function createGame(screen, input, options = {}) {
     closedCard.hide()
     clock.nextDay()
     moneyAtOpen = shop.money
+    equipment = 0
     for (const p of [...shop.machines, ...shop.bodega]) if (p.type === 'planta') p.days = (p.days ?? 0) + 1 // a day without water
     thirsty = false
     hungry = false
@@ -1925,6 +1929,7 @@ export function createGame(screen, input, options = {}) {
   // Machines go to the bodega; the player places them.
   function buyMachine(type) {
     shop.money -= MACHINES[type].price
+    equipment += MACHINES[type].price
     hud.spend(MACHINES[type].price)
     machines.buy(type)
   }
@@ -2029,8 +2034,8 @@ export function createGame(screen, input, options = {}) {
         placeSignObject()
       }
       const earned = shop.money - moneyAtOpen
-      shop.history = [...shop.history, earned].slice(-HISTORY_DAYS)
-      closedCard.show(clock.day, earned, payInstallment(shop)) // the loan's installment comes out by itself
+      shop.history = [...shop.history, earned + equipment].slice(-HISTORY_DAYS) // buying machines isn't earning less
+      closedCard.show(clock.day, earned + equipment, payInstallment(shop), equipment) // the loan's installment comes out by itself
       save() // autosave between days
     }
     runTimers(timers, dt)
