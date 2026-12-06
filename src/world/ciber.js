@@ -5,6 +5,7 @@ import { chairOf, compuFacing, ACTIVITIES, SEND_LINES, DONE_LINES, NECIO_CHANCE,
 import { toClerk } from '../entities/clerk.js'
 import { randomLine, IMPATIENT, STUDENT_IMPATIENT, complaint } from '../data/dialogue.js'
 import { sfx } from '../audio/audio.js'
+import { GAMES } from '../art/screenGames.js' // what's on the screen when they're gaming
 
 const ANNOYED_AFTER = 25 // seconds waiting to pay (annoyed, but they always pay)
 const COMPLAIN_AFTER = 8 // seconds of adult pages before a neighbor complains...
@@ -205,7 +206,7 @@ export function createCiber({ shop, clock, clerk, speak, payGoals, onLeftCounter
     // necio: force one kind (test mode).
     start(customer, entry, necio = null) {
       const { minutes, price } = customer.request
-      const s = { entry, customer, minutes, left: minutes, price, base: 0, activity: randomLine(ACTIVITIES), state: 'walking', t: 0 }
+      const s = { entry, customer, minutes, left: minutes, price, base: 0, activity: randomLine(ACTIVITIES), game: randomLine(GAMES), state: 'walking', t: 0 }
       sessions.push(s)
       planNecio(s, necio)
       customer.ciber = true // no longer counts as the customer at the counter

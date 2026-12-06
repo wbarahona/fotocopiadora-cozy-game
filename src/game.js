@@ -28,6 +28,12 @@ import { createSupplyCard } from './ui/supplyCard.js'
 import { createDeliveryMan, deliveryLook } from './entities/deliveryMan.js'
 import { SCAN_SEAM, PAGE_OUT } from './art/machines.js'
 import { createCiber } from './world/ciber.js'
+import { createConsolas } from './world/consolas.js'
+import { createConsolaAdmin } from './minigames/consolaAdmin.js'
+import { createFriend } from './entities/friend.js'
+import { CONSOLAS } from './data/consolas.js'
+import { TV_GLASS } from './art/consolas.js'
+import { drawGame } from './art/screenGames.js'
 import { SENT_LINES, NOISE_PATIENCE, LAST_INTERNET, chairOf, compuFacing } from './data/ciber.js'
 import { createCiberControl } from './minigames/ciberControl.js'
 import { SCREEN, GLOW, CHAIR_BACK, NOTE } from './art/ciber.js'
@@ -178,7 +184,7 @@ export function createGame(screen, input, options = {}) {
   const jobs = [] // { customer, kind: 'copy' | 'print' | 'scan' | 'bind' | 'cover' | 'plot', status }
   const tickets = createTickets()
   const speech = createSpeech() // customers talk one at a time
-  const JOB_KIND = { copia: 'copy', impresion: 'print', escaneo: 'scan', encuadernado: 'bind', empastado: 'cover', ploteo: 'plot', internet: 'ciber' }
+  const JOB_KIND = { copia: 'copy', impresion: 'print', escaneo: 'scan', encuadernado: 'bind', empastado: 'cover', ploteo: 'plot', internet: 'ciber', consola: 'consola' }
   let minigame = null
   // Seconds until the next customer may come in: counted from the last one coming in, with a gap
   // that depends on the time of day (src/data/traffic.js); shorter with the sign out.
@@ -202,9 +208,10 @@ export function createGame(screen, input, options = {}) {
 
   function spawnCustomer() {
     sfx('bell') // the door
-    characters.push(
-      createCustomer({ ...SHOP.entrance, world, room, counters, canDo, speak: speech.say, student: isStudentTime(clock.hours), onReach: onInteract, onGiveUp, onGone: removeCustomer }),
-    )
+    const customer = createCustomer({ ...SHOP.entrance, world, room, counters, canDo, speak: speech.say, student: isStudentTime(clock.hours), onReach: onInteract, onGiveUp, onGone: removeCustomer })
+    characters.push(customer)
+    // Two kids renting a console together: the friend comes in right behind.
+    if (customer.request.pair) later(1.2, () => characters.push(createFriend(customer, { world, entrance: SHOP.entrance, leaderGone: () => !characters.includes(customer), onGone: (f) => characters.splice(characters.indexOf(f), 1) })))
   }
 
   // Customer ran out of patience: drop any card that was open for them.
@@ -241,6 +248,33 @@ export function createGame(screen, input, options = {}) {
     onLeftCounter: () => (customerTimer = Math.max(customerTimer, freedSpot())), // a seated one freed a spot
   })
 
+  // ---- Consoles for rent (data/consolas.js): started in Console Admin, on each station's TV ----
+  const consolas = createConsolas({
+    shop,
+    clock,
+    clerk,
+    speak: (c, text, seconds, opts) => (c.test ? c.say(text, seconds) : speech.say(c, text, seconds, opts)),
+    testing: () => Boolean(test?.on),
+    payGoals: () => counters.flatMap((c) => room.accessTiles({ ...c, use: ['down'] })),
+    onLeftCounter: () => (customerTimer = Math.max(customerTimer, freedSpot())),
+  })
+  const consolaFits = (entry, want) => !want.model || entry.type === want.model
+  // Console Admin on a station's TV: start their time (job), or add the time they begged for (session).
+  function startDial(entry, job, session) {
+    const customer = job?.customer ?? session.customer
+    minigame = createConsolaAdmin(screen, {
+      want: session ? { text: `Quiere ${session.ask.minutes} minutos más.` } : customer.request,
+      model: entry.type,
+      onCancel: () => (minigame = null), // the ticket stays
+      onDone: (minutes) => {
+        minigame = null
+        if (session) return consolas.addTime(session, minutes)
+        jobs.splice(jobs.indexOf(job), 1)
+        consolas.start(customer, entry, minutes)
+      },
+    })
+  }
+
   function dropJob(customer) {
     const i = jobs.findIndex((j) => j.customer === customer)
     if (i >= 0) jobs.splice(i, 1)
@@ -267,7 +301,7 @@ export function createGame(screen, input, options = {}) {
     minigame = createCiberControl(screen, {
       compus: () => ciber.compus().map((e) => {
         const s = ciber.of(e)
-        return { id: e.uid, status: status(s), name: s?.customer.name, left: s?.left, activity: s?.activity }
+        return { id: e.uid, status: status(s), name: s?.customer.name, left: s?.left, activity: s?.activity, game: s?.game }
       }),
       cut: (uid) => ciber.cut(shop.machines.find((e) => e.uid === uid)),
       waiting: () => {
@@ -299,7 +333,7 @@ export function createGame(screen, input, options = {}) {
       // Their internet time, plus what they printed if the clerk has it.
       const printed = job ? jobPrice(customer.request) : 0
       if (job) dropJob(customer)
-      return finish(customer, ciber.settle(customer) + printed)
+      return finish(customer, ciber.settle(customer) + consolas.settle(customer) + printed)
     }
     if (customer.ciber && job?.status === 'held') return speech.say(customer, randomLine(complaint(customer, STILL_WAITING, STUDENT_STILL_WAITING)), 2) // still on the way to the counter
     if (job) {
@@ -369,7 +403,7 @@ export function createGame(screen, input, options = {}) {
   const hasPrinting = () => has('pc') && has('printer')
   // Services the shop can offer now (customers ask for those more often).
   const canDo = (type) =>
-    ({ recarga: Object.keys(shop.phones).length > 0, internet: has('ciber') && has('pc') && clock.hours < LAST_INTERNET, impresion: hasPrinting(), escaneo: has('scanner') && has('pc'), encuadernado: has('binder'), empastado: has('hardcover'), ploteo: has('plotter') && has('pc') })[type] ?? false
+    ({ consola: consolas.stations().length > 0, recarga: Object.keys(shop.phones).length > 0, internet: has('ciber') && has('pc') && clock.hours < LAST_INTERNET, impresion: hasPrinting(), escaneo: has('scanner') && has('pc'), encuadernado: has('binder'), empastado: has('hardcover'), ploteo: has('plotter') && has('pc') })[type] ?? false
 
   // Printers that can do this job (the Chinese one is B/N only).
   const printersFor = (want) => machines.working('printer').filter((e) => !want.color || MACHINES[e.type].color)
@@ -388,6 +422,9 @@ export function createGame(screen, input, options = {}) {
   function whyNot(want) {
     if (want.type === 'raro') return 'Ahí sí no le puedo ayudar.'
     if (want.type === 'servicio') return 'Todavía no hago eso.'
+    if (want.type === 'consola' && !consolas.stations().length) return 'Ocupa una consola.'
+    if (want.type === 'consola' && want.model && !consolas.stations().some((e) => e.type === want.model)) return `Ocupa un ${CONSOLAS[want.model].name}.`
+    if (want.type === 'consola' && !consolas.free(want.model).length) return 'Están todas ocupadas.'
     if (want.type === 'recarga' && !shop.phones[want.carrier]) return `Ocupa un teléfono ${CARRIERS[want.carrier].name}.`
     if (want.type === 'recarga' && shop.phones[want.carrier].saldo < want.price) return 'No alcanza el saldo.'
     if (allBroken(want)) return 'La máquina está arruinada.'
@@ -408,6 +445,7 @@ export function createGame(screen, input, options = {}) {
   function rejectReason(want) {
     if (want.type === 'servicio') return 'servicio'
     if (want.type === 'recarga') return shop.phones[want.carrier] ? 'sinSaldo' : 'sinTelefono'
+    if (want.type === 'consola') return consolas.stations().some((e) => consolaFits(e, want)) ? 'consolaOcupada' : 'sinConsola'
     if (allBroken(want)) return 'arruinada'
     if (want.type === 'internet') return !(has('ciber') && has('pc')) ? 'sinCiber' : ciber.free().length ? 'otro' : 'ciberLleno'
     if (want.type === 'empastado' && !canDo('empastado')) return 'sinEmpastado'
@@ -818,6 +856,17 @@ export function createGame(screen, input, options = {}) {
   // Returns false when there's nothing for it (then it's about maintenance).
   function jobStep(entry) {
     const model = MACHINES[entry.type]
+    if (model.kind === 'consola') {
+      const s = consolas.of(entry)
+      if (s?.state === 'asking') startDial(entry, null, s)
+      else if (s) clerk.say('Ahí están jugando.', 1.6)
+      else {
+        const job = jobs.find((j) => j.kind === 'consola' && j.status === 'todo' && consolaFits(entry, j.customer.request))
+        if (job) startDial(entry, job)
+        else clerk.say('No hay nadie esperando para jugar.', 1.8)
+      }
+      return true
+    }
     if (entry.status === 'ready') {
       collect(entry)
       return true
@@ -871,6 +920,7 @@ export function createGame(screen, input, options = {}) {
     if (job.kind === 'scan') return best('scanner')
     if (job.kind === 'bind') return best('binder')
     if (job.kind === 'cover') return machines.working('hardcover').find((e) => e.status === 'idle')
+    if (job.kind === 'consola') return consolas.free(want.model)[0]
   }
 
   // Who and what needs the clerk now, with a flashing contour: yellow for the machine a ticket
@@ -1740,6 +1790,7 @@ export function createGame(screen, input, options = {}) {
       updateChores(dt)
       clerk.update(dt)
       ciber.update(dt)
+      consolas.update(dt)
       for (const c of [...characters]) if (c.test) c.update(dt)
       marker.update(dt)
       if (marker.tile && !clerk.busy) marker.hide()
@@ -1976,6 +2027,7 @@ export function createGame(screen, input, options = {}) {
 
     updateMachines(dt)
     ciber.update(dt)
+    consolas.update(dt)
     const rate = ciber.noisy() ? NOISE_PATIENCE : 1
     for (const c of customers()) c.patienceRate = rate
     // Paying by card and something cut them off: they try the register again.
@@ -2036,6 +2088,39 @@ export function createGame(screen, input, options = {}) {
     lctx.fillStyle = '#ffffff'
     lctx.fillRect(cam.x + win.x + WINDOW_GLASS.dx, cam.y + win.y + WINDOW_GLASS.dy, WINDOW_GLASS.w, WINDOW_GLASS.h)
     if (light.lampsOn) for (const t of L.tubes) lctx.fillRect(cam.x + t.x - 11, cam.y + t.y - 2, 22, 5)
+  }
+
+  // The console stations' TVs (after lighting: they glow): the game when it faces us, a flicker
+  // from the side; a bubble asking for more time, red when they're on their way to pay.
+  function drawConsolas(ctx, cam) {
+    for (const e of consolas.stations()) {
+      const s = consolas.of(e)
+      const { x, y } = room.objectPixel(machines.objectOf(e), cam)
+      const facing = compuFacing(e)
+      const glass = TV_GLASS[facing]
+      const r = { x: x + glass.x, y: y + glass.y, w: glass.w, h: glass.h }
+      if (s?.state === 'playing') {
+        if (facing === 'up') drawGame(ctx, r, s.game, time)
+        else {
+          ctx.fillStyle = PALETTE[Math.floor(time * 4) % 2 ? 'x' : 'c']
+          ctx.fillRect(r.x, r.y, r.w, r.h)
+        }
+      } else {
+        ctx.fillStyle = PALETTE[s?.state === 'toPay' ? (Math.floor(time * 3) % 2 ? 'r' : 'R') : 'N']
+        ctx.fillRect(r.x, r.y, r.w, r.h)
+      }
+      if (s?.state === 'asking') {
+        // A little bubble with a clock and a plus: one more game.
+        const ay = (facing === 'down' ? y + 12 : y - 15) - (Math.floor(time * 3) % 2)
+        ctx.fillStyle = PALETTE.k
+        ctx.fillRect(x + 1, ay, 14, 13)
+        ctx.fillStyle = PALETTE.y
+        ctx.fillRect(x + 2, ay + 1, 12, 11)
+        ctx.fillStyle = PALETTE.k
+        ctx.fillRect(x + 4, ay + 6, 8, 2)
+        ctx.fillRect(x + 7, ay + 3, 2, 8)
+      }
+    }
   }
 
   // The compus' screens (after lighting: they glow) and their time left.
@@ -2124,6 +2209,11 @@ export function createGame(screen, input, options = {}) {
       const c = chairOf(s.entry)
       if ((s.state === 'active' || s.state === 'asking') && back) drawables.push({ y: (c.y + 1) * TILE + 0.5, draw: () => drawSprite(ctx, back, cam.x + c.x * TILE, cam.y + (c.y + 1) * TILE - back.length) })
     }
+    for (const s of consolas.sessions) {
+      const back = CHAIR_BACK[compuFacing(s.entry)]
+      const c = chairOf(s.entry)
+      if ((s.state === 'playing' || s.state === 'asking') && back) drawables.push({ y: (c.y + 1) * TILE + 0.5, draw: () => drawSprite(ctx, back, cam.x + c.x * TILE, cam.y + (c.y + 1) * TILE - back.length) })
+    }
     if (mopHeld) drawables.push({ y: clerk.pixel().py + TILE + 0.5, draw: () => drawMopHeld(ctx, cam) })
     if (lunch?.stage === 'eat') drawables.push({ y: 6 * TILE + 0.5, draw: () => drawLunchFood(ctx, cam) }) // on top of the counter
     // The recargas phones on the register counter, next to the cash box.
@@ -2155,6 +2245,7 @@ export function createGame(screen, input, options = {}) {
     lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light), lightKey)
 
     drawCompus(ctx, cam)
+    drawConsolas(ctx, cam)
     drawMachineStatus(ctx, cam)
     drawHeld(ctx, cam)
     drawChores(ctx, cam)
@@ -2188,7 +2279,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ guideTargets, ciber, room, world, test, pick: (x, y) => pickAt(x, y), recarga: () => recarga, chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ guideTargets, ciber, consolas, room, world, test, pick: (x, y) => pickAt(x, y), recarga: () => recarga, chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -2201,7 +2292,7 @@ export function createGame(screen, input, options = {}) {
       clerkGender: clerkGender(),
       day: nextMorning ? clock.day + 1 : clock.day,
       hours: nextMorning ? SHIFT_START : clock.hours,
-      money: shop.money + cashInHand + (cardPayment?.amount ?? 0) + ciber.owed(), // cash in hand counts
+      money: shop.money + cashInHand + (cardPayment?.amount ?? 0) + ciber.owed() + consolas.owed(), // cash in hand counts
       stock: Object.fromEntries(shop.inventory.map((i) => [i.id, i.stock])),
       machines: shop.machines.map(({ uid, type, x, y, paid, status, wear, strikes, days }) => ({ uid, type, x, y, paid, status: status === 'broken' ? 'broken' : 'idle', wear, strikes, days })),
       decor: 1, // this save has decorations among its machines

@@ -1,5 +1,6 @@
 // The shop's machines: placed behind the counter (room objects) or stored in the bodega.
-import { MACHINES, SELL_BACK, isDecor, provides } from '../data/machines.js'
+import { MACHINES, SELL_BACK, isDecor, isSeated, provides } from '../data/machines.js'
+import { MAX_CONSOLAS } from '../data/consolas.js'
 import { MAX_COMPUS, chairOf, compuFacing } from '../data/ciber.js'
 import { CHAIR } from '../art/ciber.js'
 import { machineSprite } from '../art/machines.js'
@@ -19,14 +20,16 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
   // for a loaded save's machines too.
   function sweepUnder(entry) {
     const tiles = Array.from({ length: widthOf(entry.type) }, (_, i) => ({ x: entry.x + i, y: entry.y }))
-    if (MACHINES[entry.type].kind === 'ciber') tiles.push(chairOf(entry))
+    if (isSeated(entry.type)) tiles.push(chairOf(entry))
     for (const t of tiles) delete shop.dirt[`${t.x},${t.y}`]
   }
 
   function addToRoom(entry) {
     sweepUnder(entry)
-    if (MACHINES[entry.type].kind === 'ciber') {
-      objects.set(entry.uid, room.addObject({ id: entry.type, machine: entry, x: entry.x, y: entry.y, getSprite: () => machineSprite(entry.type, 'idle', entry) }))
+    if (isSeated(entry.type)) {
+      // A console station is tapped to set its timer dial (a ciber compu is run from the PC).
+      const tappable = MACHINES[entry.type].kind === 'consola' ? { interactable: true, use: ['up', 'down', 'left', 'right'] } : {}
+      objects.set(entry.uid, room.addObject({ id: entry.type, machine: entry, x: entry.x, y: entry.y, ...tappable, getSprite: () => machineSprite(entry.type, 'idle', entry) }))
       chairs.set(entry.uid, room.addObject({ id: 'silla', sprite: CHAIR[compuFacing(entry)], ...chairOf(entry) }))
       return
     }
@@ -115,7 +118,7 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     const reach = (t) => seen.has(`${t.x},${t.y}`)
     const needed = [1, 2, 3, 4, 5, 6, 7, 8].map((x) => ({ x, y: 6 }))
     if (!needed.every(reach) || ![{ x: 9, y: 6 }, { x: 10, y: 6 }].some(reach)) return false
-    const seats = shop.machines.filter((e) => MACHINES[e.type].kind === 'ciber').map(chairOf)
+    const seats = shop.machines.filter((e) => isSeated(e.type)).map(chairOf)
     if (newSeat) seats.push(newSeat)
     if (!seats.every((s) => DIRS.some(([dx, dy]) => seen.has(`${s.x + dx},${s.y + dy}`)))) return false
     return room.objects.filter((o) => o.interactable && o.y >= 6 && !tiles.some((t) => t.x === o.x && t.y === o.y)).every((o) => room.accessTiles(o).some(reach))
@@ -166,7 +169,7 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     // Placed machines of a kind that work (not broken).
     working: (kind) => shop.machines.filter((e) => provides(e.type, kind) && e.status !== 'broken'),
     // The machine on a tile: a table machine first (it's on top), then floor ones (wide ones too).
-    at: (x, y) => tableItemAt(x, y) ?? shop.machines.find((e) => (e.y === y && x >= e.x && x < e.x + widthOf(e.type)) || (MACHINES[e.type].kind === 'ciber' && chairOf(e).x === x && chairOf(e).y === y)) ?? null,
+    at: (x, y) => tableItemAt(x, y) ?? shop.machines.find((e) => (e.y === y && x >= e.x && x < e.x + widthOf(e.type)) || (isSeated(e.type) && chairOf(e).x === x && chairOf(e).y === y)) ?? null,
     // A mueble with a machine on it can't be lifted.
     holdsSomething: (entry) => MACHINES[entry.type].kind === 'counter' && tableItemAt(entry.x, entry.y) !== null,
     width: widthOf,
@@ -175,10 +178,11 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
       if (MACHINES[type].place === 'table') return isTable(x, y) && !tableItemAt(x, y)
       const tiles = Array.from({ length: widthOf(type) }, (_, i) => ({ x: x + i, y }))
       if (MACHINES[type].place === 'ciber') {
-        // Desk and chair, in the customer area.
+        // Desk (or a console's TV stand) and its seat, in the customer area; each kind has its limit.
         const spots = [{ x, y }, chairOf({ x, y })]
-        const count = shop.machines.filter((e) => MACHINES[e.type].kind === 'ciber').length
-        return spots.every((t) => t.y >= 7) && count < MAX_COMPUS && spots.every((t) => decorSpot(t.x, t.y) && !room.isSolid(t.x, t.y) && !isOccupied(t.x, t.y)) && keepsPaths(spots) && keepsCustomerPaths(spots, spots[1])
+        const kind = MACHINES[type].kind
+        const count = shop.machines.filter((e) => MACHINES[e.type].kind === kind).length
+        return spots.every((t) => t.y >= 7) && count < (kind === 'consola' ? MAX_CONSOLAS : MAX_COMPUS) && spots.every((t) => decorSpot(t.x, t.y) && !room.isSolid(t.x, t.y) && !isOccupied(t.x, t.y)) && keepsPaths(spots) && keepsCustomerPaths(spots, spots[1])
       }
       if (MACHINES[type].place === 'decor')
         return tiles.every((t) => decorSpot(t.x, t.y) && !room.isSolid(t.x, t.y) && !isOccupied(t.x, t.y)) && keepsPaths(tiles) && keepsCustomerPaths(tiles)

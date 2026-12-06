@@ -2,7 +2,7 @@
 // green dashed one where it goes (solid when you can let go there), and an arrow for pulls.
 //
 // Each minigame has guide(), which must answer for every step:
-//   { touch: [rects], goal: [rects], over, dragging, arrow: 'up' | 'down' }
+//   { touch: [rects], goal: [rects], over, dragging, arrow: 'up' | 'down' | 'left' | 'right' }
 //   or { busy: true } while there's nothing to do (copying, a paper sliding...).
 // On by default; the ☰ menu's "Ayudas" turns them off.
 import { PALETTE } from '../art/palette.js'
@@ -63,14 +63,20 @@ function contour(ctx, r, color, dashed, time) {
 }
 
 function drawArrow(ctx, r, dir, time) {
-  const cx = Math.round(r.x + r.w / 2)
+  const cx = Math.round(r.x + r.w / 2), cy = Math.round(r.y + r.h / 2)
   const bob = Math.round(Math.abs(Math.sin(time * 5)) * 4)
   for (const [grow, color] of [[1, 'k'], [0, 'y']])
     for (let i = 0; i < 6; i++) {
       const half = 5 - i + grow
-      const y = dir === 'down' ? Math.round(r.y + r.h) + 6 + bob + i : Math.round(r.y) - 7 - bob - i
       ctx.fillStyle = PALETTE[color]
-      ctx.fillRect(cx - half, y - grow, half * 2, 1 + grow * 2)
+      if (dir === 'left' || dir === 'right') {
+        // Sideways: just outside the rect's left (or right) edge, pointing that way.
+        const x = dir === 'right' ? Math.round(r.x + r.w) + 6 + bob + i : Math.round(r.x) - 7 - bob - i
+        ctx.fillRect(Math.max(0, x) - grow, cy - half, 1 + grow * 2, half * 2)
+      } else {
+        const y = dir === 'down' ? Math.round(r.y + r.h) + 6 + bob + i : Math.round(r.y) - 7 - bob - i
+        ctx.fillRect(cx - half, y - grow, half * 2, 1 + grow * 2)
+      }
     }
 }
 

@@ -1,4 +1,4 @@
-# Historia de Fotocopias
+# Historia de Fotocopias en los 2000s
 
 ![La fotocopiadora del juego en pixel art](public/og.png)
 
@@ -13,6 +13,7 @@ Juego cozy gratis de pixel art para el celular: atienda su propia fotocopiadora 
 - Venta de útiles escolares y de oficina: cuadernos, cartulinas, plumas, mochilas, libros y más. Los pedidos llegan con un repartidor.
 - Un ciber: alquile compus por minutos, cóbrele a cada cliente y córtele el servicio al que pone música a todo volumen.
 - Recargas y paquetes de internet desde un celular viejito: marque el código, el número y el monto, y no se equivoque de número.
+- Consolas para alquilar por tiempo: los cipotes llegan, a veces de dos en dos, a jugar fútbol, carritos y más.
 - Máquinas que se gastan: empieza con equipo chino barato, les da mantenimiento y ahorra para comprar mejores.
 - Pago en efectivo o con tarjeta, estudiantes con uniforme al salir del colegio y clientes que piden hasta baleadas.
 - El día pasa de 8 de la mañana a 8 de la noche, con luz de amanecer, atardecer y noche, y una calle con vida propia.
@@ -37,7 +38,7 @@ Las marcas y tiendas que salen en el juego son parodias inventadas. Todo el arte
 
 ## In English
 
-Historia de Fotocopias ("A Photocopy Story") is a free cozy pixel-art browser game, made for phones in portrait, about running a small neighborhood copy shop and internet café in Honduras. You make copies, print, scan, bind, sell school supplies, look after your machines and grow the shop through hands-on minigames. It is in Honduran Spanish, needs no install or account, has no ads, and is open source (MIT). By Wilmer Barahona.
+Historia de Fotocopias en los 2000s ("A Photocopy Story in the 2000s") is a free cozy pixel-art browser game, made for phones in portrait, about running a small neighborhood copy shop and internet café in Honduras. You make copies, print, scan, bind, sell school supplies, look after your machines and grow the shop through hands-on minigames. It is in Honduran Spanish, needs no install or account, has no ads, and is open source (MIT). By Wilmer Barahona.
 
 ## Desarrollo
 
