@@ -1,8 +1,8 @@
-# Historia de Fotocopias
+# Historia de Fotocopias en los 2000s
 
 > Juego cozy gratis de pixel art para el celular: atienda su propia fotocopiadora en Honduras. Saque copias, imprima, encuaderne, venda útiles y ponga un ciber. Se juega en el navegador, sin instalar nada.
 
-- Nombre: Historia de Fotocopias
+- Nombre: Historia de Fotocopias en los 2000s
 - Género: cozy, simulación de negocio, casual, un jugador
 - Plataforma: navegador web, hecho para el celular en vertical
 - Precio: gratis, sin anuncios, sin compras, sin cuenta

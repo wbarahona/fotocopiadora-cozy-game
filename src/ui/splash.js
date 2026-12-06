@@ -1,4 +1,5 @@
-// Title screen: "Historia de Fotocopias", the copy shop's street front at dawn,
+// Title screen: "Historia de Fotocopias en los 2000s" (the era on a smaller third line), the copy
+// shop's street front at dawn,
 // Continuar (if there's a save) and Nueva partida (asks first if it would replace the save), which
 // opens the new game setup: the shop's name (the front above shows it on its sign as you type).
 import { fill, panel, button, buttonRect, contains, drawText, textWidth } from './draw.js'
@@ -49,6 +50,9 @@ export function createSplash(screen, input, { onContinue, onNew }) {
   const title2 = textSprite('Fotocopias', 'y', { bold: true, trim: true })
   const shadow1 = textSprite('Historia de', 'k', { trim: true })
   const shadow2 = textSprite('Fotocopias', 'k', { bold: true, trim: true })
+  const title3 = textSprite('en los 2000s', 'w', { bold: true, trim: true }) // smaller: the font at 1×
+  const shadow3 = textSprite('en los 2000s', 'k', { bold: true, trim: true })
+  const TITLE_H = 54 // the three lines
   const saved = hasSave()
   const savedName = saved ? finalName(loadSave()?.shopName ?? DEFAULT_SHOP_NAME) : DEFAULT_SHOP_NAME
   let hits = []
@@ -116,9 +120,9 @@ export function createSplash(screen, input, { onContinue, onNew }) {
       const TITLE_MIN = 26 // below the music button (top left)
       // Naming a new shop: the front moves up so its sign stays above the setup panel (the title
       // only shows if there's room for it).
-      const shopY = setup ? H - SETUP_H - 4 - 2 * 74 : Math.max(TITLE_MIN + 48, buttonsTop - 192 - 6)
-      const titleY = Math.max(TITLE_MIN, Math.floor((shopY - 44) / 2))
-      const showTitle = titleY + 44 <= shopY
+      const shopY = setup ? H - SETUP_H - 4 - 2 * 74 : Math.max(TITLE_MIN + TITLE_H + 4, buttonsTop - 192 - 6)
+      const titleY = Math.max(TITLE_MIN, Math.floor((shopY - TITLE_H) / 2))
+      const showTitle = titleY + TITLE_H <= shopY
 
       // A few slow clouds.
       for (const [cx, cy, cw, speed] of CLOUDS) {
@@ -134,6 +138,9 @@ export function createSplash(screen, input, { onContinue, onNew }) {
         drawSpriteScaled(ctx, title1, t1x, titleY, 2)
         drawSpriteScaled(ctx, shadow2, t2x + 2, titleY + 22, 2)
         drawSpriteScaled(ctx, title2, t2x, titleY + 20, 2)
+        const t3x = Math.floor((W - title3[0].length) / 2)
+        drawSprite(ctx, shadow3, t3x + 1, titleY + 43)
+        drawSprite(ctx, title3, t3x, titleY + 42)
       }
 
       for (let x = 0; x < W; x += 16) for (let y = shopY + 100; y < shopY + 192; y += 16) drawSprite(ctx, GRASS, x, y)

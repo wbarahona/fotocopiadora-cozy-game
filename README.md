@@ -1,4 +1,4 @@
-# Historia de Fotocopias
+# Historia de Fotocopias en los 2000s
 
 ![La fotocopiadora del juego en pixel art](public/og.png)
 
@@ -38,7 +38,7 @@ Las marcas y tiendas que salen en el juego son parodias inventadas. Todo el arte
 
 ## In English
 
-Historia de Fotocopias ("A Photocopy Story") is a free cozy pixel-art browser game, made for phones in portrait, about running a small neighborhood copy shop and internet café in Honduras. You make copies, print, scan, bind, sell school supplies, look after your machines and grow the shop through hands-on minigames. It is in Honduran Spanish, needs no install or account, has no ads, and is open source (MIT). By Wilmer Barahona.
+Historia de Fotocopias en los 2000s ("A Photocopy Story in the 2000s") is a free cozy pixel-art browser game, made for phones in portrait, about running a small neighborhood copy shop and internet café in Honduras. You make copies, print, scan, bind, sell school supplies, look after your machines and grow the shop through hands-on minigames. It is in Honduran Spanish, needs no install or account, has no ads, and is open source (MIT). By Wilmer Barahona.
 
 ## Desarrollo
 
