@@ -9,6 +9,18 @@ import { loadSave, clearSave } from './save.js'
 import { createAudio, setAudio, getAudio } from './audio/audio.js'
 import { showError } from './ui/errorScreen.js'
 
+// Any error: stop and show it, ready to copy (instead of a frozen screen).
+function context() {
+  try {
+    const s = typeof scene === 'undefined' ? null : scene?.inspect?.()
+    return s ? `Día ${s.clock.day}, ${s.clock.hours.toFixed(2)} h, vista ${s.view}, historia día ${s.story?.day ?? '-'}` : 'Pantalla de título'
+  } catch {
+    return ''
+  }
+}
+const fail = (error) => showError(error, context())
+window.__onGameError = fail // the page's first safety net (index.html) hands errors over from now on
+
 const screen = createScreen(document.querySelector('#game'))
 const input = createInput(screen)
 setAudio(createAudio()) // music and sound effects (start after the first tap)
@@ -38,18 +50,6 @@ function startGame(save, setup = {}) {
   scene = createGame(screen, input, { clock: readDevParams(), save, onExit: showSplash, ...setup })
 }
 
-// Any error: stop and show it, ready to copy (instead of a frozen screen).
-function context() {
-  try {
-    const s = scene?.inspect?.()
-    return s ? `Día ${s.clock.day}, ${s.clock.hours.toFixed(2)} h, vista ${s.view}, historia día ${s.story?.day ?? '-'}` : 'Pantalla de título'
-  } catch {
-    return ''
-  }
-}
-const fail = (error) => showError(error, context())
-window.addEventListener('error', (e) => fail(e.error ?? e.message))
-window.addEventListener('unhandledrejection', (e) => fail(e.reason))
 
 showSplash()
 startLoop({ update: (dt) => scene.update(dt), render: () => scene.render(), onError: fail })

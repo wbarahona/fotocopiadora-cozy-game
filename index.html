@@ -2,6 +2,59 @@
 <html lang="es-HN">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // The very first safety net, before the game loads: an error now (even the game's code
+      // failing to load) shows a simple report instead of a blank screen. Once the game starts,
+      // src/main.js sets window.__onGameError and the full error screen (src/ui/errorScreen.js)
+      // takes over. Same Google Form as there.
+      ;(function () {
+        var shown = false
+        function report(err) {
+          if (window.__onGameError) return window.__onGameError(err)
+          if (shown) return
+          shown = true
+          var text = [
+            'Historia de Fotocopias (al cargar)',
+            new Date().toISOString(),
+            navigator.userAgent,
+            '',
+            String((err && (err.stack || err.message)) || err),
+          ].join('\n')
+          function show() {
+            var box = document.createElement('div')
+            box.style.cssText = 'position:fixed;inset:0;z-index:99;background:#2b2133;color:#fffaf0;font-family:MacsMinecraft,monospace;display:flex;flex-direction:column;gap:12px;padding:20px 16px;box-sizing:border-box'
+            box.innerHTML = '<div style="font-size:24px;color:#f4c752">¡Ups! El juego no pudo cargar.</div><div style="font-size:16px">Envíe este reporte para poder arreglarlo (no lleva datos personales):</div>'
+            var area = document.createElement('textarea')
+            area.readOnly = true
+            area.value = text
+            area.style.cssText = 'flex:1;min-height:0;min-width:0;width:100%;box-sizing:border-box;font-size:12px;background:#1a1420;color:#fffaf0;border:2px solid #4a3d55;padding:8px;resize:none'
+            function button(label, color, onClick) {
+              var b = document.createElement('button')
+              b.textContent = label
+              b.style.cssText = 'font-family:inherit;font-size:16px;padding:10px;color:#fffaf0;background:' + color + ';border:2px solid #2b2133;border-radius:4px'
+              b.onclick = onClick
+              return b
+            }
+            var send = button('Enviar reporte', '#6aa84f', function () {
+              send.textContent = 'Enviando...'
+              var body = new URLSearchParams()
+              body.append('entry.440088849', text)
+              fetch('https://docs.google.com/forms/d/e/1FAIpQLSeRd-OhcmouD7rUrTkqdrgUmxr0mX1FNLFLIxfWkVd9GUY-ZA/formResponse', { method: 'POST', mode: 'no-cors', body: body })
+                .then(function () { send.textContent = '¡Enviado! Gracias.' })
+                .catch(function () { send.textContent = 'Sin conexión: intente de nuevo' })
+            })
+            box.appendChild(area)
+            box.appendChild(send)
+            box.appendChild(button('Recargar', '#1f4c96', function () { location.reload() }))
+            document.body.appendChild(box)
+          }
+          if (document.body) show()
+          else document.addEventListener('DOMContentLoaded', show)
+        }
+        window.addEventListener('error', function (e) { report(e.error || e.message) })
+        window.addEventListener('unhandledrejection', function (e) { report(e.reason) })
+      })()
+    </script>
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
