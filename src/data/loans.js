@@ -15,7 +15,7 @@ export const loanTotal = (amount) => Math.round(amount * (1 + INTEREST))
 export const dailyFor = (amount, days) => Math.ceil(loanTotal(amount) / days)
 
 // The most they'll lend: nothing before MIN_DAY; then about EARNINGS_DAYS days of the average
-// earnings (the last HISTORY_DAYS days), at least the smallest amount.
+// earnings (the last HISTORY_DAYS days, not counting what was spent on machines), at least the smallest amount.
 export function loanLimit(day, history = []) {
   if (day < MIN_DAY) return 0
   if (!history.length) return LOAN_AMOUNTS[0]
@@ -29,7 +29,7 @@ export function newLoan(amount, days) {
 }
 
 // At closing: takes today's installment (plus what's behind) if the money's there.
-// Returns { paid, fee, done } and changes the loan and shop.money.
+// Returns { paid, fee, done, owed } (owed: what's left to pay) and changes the loan and shop.money.
 export function payInstallment(shop) {
   const loan = shop.loan
   if (!loan) return null
@@ -42,12 +42,12 @@ export function payInstallment(shop) {
     loan.late = 0
     const done = loan.owed <= 0
     if (done) shop.loan = null
-    return { paid: due, fee: 0, done }
+    return { paid: due, fee: 0, done, owed: Math.max(0, loan.owed) }
   }
   loan.behind += today + LATE_FEE
   loan.owed += LATE_FEE
   loan.late++
-  return { paid: 0, fee: LATE_FEE, done: false }
+  return { paid: 0, fee: LATE_FEE, done: false, owed: loan.owed }
 }
 
 // The bank calling about the installment (said by the clerk in the morning).
