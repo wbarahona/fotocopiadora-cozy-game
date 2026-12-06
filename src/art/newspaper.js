@@ -59,4 +59,43 @@ export const PAPER_ART = {
     g.box(10, 30, 30, 6, 'n', 'k') // a thesis
     g.box(42, 28, 28, 8, 'B', 'k') // and another, bound
   }),
+  // Nando's invento: a long tube on stands, a spark at its end, and a Swiss flag.
+  nando: paint(W, H, (g) => {
+    g.box(4, 20, 46, 8, 'G', 'k') // the tube
+    for (let x = 8; x < 48; x += 8) g.vline(x, 21, 6, 'g') // its rings
+    g.line(10, 28, 6, 36, 'k') // stands
+    g.line(42, 28, 46, 36, 'k')
+    for (const [dx, dy] of [[4, 0], [3, -3], [3, 3], [0, -4], [0, 4]]) g.line(52, 24, 52 + dx * 2, 24 + dy * 2, 'y') // the spark
+    g.box(56, 4, 14, 14, 'r', 'k') // Switzerland
+    g.rect(61, 7, 4, 8, 'w')
+    g.rect(59, 9, 8, 4, 'w')
+  }),
+  // The year's last front page: the copy shop with a heart (good), a sun (so-so) or a lempira (bad).
+  finBuena: shopWith('heart'),
+  finNormal: shopWith('sun'),
+  finMala: shopWith('coin'),
+}
+
+function shopWith(mark) {
+  return paint(W, H, (g) => {
+    g.box(14, 10, 40, 28, 'm', 'k') // the shop
+    g.box(18, 13, 32, 6, 'w', 'k') // its sign
+    g.hline(21, 15, 26, 'B')
+    g.box(30, 24, 8, 14, 'K', 'k') // the door
+    g.box(18, 24, 8, 8, 'c', 'k') // windows
+    g.box(42, 24, 8, 8, 'c', 'k')
+    if (mark === 'heart') {
+      g.disc(61, 9, 3, 'r')
+      g.disc(66, 9, 3, 'r')
+      for (let i = 0; i < 6; i++) g.hline(58 + i, 11 + i, 11 - i * 2, 'r')
+    } else if (mark === 'sun') {
+      g.disc(62, 10, 5, 'y')
+      for (const [dx, dy] of [[8, 0], [-8, 0], [0, 8], [0, -8], [6, 6], [-6, -6], [6, -6], [-6, 6]]) g.px(62 + dx, 10 + dy, 'Y')
+    } else {
+      g.disc(62, 10, 6, 'Y')
+      g.disc(62, 10, 5, 'y')
+      g.vline(62, 6, 9, 'Y') // an L for lempira
+      g.hline(62, 14, 3, 'Y')
+    }
+  })
 }

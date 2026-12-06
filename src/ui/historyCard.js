@@ -6,7 +6,7 @@ import { sfx } from '../audio/audio.js'
 import { CHAPTERS } from '../data/story/chapters.js'
 import { CHARACTERS } from '../data/story/characters.js'
 import { drawFace } from '../art/portraits/index.js'
-import { STORY_DAYS, dateOf, trimesterOf, trimesterName, yearDone } from '../data/story/calendar.js'
+import { STORY_DAYS, YEAR, dateOf, trimesterOf, trimesterName, yearDone } from '../data/story/calendar.js'
 import { PAPERS } from '../data/story/events.js'
 
 const JOB_NAMES = { compra: 'Ventas', copia: 'Copias', impresion: 'Impresiones', escaneo: 'Escaneos', encuadernado: 'Encuadernados', empastado: 'Empastados', ploteo: 'Ploteos', internet: 'Ciber', consola: 'Consolas', recarga: 'Recargas' }
@@ -26,7 +26,7 @@ export function createHistoryCard(screen) {
     }
     const day = d.story.day
     if (yearDone(day)) {
-      line(`Año ${dateOf(STORY_DAYS).year} completado`, 'B', true)
+      line(`Año ${YEAR} completado`, 'B', true)
       line(`Día ${day - STORY_DAYS} después del año`, 'K')
     } else {
       const date = dateOf(day)
@@ -52,20 +52,37 @@ export function createHistoryCard(screen) {
     return y
   }
 
+  // One trimester per page (open.page), with arrows; lived chapters with their face and the line
+  // they left; the ones to come as "???"; chapters skipped by your decisions don't show. Then
+  // that trimester's front pages.
   function drawChapters(ctx, x, y, w, d) {
-    let lastT = 0
-    for (const ch of CHAPTERS) {
-      if (ch.trimester !== lastT) {
-        lastT = ch.trimester
-        drawText(ctx, trimesterName(ch.trimester), x + 6, y, 'K', { bold: true })
-        y += 12
-      }
+    const page = open.page
+    const prev = buttonRect('<', x + 6, y - 2, 18)
+    const next = buttonRect('>', 0, y - 2, 18)
+    next.x = x + w - next.w - 6
+    if (page > 1) button(ctx, prev, 'K'), hits.push({ rect: prev, id: 'page', delta: -1 })
+    if (page < 4) button(ctx, next, 'K'), hits.push({ rect: next, id: 'page', delta: 1 })
+    const title = trimesterName(page)
+    drawText(ctx, title, x + Math.floor((w - textWidth(title, { bold: true })) / 2), y, 'K', { bold: true })
+    y += 16
+    // The list scrolls (drag it) inside its area, above Cerrar.
+    const area = { x, y: y - 2, w, h: screen.height - 6 - 22 - (y - 2) }
+    open.area = area
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(area.x, area.y, area.w, area.h)
+    ctx.clip()
+    const startHits = hits.length
+    const y0 = y
+    y -= open.scroll
+    for (const ch of CHAPTERS.filter((c) => c.trimester === page && d.story.done[c.id] !== 'skip')) {
       const choice = d.story.done[ch.id]
       const lived = Boolean(choice)
       const top = y
-      if (lived) drawFace(ctx, CHARACTERS[ch.who].portrait, x + 7, y + 1) // their face, 32×32
+      const who = CHARACTERS[ch.who]
+      if (lived && who.portrait) drawFace(ctx, who.portrait, x + 7, y + 1) // their face, 32×32
       const tx = lived ? x + 44 : x + 6
-      const head = lived ? wrapText(`${CHARACTERS[ch.who].name}: ${ch.title}`, w - 50, { bold: true }) : ['???']
+      const head = lived ? wrapText(`${who.name}: ${ch.title}`, w - 50, { bold: true }) : ['???']
       head.forEach((l, i) => drawText(ctx, l, tx, y + i * 10, lived ? 'B' : 'g', { bold: lived }))
       y += (head.length - 1) * 10
       if (d.testing) {
@@ -78,7 +95,8 @@ export function createHistoryCard(screen) {
       y += 11
       if (lived) {
         const date = dateOf(ch.day)
-        const text = `${ch.choices.find((c) => c.id === choice).journal.replace('{premio}', d.story.flags.brayanPremio ?? 'algo')} (${date.day} de ${date.month})`
+        const line = d.story.journal[ch.id] ?? ch.choices?.find?.((c) => c.id === choice)?.journal ?? ''
+        const text = `${line.replace('{premio}', d.story.flags.brayanPremio ?? 'algo')} (${date.day} de ${date.month})`
         for (const l of wrapText(text, w - 50)) {
           drawText(ctx, l, tx, y, 'k')
           y += 10
@@ -87,16 +105,16 @@ export function createHistoryCard(screen) {
       }
       y += 4
     }
-    drawText(ctx, 'Más capítulos próximamente...', x + 6, y, 'g')
-    y += 14
-    // El Heráldico's front pages seen so far: read them again.
-    const seen = PAPERS.filter((p) => (d.story.flags.papers ?? []).includes(p.id))
-    if (seen.length) {
-      drawText(ctx, 'Portadas de El Heráldico', x + 6, y, 'K', { bold: true })
+    // This trimester's front pages (and the year's last one, on the fourth page).
+    const seen = d.story.flags.papers ?? []
+    const papers = [...PAPERS.filter((p) => Math.ceil(p.day / 20) === page && seen.includes(p.id)), ...(page === 4 && seen.includes('final') ? [{ id: 'final', day: STORY_DAYS + 1 }] : [])]
+    if (papers.length) {
+      y += 2
+      drawText(ctx, 'El Heráldico', x + 6, y, 'K', { bold: true })
       y += 12
-      for (const p of seen) {
-        const date = dateOf(p.day)
-        drawText(ctx, `${date.day} de ${date.month}`, x + 6, y + 2, 'k')
+      for (const p of papers) {
+        const date = dateOf(Math.min(p.day, STORY_DAYS))
+        drawText(ctx, p.id === 'final' ? 'Fin de año' : `${date.day} de ${date.month}`, x + 6, y + 2, 'k')
         const b = buttonRect('Leer', 0, y, 0, 4, false)
         b.x = x + w - b.w - 6
         button(ctx, b, 'K')
@@ -115,6 +133,14 @@ export function createHistoryCard(screen) {
       hits.push({ rect: minus, id: 'karma', delta: -25 }, { rect: plus, id: 'karma', delta: 25 })
       y += 18
     }
+    ctx.restore()
+    // How far it can scroll; buttons scrolled out of the area can't be tapped.
+    open.maxScroll = Math.max(0, y + open.scroll - y0 - area.h + 4)
+    for (const h of hits.slice(startHits)) h.inArea = true
+    if (open.maxScroll) {
+      const bh = Math.max(12, Math.round((area.h * area.h) / (area.h + open.maxScroll)))
+      fill(ctx, x + w - 3, area.y + Math.round(((area.h - bh) * open.scroll) / open.maxScroll), 2, bh, 'G')
+    }
     return y
   }
 
@@ -126,21 +152,38 @@ export function createHistoryCard(screen) {
       return hits
     },
     open(data, { onForce = () => {}, onKarma = () => {}, onPaper = () => {} } = {}) {
-      open = { tab: 'year', data, onForce, onKarma, onPaper }
+      const day = data().story.day
+      open = { tab: 'year', page: Math.min(4, Math.max(1, Math.ceil(Math.min(day, STORY_DAYS) / 20))), scroll: 0, maxScroll: 0, drag: null, data, onForce, onKarma, onPaper }
     },
     close() {
       open = null
     },
     pointer(e) {
-      if (!open || e.type !== 'down') return
-      const hit = hits.find((h) => contains(h.rect, e.x, e.y))
+      if (!open) return
+      // Dragging the chapters' list scrolls it; a tap (no drag) presses what's under it.
+      const inArea = open.tab === 'chapters' && open.area && contains(open.area, e.x, e.y)
+      if (e.type === 'down' && inArea) return (open.drag = { y: e.y, scroll: open.scroll, moved: false, x: e.x })
+      if (e.type === 'move' && open.drag) {
+        if (Math.abs(e.y - open.drag.y) > 3) open.drag.moved = true
+        open.scroll = Math.max(0, Math.min(open.maxScroll, open.drag.scroll - (e.y - open.drag.y)))
+        return
+      }
+      if (e.type === 'up' && open.drag) {
+        const { moved, x, y } = open.drag
+        open.drag = null
+        if (moved) return
+        e = { type: 'down', x, y }
+      }
+      if (e.type !== 'down') return
+      const hit = hits.find((h) => contains(h.rect, e.x, e.y) && (!h.inArea || inArea || contains(open.area, e.x, e.y)))
       if (!hit) return
       sfx('tap')
       if (hit.id === 'close') return (open = null)
-      if (hit.id === 'tab') open.tab = hit.tab
+      if (hit.id === 'tab') (open.tab = hit.tab), (open.scroll = 0)
       if (hit.id === 'force') open.onForce(hit.chapter)
       if (hit.id === 'karma') open.onKarma(hit.delta)
       if (hit.id === 'paper') open.onPaper(hit.paper)
+      if (hit.id === 'page') (open.page = Math.min(4, Math.max(1, open.page + hit.delta))), (open.scroll = 0)
     },
     draw(ctx) {
       if (!open) return

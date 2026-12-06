@@ -18,5 +18,25 @@ export const PAPERS = [
   { id: 'feria', day: 21, art: 'feria', headline: 'Llega la Feria Juniana: el Día del Estudiante se celebra en grande', body: 'Los colegios preparan carteles y rótulos para el desfile de carrozas. Se esperan filas por impresiones a color.' },
   { id: 'desfile', day: 41, art: 'desfile', headline: 'Colegios ensayan para los desfiles del 15 de septiembre', body: 'Las bandas afinan tambores y liras; los alumnos buscan copias del himno y del programa.' },
   { id: 'tesis', day: 61, art: 'tesis', headline: 'Temporada de graduaciones y Navidad: se vienen las tesis', body: 'Los graduandos corren a empastar sus tesis, y las familias ya piensan en los nacatamales.' },
+  { id: 'nando', day: 80, art: 'nando', headline: 'Hondureño egresado de la UNH vende a Suiza su Disparador de Colisiones en Tubo', body: 'El invento de Fernando “Nando”, que vivía en una tienda de campaña en un solar del barrio, será parte de un supercolisionador de partículas.' },
 ]
 export const PAPER = Object.fromEntries(PAPERS.map((p) => [p.id, p]))
+
+// The year's last front page (story day 81, the morning after the year): its headline by the
+// shop's fame, and a summary of what the year was (flags and decisions).
+export function endingPaper(shopName, tier, story) {
+  const { flags, done } = story
+  const helps = flags.nandoHelps ?? 0
+  const lines = [
+    helps >= 3 ? 'Nando, el inventor, dice que usted fue el único que le creyó.' : helps ? 'Nando no olvida que le echó la mano.' : 'Nando triunfó, aunque usted no le creyó.',
+    flags.licHelped ? 'El Licenciado buscó quien le hiciera los mandados; la alcaldía tomó nota.' : 'Dicen que aquí no se prestan para chanchullos.',
+    done['kevin-grado'] ? 'Kevin se graduó y no se olvida de quién le sacó las copias.' : '',
+    done['brayan-barrer'] === 'si' ? 'Brayan sigue barriendo la cuadra para ganarse sus juegos.' : '',
+  ].filter(Boolean)
+  const headline = {
+    buena: `“${shopName}”, la fotocopiadora que todo el barrio quiere`,
+    normal: `Un año más para “${shopName}”: ni fu ni fa, pero ahí sigue`,
+    mala: `“${shopName}”: la fotocopiadora que el barrio evita... pero que no pierde un lempira`,
+  }[tier]
+  return { id: 'final', day: 80, art: { buena: 'finBuena', normal: 'finNormal', mala: 'finMala' }[tier], headline, body: lines.join(' ') }
+}

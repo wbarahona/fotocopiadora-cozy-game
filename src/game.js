@@ -17,7 +17,7 @@ import { createLoansCard } from './ui/loansCard.js'
 import { createChoiceCard } from './ui/choiceCard.js'
 import { createHistoryCard } from './ui/historyCard.js'
 import { createNewspaperCard } from './ui/newspaperCard.js'
-import { eventOn, THEME_CHANCE, PAPERS, PAPER } from './data/story/events.js'
+import { eventOn, THEME_CHANCE, PAPERS, PAPER, endingPaper } from './data/story/events.js'
 import { createStory } from './world/story.js'
 import { CHAPTER, REACTIONS } from './data/story/chapters.js'
 import { CHARACTERS } from './data/story/characters.js'
@@ -143,12 +143,20 @@ export function createGame(screen, input, options = {}) {
   const newspaper = createNewspaperCard(screen) // El Heráldico
   // A trimester's front page, the first time its day comes (now, or when the day opens).
   function checkPaper() {
-    const paper = PAPERS.find((p) => p.day === story.day)
     const seen = (story.flags.papers ??= [])
+    // The morning after the year: the last front page, by the shop's fame, summing it up.
+    if (yearDone(story.day) && !seen.includes('final')) {
+      seen.push('final')
+      later(1.2, () => newspaper.show(endingPaper(shop.name, karmaTier(), story), () => hud.toast('¡Año completado! La tienda sigue abierta.')))
+      return
+    }
+    const paper = PAPERS.find((p) => p.day === story.day)
     if (!paper || seen.includes(paper.id)) return
     seen.push(paper.id)
+    if (paper.id === 'nando') story.flags.nandoGone = true // he sold it: the tent's gone
     later(1.2, () => newspaper.show(paper))
   }
+  const paperById = (id) => (id === 'final' ? endingPaper(shop.name, karmaTier(), story) : PAPER[id])
   const storyEvent = () => eventOn(story.day) // today's event (data/story/events.js), or null
   let customersToday = 0
   const characters = []
@@ -178,7 +186,7 @@ export function createGame(screen, input, options = {}) {
   const supplyCard = createSupplyCard(screen, { shop, clock })
   const inventoryCard = createInventoryCard(screen, { shop })
   // Street view: the shop pauses and the clock stops while you look around the block.
-  const street = createStreet(screen, { clock, shopOpen: () => !clock.over, signOut: () => shop.signOut, away: () => lunch !== null, onComedor: () => goEat(), shopName: () => shop.name, carriers: () => Object.keys(shop.phones), nando: () => ({ tent: !story.flags.nandoGone, out: !story.flags.nandoGone && story.visiting?.who !== 'nando' }) })
+  const street = createStreet(screen, { clock, shopOpen: () => !clock.over, signOut: () => shop.signOut, away: () => lunch !== null, onComedor: () => goEat(), shopName: () => shop.name, carriers: () => Object.keys(shop.phones), nando: () => ({ tent: !story.flags.nandoGone, out: !story.flags.nandoGone && !story.visiting?.who.startsWith('nando') }) })
   const foodCard = createFoodCard(screen)
   let view = 'shop' // 'shop' | 'street'
   let moneyAtOpen = shop.money
@@ -245,7 +253,7 @@ export function createGame(screen, input, options = {}) {
   function spawnCustomer(chapter = null) {
     sfx('bell') // the door
     const who = chapter && CHARACTERS[chapter.who]
-    const storyPreset = chapter && { chapter, look: who.look, name: who.name, student: who.student, greeting: chapter.greeting, text: chapter.text.replace('{premio}', brayanPrize()) }
+    const storyPreset = chapter && { chapter, look: who.look, name: who.name, student: who.student, greeting: chapter.greeting, text: toClerk(story.textOf(chapter)).replace('{premio}', brayanPrize()) }
     if (chapter) story.arrived(chapter)
     // An event day: more students, and half of them ask for the event's things.
     const event = storyEvent()
@@ -394,7 +402,9 @@ export function createGame(screen, input, options = {}) {
       transaction = { customer, stage: 'story' }
       customer.patiencePaused = true
       customer.setEmote(null)
-      choiceCard.show(customer.name, customer.request.text, customer.story.choices, CHARACTERS[customer.story.who].portrait)
+      // The choices as they stand now; the ones that cost money only if there's enough.
+      transaction.choices = story.choicesOf(customer.story).filter((c) => !c.cost || shop.money + cashInHand >= c.cost)
+      choiceCard.show(customer.name, customer.request.text, transaction.choices, CHARACTERS[customer.story.who].portrait)
       return
     }
     transaction = { customer, stage: 'offer' }
@@ -696,7 +706,7 @@ export function createGame(screen, input, options = {}) {
 
   // free: on the house (a story decision); double: the Licenciado pays twice.
   const jobPrice = (want) =>
-    want.free ? 0 : (want.double ? 2 : 1) * (want.type === 'copia' ? copyJobPrice(want) : want.type === 'impresion' ? want.pages * PRINT_PRICE[want.color ? 'color' : 'bn'] : servicePrice(want))
+    want.free ? 0 : Math.round((want.half ? 0.5 : 1) * (want.double ? 2 : 1) * (want.type === 'copia' ? copyJobPrice(want) : want.type === 'impresion' ? want.pages * PRINT_PRICE[want.color ? 'color' : 'bn'] : servicePrice(want)))
 
   // Hand a finished job (in the clerk's hands) to its customer.
   function deliver(job) {
@@ -2419,10 +2429,19 @@ export function createGame(screen, input, options = {}) {
   }
 
   // ---- The story's decisions (data/story/chapters.js) ----------------------------
+  // Pay from the cash in hand first, then the register (a gift, a fine).
+  function spend(amount) {
+    const fromHand = Math.min(cashInHand, amount)
+    cashInHand -= fromHand
+    shop.money = Math.max(0, shop.money - (amount - fromHand))
+    hud.spend(amount)
+  }
+
   function storyChoice(choiceId) {
-    const { customer } = transaction
+    const { customer, choices } = transaction
     const id = customer.story.id
-    story.choose(id, choiceId)
+    const chosen = story.choose(id, choiceId, choices)
+    if (chosen.cost) spend(chosen.cost)
     choiceCard.close()
     transaction = null
     const r = REACTIONS[id][choiceId]
@@ -2508,6 +2527,90 @@ export function createGame(screen, input, options = {}) {
       later(5, () => speech.say(customer, `¡Gracias por ${prize}!`, 2.5))
       return later(7, () => customer.leave())
     }
+    // A job for the regular: the first of these requests the shop can do (else they go).
+    const job = (...requests) => {
+      const r = requests.find((q) => !whyNot(q))
+      if (!r) {
+        later(3.2, () => speech.say(customer, 'Ah... no tiene cómo hacerlo. Otro día será.', 2.5))
+        return leaves()
+      }
+      customer.request = r
+      jobs.push({ customer, kind: JOB_KIND[r.type], status: 'todo' })
+      customer.state = 'ticket'
+    }
+    const copyOf = (doc, qty, extra = {}) => ({ type: 'copia', doc, color: false, twoSided: false, qty, text: `${qty} copias.`, ...extra })
+    const pay = (amount) => later(3.2, () => finish(customer, amount)) // they hand over money, then go
+    if (id === 'kevin-feria') {
+      const half = choiceId === 'descuento'
+      return job(
+        { type: 'ploteo', kind: 'plano', qty: 1, file: 'CARTEL', text: 'El cartel de la feria.', half },
+        { type: 'impresion', color: true, pages: 2, file: 'CARTEL', text: 'El cartel de la feria.', half },
+        copyOf('carta', 2, { color: true, half }),
+        copyOf('carta', 2, { half }),
+      )
+    }
+    if (id === 'nando-empaste') {
+      if (choiceId === 'reir') return leaves()
+      return job({ type: 'encuadernado', pages: 40, text: 'Mi proyecto, cuarenta hojas.', free: choiceId === 'defender' })
+    }
+    if (id === 'marta-cobro') {
+      const owed = story.flags.martaOwes ?? 0
+      story.flags.martaOwes = 0
+      return choiceId === 'perdonar' ? leaves() : pay(owed)
+    }
+    if (id === 'lic-partida') return choiceId === 'hacer' ? pay(300) : leaves()
+    if (id === 'estelita-matricula') return job(copyOf('constancia', 3, { free: choiceId === 'regalar' }))
+    if (id === 'nando-suiza') {
+      if (choiceId === 'sonar') return leaves()
+      const free = choiceId === 'ayudar'
+      return job({ type: 'escaneo', pages: 3, text: 'Mis planos, tres hojas.', free }, copyOf('carta', 3, { free }))
+    }
+    if (id === 'brayan-mama') {
+      if (choiceId === 'gracias') later(3, () => {
+        hungry = false // rosquillas
+        clerk.setEmote(null)
+        clerk.say('¡Qué ricas estas rosquillas!', 2)
+      })
+      return leaves()
+    }
+    if (id === 'inspector') {
+      if (choiceId === 'multa') later(1.5, () => spend(1000))
+      return leaves()
+    }
+    if (id === 'kevin-tesis') {
+      // He pays back what he owed, and his mom's thanks.
+      if (story.flags.kevinOwes) {
+        later(2.6, () => {
+          cashInHand += story.flags.kevinOwes + 30
+          sfx('coin')
+          const { px, py } = clerk.pixel()
+          floatText(`+L${story.flags.kevinOwes + 30}`, px + 8, py + 2)
+          story.flags.kevinOwes = 0
+        })
+      }
+      const half = choiceId === 'descuento'
+      return job({ type: 'empastado', pages: 80, cover: 'azul', text: 'Mi tesis, ochenta hojas, pasta azul.', half }, { type: 'encuadernado', pages: 80, text: 'Mi tesis, ochenta hojas.', half })
+    }
+    if (id === 'navidad') {
+      later(3, () => {
+        hungry = false // nacatamales
+        clerk.setEmote(null)
+        clerk.say('¡Qué ricos nacatamales! Esto es Navidad.', 2.5)
+      })
+      return leaves()
+    }
+    if (id === 'nando-final') {
+      const helps = story.flags.nandoHelps ?? 0
+      const gift = helps >= 3 ? 6000 : helps >= 1 ? 2000 : 0
+      if (gift) later(3.4, () => {
+        shop.money += gift
+        moneyAtOpen += gift // a gift isn't the day's earnings
+        hud.gain(gift)
+        sfx('coin')
+        hud.toast(`¡Nando le donó L${gift}!`)
+      })
+      return leaves()
+    }
     leaves()
   }
   // What Brayan asks for, by what the shop has: a game, a bobaloo, or a pencil.
@@ -2554,7 +2657,7 @@ export function createGame(screen, input, options = {}) {
     if (choice === 'historia')
       historyCard.open(
         () => ({ story, stats: shop.stats, today: { customers: customersToday, earned: shop.money + cashInHand - moneyAtOpen + equipment }, testing: Boolean(test?.on), karma: getKarma() }),
-        { onForce: (id) => (story.force(id), hud.toast('Llega al salir de la prueba (T)')), onKarma: (d) => addKarma(d), onPaper: (id) => (historyCard.close(), newspaper.show(PAPER[id], () => onMenu('historia'))) },
+        { onForce: (id) => (story.force(id), hud.toast('Llega al salir de la prueba (T)')), onKarma: (d) => addKarma(d), onPaper: (id) => (historyCard.close(), newspaper.show(paperById(id), () => onMenu('historia'))) },
       )
     if (choice === 'ajustes') settingsCard.open(shop.name, rename, clerkGender(), regender)
     if (choice === 'salvar') hud.toast(save() ? 'Partida guardada' : 'No se pudo guardar')

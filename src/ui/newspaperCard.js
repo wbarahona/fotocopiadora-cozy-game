@@ -54,7 +54,6 @@ export function createNewspaperCard(screen) {
       fill(ctx, x + 4, y + 26, w - 8, 1, 'k')
       const d = dateOf(paper.day)
       const line = `${d.weekday[0].toUpperCase()}${d.weekday.slice(1)} ${d.day} de ${d.month} de ${d.year}`
-      drawText(ctx, 'L5', x + w - 6 - textWidth('L5'), y + 3, 'K') // its price, in the corner
       drawText(ctx, line, x + Math.floor((w - textWidth(line)) / 2), y + 27, 'K')
       fill(ctx, x + 4, y + 37, w - 8, 1, 'k')
       let ty = y + 40
