@@ -55,7 +55,7 @@ const LION = paint(LION_ROWS[0].length, LION_ROWS.length, (g) =>
 )
 
 // The customer's card (generic, no brand), about as wide as the terminal like a real one.
-// No contactless waves: it's the 2000s.
+// No chip or contactless waves: it's the 2000s.
 const CARD = paint(104, 66, (g) => {
   g.box(0, 0, 104, 66, 'b', 'k')
   for (let y = 1; y < 65; y++) for (let x = 1; x < 103; x++) if (x + y * 1.4 > 128) g.px(x, y, 'B') // darker corner
@@ -63,13 +63,7 @@ const CARD = paint(104, 66, (g) => {
   for (const [x, y] of [[0, 0], [1, 0], [0, 1], [103, 0], [102, 0], [103, 1], [0, 65], [1, 65], [0, 64], [103, 65], [102, 65], [103, 64]]) g.px(x, y, '.')
   for (const [x, y] of [[1, 1], [102, 1], [1, 64], [102, 64]]) g.px(x, y, 'k') // rounded corners
   g.rect(1, 8, 102, 5, 'B') // stripe
-  g.box(10, 20, 17, 13, 'y', 'Y') // chip
-  g.vline(16, 21, 11, 'Y')
-  g.vline(20, 21, 11, 'Y')
-  g.hline(11, 24, 5, 'Y')
-  g.hline(11, 28, 5, 'Y')
-  g.hline(21, 24, 5, 'Y')
-  g.hline(21, 28, 5, 'Y')
+  g.rect(10, 22, 30, 4, 'C') // the bank's name (no chip: it's the 2000s, magnetic stripe only)
   for (let n = 0; n < 4; n++) for (let d = 0; d < 4; d++) g.rect(10 + n * 22 + d * 4, 40, 3, 4, 'G') // number
   g.rect(10, 53, 40, 3, 'C') // name
   g.disc(86, 55, 5, 'c') // made-up emblem
