@@ -14,6 +14,7 @@ Juego cozy gratis de pixel art para el celular: atienda su propia fotocopiadora 
 - Un ciber: alquile compus por minutos, cóbrele a cada cliente y córtele el servicio al que pone música a todo volumen.
 - Recargas y paquetes de internet desde un celular viejito: marque el código, el número y el monto, y no se equivoque de número.
 - Consolas para alquilar por tiempo: los cipotes llegan, a veces de dos en dos, a jugar fútbol, carritos y más.
+- Préstamos del Banco Atlas para crecer más rápido: firme el contrato (léalo, trae sus sorpresas) y pague la cuota cada día.
 - Máquinas que se gastan: empieza con equipo chino barato, les da mantenimiento y ahorra para comprar mejores.
 - Pago en efectivo o con tarjeta, estudiantes con uniforme al salir del colegio y clientes que piden hasta baleadas.
 - El día pasa de 8 de la mañana a 8 de la noche, con luz de amanecer, atardecer y noche, y una calle con vida propia.

@@ -3,6 +3,7 @@ import { drawText, textWidth, fill } from './draw.js'
 import { formatTime } from '../world/clock.js'
 import { drawSprite } from '../engine/sprite.js'
 import { BOX_ICON, WRENCH_ICON } from '../art/items.js'
+import { BANK_ICON, BANK_ICON_LATE } from '../art/bank.js'
 
 const FLOAT_TIME = 1.2
 export const BAR_H = 14
@@ -67,6 +68,8 @@ export function createHud(screen, shop, clock) {
       const money = `L ${shop.money}`
       const mx = W - textWidth(money, { bold: true }) - 5
       drawText(ctx, money, mx, 1, 'y', { bold: true })
+      // Owing Banco Atlas: a little bank by the money (red when behind on the payments).
+      if (shop.loan) drawSprite(ctx, shop.loan.late ? BANK_ICON_LATE : BANK_ICON, mx - 13, 3)
       for (const g of gains) {
         const rise = Math.round((1 - g.t / FLOAT_TIME) * 6)
         drawText(ctx, g.text, mx - textWidth(g.text, { bold: true }) - 6, BAR_H + 2 - rise, g.color, { bold: true })
