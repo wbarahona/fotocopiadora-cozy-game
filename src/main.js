@@ -7,6 +7,7 @@ import { loadFont } from './engine/text.js'
 import { readDevParams } from './devParams.js'
 import { loadSave, clearSave } from './save.js'
 import { createAudio, setAudio, getAudio } from './audio/audio.js'
+import { showError } from './ui/errorScreen.js'
 
 const screen = createScreen(document.querySelector('#game'))
 const input = createInput(screen)
@@ -37,5 +38,18 @@ function startGame(save, setup = {}) {
   scene = createGame(screen, input, { clock: readDevParams(), save, onExit: showSplash, ...setup })
 }
 
+// Any error: stop and show it, ready to copy (instead of a frozen screen).
+function context() {
+  try {
+    const s = scene?.inspect?.()
+    return s ? `Día ${s.clock.day}, ${s.clock.hours.toFixed(2)} h, vista ${s.view}, historia día ${s.story?.day ?? '-'}` : 'Pantalla de título'
+  } catch {
+    return ''
+  }
+}
+const fail = (error) => showError(error, context())
+window.addEventListener('error', (e) => fail(e.error ?? e.message))
+window.addEventListener('unhandledrejection', (e) => fail(e.reason))
+
 showSplash()
-startLoop({ update: (dt) => scene.update(dt), render: () => scene.render() })
+startLoop({ update: (dt) => scene.update(dt), render: () => scene.render(), onError: fail })
