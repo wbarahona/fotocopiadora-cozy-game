@@ -59,16 +59,16 @@ export const MACHINES = {
   // block anyone's way. use: sides the clerk uses it from (only the ones with a chore).
   planta: { name: 'Planta', kind: 'deco', place: 'decor', price: 240, use: ['left', 'down'], features: 'Hay que regarla' },
   garrafon: { name: 'Garrafón de agua', kind: 'deco', place: 'decor', price: 480, use: ['left', 'right'], features: 'Para la sed' },
-  trapeador: { name: 'Trapeador', kind: 'deco', place: 'decor', price: 190, use: ['left', 'up', 'right'], features: 'Para limpiar' },
+  trapeador: { name: 'Trapeador', kind: 'deco', place: 'decor', price: 50, use: ['left', 'up', 'right'], features: 'Para limpiar' },
   banca: { name: 'Banca', kind: 'deco', place: 'decor', w: 2, price: 640, features: 'Para esperar' },
-  ventilador: { name: 'Ventilador de pie', kind: 'deco', place: 'decor', price: 960, features: 'Aire fresco' },
+  ventilador: { name: 'Ventilador de pie', kind: 'deco', place: 'decor', price: 130, features: 'Aire fresco' },
   basurero: { name: 'Basurero', kind: 'deco', place: 'decor', price: 130, features: 'De aluminio' },
-  palmera: { name: 'Palmera', kind: 'deco', place: 'decor', price: 560, features: 'No ocupa agua' },
-  revistero: { name: 'Revistero', kind: 'deco', place: 'decor', price: 400, features: 'Revistas' },
+  palmera: { name: 'Palmera', kind: 'deco', place: 'decor', price: 200, features: 'No ocupa agua' },
+  revistero: { name: 'Revistero', kind: 'deco', place: 'decor', price: 200, features: 'Revistas' },
   sabila: { name: 'Mata de sábila', kind: 'deco', place: 'decor', price: 320, features: 'Para la buena suerte' },
   pecera: { name: 'Pecera', kind: 'deco', place: 'decor', price: 1400, features: 'Con pececitos' },
   // Customers sometimes take one (L2 each, see game.js): it pays for itself little by little.
-  bobaloos: { name: 'Frasco de bobaloos', kind: 'deco', place: 'decor', price: 700, features: 'Chicles, L2 cada uno' },
+  bobaloos: { name: 'Frasco de bobaloos', kind: 'deco', place: 'decor', price: 100, features: 'Chicles, L2 cada uno' },
   bandera: { name: 'Bandera de Honduras', kind: 'deco', place: 'decor', price: 480, features: 'En su asta' },
 }
 export const isDecor = (type) => MACHINES[type]?.kind === 'deco'
