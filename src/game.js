@@ -13,6 +13,8 @@ import { createInventoryCard } from './ui/inventoryCard.js'
 import { writeSave, patchSave } from './save.js'
 import { finalName } from './shopName.js'
 import { createSettingsCard } from './ui/settingsCard.js'
+import { createLoansCard } from './ui/loansCard.js'
+import { LOAN_AMOUNTS, loanLimit, newLoan, payInstallment, BANK_CALL, CALL_DAYS, HISTORY_DAYS } from './data/loans.js'
 import { createPcBoot } from './minigames/pcBoot.js'
 import { createCornerButton } from './ui/viewButton.js'
 import { createStreet } from './street/street.js'
@@ -118,6 +120,9 @@ export function createGame(screen, input, options = {}) {
     patchSave({ clerkGender: g })
   }
   const settingsCard = createSettingsCard(screen)
+  const loansCard = createLoansCard(screen) // ☰ → Préstamos (Banco Atlas)
+  shop.loan ??= null
+  shop.history ??= [] // the last days' earnings (how much the bank lends)
   const characters = []
 
   // Collision: walls, furniture and other characters. The door is walkable for visitors
@@ -828,6 +833,7 @@ export function createGame(screen, input, options = {}) {
     clerk.setEmote(null)
     scheduleNeeds()
     customerTimer = firstGap()
+    if (shop.loan?.late >= CALL_DAYS) later(1.5, () => clerk.say(randomLine(BANK_CALL), 4)) // the bank called
   }
 
   // ---- World taps -------------------------------------------------------------
@@ -1645,7 +1651,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !lunch && !settingsCard.visible && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
+  const canSwitchView = () => !lunch && !settingsCard.visible && !loansCard.visible && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
 
   // ---- Test mode (dev only, press T): see dev/testMode.js ---------------------------
   // T freezes the shop and T again goes on exactly where it was.
@@ -1718,7 +1724,7 @@ export function createGame(screen, input, options = {}) {
   const test = import.meta.env.DEV
     ? createTestMode(screen, {
         // Not with a full-screen card open, nor (to turn it on) halfway through taking the sign out.
-        canToggle: () => !lunch && !settingsCard.visible && !(supplyCard.visible || inventoryCard.visible || bodega.visible || confirm.visible || closedCard.visible) && (test.on || !signTrip),
+        canToggle: () => !lunch && !settingsCard.visible && !loansCard.visible && !(supplyCard.visible || inventoryCard.visible || bodega.visible || confirm.visible || closedCard.visible) && (test.on || !signTrip),
         enter: enterTest,
         play: testPlay,
         chore: testChore,
@@ -1834,6 +1840,7 @@ export function createGame(screen, input, options = {}) {
       if (e.type === 'down') settingsCard.tap(e.x, e.y)
       return
     }
+    if (loansCard.visible) return loansCard.pointer(e)
     if (bodega.visible) return bodega.pointer(e)
     if (inventoryCard.visible) {
       if (e.type === 'down' && inventoryCard.tap(e.x, e.y) === 'surtir') supplyCard.open()
@@ -1990,10 +1997,11 @@ export function createGame(screen, input, options = {}) {
     foodCard.update(dt)
     supplyCard.update(dt)
     settingsCard.update(dt)
+    loansCard.update(dt)
     bodega.update(dt)
     // Ordering supplies, arranging the bodega, the menu or a question stop time:
     // clock, customers and deliveries wait.
-    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible) return
+    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible || loansCard.visible) return
     // Eating: the whole shop waits (the clock too).
     if (lunch && view === 'shop') return updateLunch(dt)
     if (test?.on) return updateTest(dt)
@@ -2020,7 +2028,9 @@ export function createGame(screen, input, options = {}) {
         shop.signOut = false // brought in for the night
         placeSignObject()
       }
-      closedCard.show(clock.day, shop.money - moneyAtOpen)
+      const earned = shop.money - moneyAtOpen
+      shop.history = [...shop.history, earned].slice(-HISTORY_DAYS)
+      closedCard.show(clock.day, earned, payInstallment(shop)) // the loan's installment comes out by itself
       save() // autosave between days
     }
     runTimers(timers, dt)
@@ -2266,6 +2276,7 @@ export function createGame(screen, input, options = {}) {
     inventoryCard.draw(ctx)
     bodega.draw(ctx)
     settingsCard.draw(ctx)
+    loansCard.draw(ctx)
     closedCard.draw(ctx)
     confirm.draw(ctx)
     test?.drawPicker(ctx)
@@ -2279,7 +2290,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ guideTargets, ciber, consolas, room, world, test, pick: (x, y) => pickAt(x, y), recarga: () => recarga, chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ guideTargets, ciber, consolas, room, world, test, pick: (x, y) => pickAt(x, y), recarga: () => recarga, chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, loansCard, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -2302,6 +2313,8 @@ export function createGame(screen, input, options = {}) {
       signOut: nextMorning ? false : shop.signOut,
       phones: Object.fromEntries(Object.entries(shop.phones).map(([c, p]) => [c, { ...p }])),
       hungry: nextMorning ? false : hungry,
+      loan: shop.loan && { ...shop.loan },
+      history: [...shop.history],
       repair: shop.repair && { uid: shop.repair.uid, hoursLeft: shop.repair.state === 'onTheWay' ? Math.max(0, shop.repair.hoursLeft) : 0 },
     }
   }
@@ -2310,11 +2323,44 @@ export function createGame(screen, input, options = {}) {
     return writeSave(snapshot())
   }
 
+  // Banco Atlas (☰ → Préstamos): borrow (confirm, then read and sign the contract), or pay it off.
+  // In test mode (T) it's practice: every amount, any day, and signing doesn't lend anything.
+  function openLoans() {
+    const practice = Boolean(test?.on)
+    loansCard.open(
+      { loan: practice ? null : shop.loan, limit: practice ? LOAN_AMOUNTS.at(-1) : loanLimit(clock.day, shop.history), money: shop.money, vars: { tienda: shop.name, dueno: toClerk({ m: 'dueño', f: 'dueña' }) } },
+      {
+        ask: (amount, days, go) => confirm.show('Banco Atlas', `¿Pedir L${amount} prestados?`, go),
+        onSigned: (amount, days) => {
+          if (practice) return hud.toast('Préstamo de prueba')
+          shop.loan = newLoan(amount, days)
+          shop.money += amount
+          moneyAtOpen += amount // a loan isn't the day's earnings
+          hud.gain(amount)
+          sfx('coin')
+          hud.toast(`¡Le depositaron L${amount}!`)
+        },
+        onPay: () =>
+          confirm.show('Banco Atlas', `¿Pagar los L${shop.loan.owed} de una vez?`, () => {
+            const owed = shop.loan.owed
+            shop.money -= owed
+            moneyAtOpen -= owed
+            hud.spend(owed)
+            shop.loan = null
+            loansCard.close()
+            sfx('clin')
+            hud.toast('¡Préstamo pagado!')
+          }),
+      },
+    )
+  }
+
   function onMenu(choice) {
     if (test?.on && (choice === 'salvar' || choice === 'salir')) return hud.toast('Salga de la prueba (T)')
     if (choice === 'inventario') inventoryCard.open()
     if (choice === 'surtir') supplyCard.open()
     if (choice === 'bodega') bodega.open()
+    if (choice === 'prestamos') openLoans()
     if (choice === 'ajustes') settingsCard.open(shop.name, rename, clerkGender(), regender)
     if (choice === 'salvar') hud.toast(save() ? 'Partida guardada' : 'No se pudo guardar')
     if (choice === 'salir') {
@@ -2345,6 +2391,8 @@ function applySave(shop, data) {
     shop.delivery = { supplier, suppliers, items, hoursLeft, state: arrived ? 'dropped' : 'onTheWay' }
   }
   if (data.repair) shop.repair = { ...data.repair, state: 'onTheWay' }
+  shop.loan = data.loan ? { ...data.loan } : null
+  shop.history = [...(data.history ?? [])]
   shop.dirt = { ...(data.dirt ?? {}) }
   shop.signOut = Boolean(data.signOut)
   // Saves from before decorations: give them the shop's day-one decorations (the plant keeps its days).

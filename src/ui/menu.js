@@ -1,4 +1,5 @@
-// Menu button (☰, bottom right) and its panel: Inventario, Surtir, Bodega, Salvar, Ajustes (the
+// Menu button (☰, bottom right) and its panel: Inventario, Surtir, Bodega, Préstamos (Banco
+// Atlas: ui/loansCard.js), Salvar, Ajustes (the
 // shop's name, sound and Ayudas: ui/settingsCard.js), Salir.
 // Time stops while it's open.
 import { panel, fill, button, buttonRect, contains, drawText } from './draw.js'
@@ -8,7 +9,8 @@ const ITEMS = [
   { id: 'inventario', label: 'Inventario', color: 'K' },
   { id: 'surtir', label: 'Surtir', color: 'v' },
   { id: 'bodega', label: 'Bodega', color: 'O' },
-  { id: 'salvar', label: 'Salvar', color: 'B' },
+  { id: 'prestamos', label: 'Préstamos', color: 'B' },
+  { id: 'salvar', label: 'Salvar', color: 'K' },
   { id: 'ajustes', label: 'Ajustes', color: 'K' },
   { id: 'salir', label: 'Salir', color: 'r' },
 ]
