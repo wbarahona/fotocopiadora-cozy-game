@@ -17,6 +17,7 @@ import { createLoansCard } from './ui/loansCard.js'
 import { createChoiceCard } from './ui/choiceCard.js'
 import { createHistoryCard } from './ui/historyCard.js'
 import { createNewspaperCard } from './ui/newspaperCard.js'
+import { createPrologueCard } from './ui/prologueCard.js'
 import { eventOn, THEME_CHANCE, PAPERS, PAPER, endingPaper } from './data/story/events.js'
 import { createStory } from './world/story.js'
 import { CHAPTER, REACTIONS } from './data/story/chapters.js'
@@ -141,6 +142,7 @@ export function createGame(screen, input, options = {}) {
   const choiceCard = createChoiceCard(screen) // a story decision
   const historyCard = createHistoryCard(screen) // ☰ → Historia
   const newspaper = createNewspaperCard(screen) // El Heráldico
+  const prologue = createPrologueCard(screen) // the Prólogo again, from ☰ → Historia
   // A trimester's front page, the first time its day comes (now, or when the day opens).
   function checkPaper() {
     const seen = (story.flags.papers ??= [])
@@ -1738,7 +1740,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !lunch && !settingsCard.visible && !loansCard.visible && !historyCard.visible && !choiceCard.visible && !newspaper.visible && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
+  const canSwitchView = () => !lunch && !settingsCard.visible && !loansCard.visible && !historyCard.visible && !choiceCard.visible && !newspaper.visible && !prologue.visible && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
 
   // ---- Test mode (dev only, press T): see dev/testMode.js ---------------------------
   // T freezes the shop and T again goes on exactly where it was.
@@ -1928,6 +1930,7 @@ export function createGame(screen, input, options = {}) {
       return
     }
     if (loansCard.visible) return loansCard.pointer(e)
+    if (prologue.visible) return prologue.pointer(e)
     if (newspaper.visible) return newspaper.pointer(e)
     if (historyCard.visible) return historyCard.pointer(e)
     if (choiceCard.visible && view === 'shop') {
@@ -2095,10 +2098,11 @@ export function createGame(screen, input, options = {}) {
     settingsCard.update(dt)
     loansCard.update(dt)
     newspaper.update(dt)
+    prologue.update(dt)
     bodega.update(dt)
     // Ordering supplies, arranging the bodega, the menu or a question stop time:
     // clock, customers and deliveries wait.
-    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible || loansCard.visible || historyCard.visible || newspaper.visible) return
+    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible || loansCard.visible || historyCard.visible || newspaper.visible || prologue.visible) return
     // Eating: the whole shop waits (the clock too).
     if (lunch && view === 'shop') return updateLunch(dt)
     if (test?.on) return updateTest(dt)
@@ -2380,6 +2384,7 @@ export function createGame(screen, input, options = {}) {
     loansCard.draw(ctx)
     historyCard.draw(ctx)
     newspaper.draw(ctx)
+    prologue.draw(ctx)
     closedCard.draw(ctx)
     confirm.draw(ctx)
     test?.drawPicker(ctx)
@@ -2393,7 +2398,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ guideTargets, ciber, consolas, room, world, test, pick: (x, y) => pickAt(x, y), recarga: () => recarga, chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, loansCard, historyCard, choiceCard, newspaper, story, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ guideTargets, ciber, consolas, room, world, test, pick: (x, y) => pickAt(x, y), recarga: () => recarga, chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, loansCard, historyCard, choiceCard, newspaper, prologue, story, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -2657,7 +2662,7 @@ export function createGame(screen, input, options = {}) {
     if (choice === 'historia')
       historyCard.open(
         () => ({ story, stats: shop.stats, today: { customers: customersToday, earned: shop.money + cashInHand - moneyAtOpen + equipment }, testing: Boolean(test?.on), karma: getKarma() }),
-        { onForce: (id) => (story.force(id), hud.toast('Llega al salir de la prueba (T)')), onKarma: (d) => addKarma(d), onPaper: (id) => (historyCard.close(), newspaper.show(paperById(id), () => onMenu('historia'))) },
+        { onForce: (id) => (story.force(id), hud.toast('Llega al salir de la prueba (T)')), onKarma: (d) => addKarma(d), onPaper: (id) => (historyCard.close(), newspaper.show(paperById(id), () => onMenu('historia'))), onPrologue: () => (historyCard.close(), prologue.show(shop.name, () => onMenu('historia'))) },
       )
     if (choice === 'ajustes') settingsCard.open(shop.name, rename, clerkGender(), regender)
     if (choice === 'salvar') hud.toast(save() ? 'Partida guardada' : 'No se pudo guardar')

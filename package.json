@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "sheet": "node scripts/sheet-to-code.mjs",
     "icons": "node scripts/make-icons.mjs",
-    "sprites": "node scripts/sprites-to-code.mjs"
+    "sprites": "node scripts/sprites-to-code.mjs",
+    "slides": "node scripts/slides-to-png.mjs"
   },
   "devDependencies": {
     "vite": "^8.4.0"

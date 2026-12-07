@@ -75,6 +75,16 @@ export function createHistoryCard(screen) {
     const startHits = hits.length
     const y0 = y
     y -= open.scroll
+    // The first page starts with the Prólogo: how the clerk got the shop (watch it again).
+    if (page === 1) {
+      drawText(ctx, 'Prólogo', x + 6, y + 2, 'B', { bold: true })
+      const b = buttonRect('Ver', 0, y, 0, 4, false)
+      b.x = x + w - b.w - 6
+      button(ctx, b, 'K')
+      hits.push({ rect: b, id: 'prologue' })
+      drawText(ctx, 'La carta de tía Lidia (enero)', x + 6, y + 13, 'k')
+      y += 28
+    }
     for (const ch of CHAPTERS.filter((c) => c.trimester === page && d.story.done[c.id] !== 'skip')) {
       const choice = d.story.done[ch.id]
       const lived = Boolean(choice)
@@ -151,9 +161,9 @@ export function createHistoryCard(screen) {
     get hits() {
       return hits
     },
-    open(data, { onForce = () => {}, onKarma = () => {}, onPaper = () => {} } = {}) {
+    open(data, { onForce = () => {}, onKarma = () => {}, onPaper = () => {}, onPrologue = () => {} } = {}) {
       const day = data().story.day
-      open = { tab: 'year', page: Math.min(4, Math.max(1, Math.ceil(Math.min(day, STORY_DAYS) / 20))), scroll: 0, maxScroll: 0, drag: null, data, onForce, onKarma, onPaper }
+      open = { tab: 'year', page: Math.min(4, Math.max(1, Math.ceil(Math.min(day, STORY_DAYS) / 20))), scroll: 0, maxScroll: 0, drag: null, data, onForce, onKarma, onPaper, onPrologue }
     },
     close() {
       open = null
@@ -183,6 +193,7 @@ export function createHistoryCard(screen) {
       if (hit.id === 'force') open.onForce(hit.chapter)
       if (hit.id === 'karma') open.onKarma(hit.delta)
       if (hit.id === 'paper') open.onPaper(hit.paper)
+      if (hit.id === 'prologue') open.onPrologue()
       if (hit.id === 'page') (open.page = Math.min(4, Math.max(1, open.page + hit.delta))), (open.scroll = 0)
     },
     draw(ctx) {
