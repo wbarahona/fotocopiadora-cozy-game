@@ -2,7 +2,9 @@
 // (randomName in data/dialogue.js skips any name with one of these words).
 // look: a placeholder built from the character layers until the user's art arrives.
 export const RESERVED_NAMES = ['Kevin', 'Marta', 'Rigoberto', 'Nando', 'Fernando', 'Brayan', 'Wilfredo', 'Tita', 'Estelita', 'Lupe']
-export const isReserved = (name) => RESERVED_NAMES.some((r) => name.split(/\s+/).includes(r))
+// Whole names that are taken too (a plain "Lidia" is fine, tía Lidia is "Doña Lidia").
+const RESERVED_FULL = ['Doña Lidia']
+export const isReserved = (name) => RESERVED_FULL.includes(name) || RESERVED_NAMES.some((r) => name.split(/\s+/).includes(r))
 
 export const CHARACTERS = {
   kevin: {

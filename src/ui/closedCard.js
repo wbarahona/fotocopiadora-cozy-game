@@ -11,9 +11,10 @@ export function createClosedCard(screen) {
       return shown !== null
     },
     // earned: the day's earnings, not counting machines bought (equipment, shown apart).
-    // date: the story's date ("9 de febrero"), or null after the year.
-    show(day, earned, loan = null, equipment = 0, date = null) {
-      shown = { day, earned, loan, equipment, date }
+    // date: the story's date ("9 de febrero"), or null after the year. gifts: lines for money
+    // that came in but isn't earnings ("Remesa de tía Lidia: +L1000").
+    show(day, earned, loan = null, equipment = 0, date = null, gifts = []) {
+      shown = { day, earned, loan, equipment, date, gifts }
     },
     hide() {
       shown = null
@@ -29,7 +30,7 @@ export function createClosedCard(screen) {
       // The loan: the installment taken off the day, what's left, and what's still owed.
       const owed = loan?.done ? ['¡Préstamo pagado!', 'v', true] : [`Falta pagar al banco: L${loan?.owed}`, 'g']
       const lempiras = (n) => (n < 0 ? `-L${-n}` : `L${n}`)
-      const gear = shown.equipment ? [[`En equipo: ${lempiras(-shown.equipment)}`, 'K']] : []
+      const gear = [...shown.gifts.map((g) => [g, 'v']), ...(shown.equipment ? [[`En equipo: ${lempiras(-shown.equipment)}`, 'K']] : [])]
       const lines = !loan
         ? gear
         : loan.paid

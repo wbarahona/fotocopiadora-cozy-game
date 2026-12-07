@@ -1,0 +1,12 @@
+{
+  "out": "src/art/portraits/dona-lidia.js",
+  "palette": "DONA_LIDIA_PALETTE",
+  "sprites": {
+    "donaLidia": [
+      0,
+      0,
+      128,
+      128
+    ]
+  }
+}
