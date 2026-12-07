@@ -25,7 +25,7 @@ export const mailmanLook = () => ({
 
 const WAIT_LINES = ['Aquí espero, no se preocupe.', 'Tranquilo, aquí espero.', 'Sin prisa, aquí estoy.']
 
-// entrance: the door tile. say(man, text, seconds). onArrive(): at his spot. onGone(): out the door.
+// entrance: the door tile. say(man, text, seconds). onArrive(man): at the glass cases. onGone(): out the door.
 // placed: already at his spot (a loaded save).
 export function createMailman({ world, entrance, say, onArrive, onGone, placed = false }) {
   const man = createCharacter({ look: mailmanLook(), ...(placed ? MAIL_SPOT : entrance), facing: 'up', world })
@@ -36,22 +36,25 @@ export function createMailman({ world, entrance, say, onArrive, onGone, placed =
   let retry = 0
   const characterUpdate = man.update
 
-  const atSpot = () => man.tile.x === MAIL_SPOT.x && man.tile.y === MAIL_SPOT.y
+  const atCounter = () => man.tile.y === MAIL_SPOT.y
   function arrive() {
     man.face('up')
     man.state = 'waiting'
     man.waiting = true
-    onArrive?.()
+    onArrive?.(man)
   }
 
   man.update = (dt) => {
     if (man.state === 'gone') return
     characterUpdate(dt)
-    if (man.state === 'entering' && !man.busy && (retry -= dt) <= 0) {
-      // His spot may be taken by a customer: stand as close as he can and try again.
-      retry = 1
-      if (atSpot()) arrive()
-      else man.goTo([MAIL_SPOT])
+    if (man.state === 'entering' && !man.busy) {
+      // At the glass cases (his spot, or beside it if a customer has it): he waits there.
+      // Not there yet (stuck behind someone): as close as he can, and try again.
+      if (atCounter()) arrive()
+      else if ((retry -= dt) <= 0) {
+        retry = 1
+        man.goTo([MAIL_SPOT])
+      }
     } else if (man.state === 'waiting' && (nagIn -= dt) <= 0) {
       nagIn = 35 + Math.random() * 25
       say(man, WAIT_LINES[Math.floor(Math.random() * WAIT_LINES.length)], 2.5)
