@@ -19,7 +19,7 @@ import { createHistoryCard } from './ui/historyCard.js'
 import { createNewspaperCard } from './ui/newspaperCard.js'
 import { createPrologueCard } from './ui/prologueCard.js'
 import { createLetterCard } from './ui/letterCard.js'
-import { createMailman } from './entities/mailman.js'
+import { createMailman, MAIL_SPOT } from './entities/mailman.js'
 import { LETTERS, LETTER, letterText } from './data/story/letters.js'
 import { eventOn, THEME_CHANCE, PAPERS, PAPER, endingPaper } from './data/story/events.js'
 import { createStory } from './world/story.js'
@@ -1309,7 +1309,13 @@ export function createGame(screen, input, options = {}) {
       entrance: SHOP.entrance,
       placed,
       say: (c, text, seconds) => c.say(text, seconds),
-      onArrive: () => mailman.say(toClerk({ m: '¡Correo! Carta para el dueño.', f: '¡Correo! Carta para la dueña.' }), 3),
+      onArrive: (man) => {
+        // Tapped while he walked in and the clerk is still waiting across the counter: hand it over.
+        const spot = man.called
+        man.called = null
+        if (spot && !clerk.busy && clerk.tile.x === spot.x && clerk.tile.y === spot.y) return helpMailman(man)
+        man.say(toClerk({ m: '¡Correo! Carta para el dueño.', f: '¡Correo! Carta para la dueña.' }), 3)
+      },
       onGone: (man) => {
         characters.splice(characters.indexOf(man), 1)
         mailman = null
@@ -1325,12 +1331,14 @@ export function createGame(screen, input, options = {}) {
     mailAt = null
     spawnMailman(letter)
   }
-  // Tapped: the clerk goes across the counter from him, gets the envelope and reads it.
+  // Tapped: the clerk goes across the counter from him, gets the envelope and reads it. Tapped
+  // while he's still walking in: across from his spot, and it opens as soon as he gets there.
   function helpMailman(man) {
-    if (man.state !== 'waiting' || transaction) return
-    marker.show(man.tile.x, man.tile.y)
-    const spots = counterSpotsNear(man.tile.x)
-    if (spots.length) clerk.goTo([spots[0]], () => readMail(man))
+    if (!['entering', 'waiting'].includes(man.state) || transaction) return
+    const x = man.state === 'waiting' ? man.tile.x : MAIL_SPOT.x
+    marker.show(x, man.state === 'waiting' ? man.tile.y : MAIL_SPOT.y)
+    const spots = counterSpotsNear(x)
+    if (spots.length) clerk.goTo([spots[0]], (spot) => (man.state === 'waiting' ? readMail(man) : (man.called = spot)))
   }
   function readMail(man) {
     const letter = LETTER[story.flags.mail]
@@ -1380,7 +1388,7 @@ export function createGame(screen, input, options = {}) {
     items.sort((a, b) => b.y - a.y || b.i - a.i) // front first
     for (const it of items) {
       if (it.c) {
-        if ((it.c.waiting || it.c.state === 'ticket' || it.c.state === 'toPay') && it.c.hitTest(wx, wy)) return it
+        if ((it.c.waiting || it.c.state === 'ticket' || (it.c.mail && it.c.state === 'entering') || it.c.state === 'toPay') && it.c.hitTest(wx, wy)) return it
         continue
       }
       if (!it.o.interactable) continue
@@ -1499,14 +1507,14 @@ export function createGame(screen, input, options = {}) {
   function scheduleNeeds() {
     thirstAt = [10 + Math.random() * 1.5]
     if (Math.random() < 0.6) thirstAt.push(15.5 + Math.random())
-    hungerAt = [13.5 + Math.random()]
-    if (Math.random() < 0.5) hungerAt.push(17.5 + Math.random() * 0.75)
+    hungerAt = [13.5 + Math.random()] // once a day: after eating he's fine till closing
     thirstAt = thirstAt.filter((h) => h > clock.hours)
     hungerAt = hungerAt.filter((h) => h > clock.hours)
   }
   scheduleNeeds()
   if (saved?.hungry) {
     hungry = true
+    hungerAt = [] // today's hunger already came
     clerk.setEmote('hungry')
   }
 
@@ -2195,9 +2203,10 @@ export function createGame(screen, input, options = {}) {
     newspaper.update(dt)
     prologue.update(dt)
     bodega.update(dt)
-    // Ordering supplies, arranging the bodega, the menu or a question stop time:
-    // clock, customers and deliveries wait.
-    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible || loansCard.visible || historyCard.visible || newspaper.visible || prologue.visible || letterCard.visible) return
+    choiceCard.update(dt)
+    // Ordering supplies, arranging the bodega, the menu, a question or a regular's decision stop
+    // time: clock, customers and deliveries wait.
+    if (choiceCard.visible || supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible || loansCard.visible || historyCard.visible || newspaper.visible || prologue.visible || letterCard.visible) return
     // Eating: the whole shop waits (the clock too).
     if (lunch && view === 'shop') return updateLunch(dt)
     if (test?.on) return updateTest(dt)
@@ -2256,7 +2265,6 @@ export function createGame(screen, input, options = {}) {
     marker.update(dt)
     if (marker.tile && !clerk.busy) marker.hide()
     card.update(dt)
-    choiceCard.update(dt)
     minigame?.update(dt)
   }
 

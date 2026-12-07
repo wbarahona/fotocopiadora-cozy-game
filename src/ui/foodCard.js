@@ -20,7 +20,6 @@ export function createFoodCard(screen) {
 
   const total = () => MENU.reduce((sum, m) => sum + (qty[m.id] ?? 0) * m.price, 0)
   const count = () => Object.values(qty).reduce((a, b) => a + b, 0)
-  const hasFood = () => MENU.some((m) => !m.drink && qty[m.id])
   const close = (then) => {
     closing = then
   }
@@ -52,7 +51,7 @@ export function createFoodCard(screen) {
         sfx('tap')
       }
       if (hit.kind === 'order') {
-        if (!hasFood()) return nope(null)
+        if (!count()) return nope(null)
         const order = MENU.filter((m) => qty[m.id]).map((m) => ({ id: m.id, n: qty[m.id] }))
         const sum = total()
         const { onOrder } = open
@@ -123,7 +122,7 @@ export function createFoodCard(screen) {
       const order = buttonRect(orderLabel, 0, by, 80)
       order.x = x + w - 6 - order.w + (shake && shake.id === null ? Math.round(Math.sin(shake.t * 60) * 2) : 0)
       button(ctx, cancel, 'r')
-      button(ctx, order, hasFood() ? 'v' : 'g')
+      button(ctx, order, count() ? 'v' : 'g')
       hits.push({ rect: cancel, kind: 'cancel' }, { rect: order, kind: 'order' })
     },
   }
