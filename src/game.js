@@ -1507,14 +1507,14 @@ export function createGame(screen, input, options = {}) {
   function scheduleNeeds() {
     thirstAt = [10 + Math.random() * 1.5]
     if (Math.random() < 0.6) thirstAt.push(15.5 + Math.random())
-    hungerAt = [13.5 + Math.random()]
-    if (Math.random() < 0.5) hungerAt.push(17.5 + Math.random() * 0.75)
+    hungerAt = [13.5 + Math.random()] // once a day: after eating he's fine till closing
     thirstAt = thirstAt.filter((h) => h > clock.hours)
     hungerAt = hungerAt.filter((h) => h > clock.hours)
   }
   scheduleNeeds()
   if (saved?.hungry) {
     hungry = true
+    hungerAt = [] // today's hunger already came
     clerk.setEmote('hungry')
   }
 
