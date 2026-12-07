@@ -2203,9 +2203,10 @@ export function createGame(screen, input, options = {}) {
     newspaper.update(dt)
     prologue.update(dt)
     bodega.update(dt)
-    // Ordering supplies, arranging the bodega, the menu or a question stop time:
-    // clock, customers and deliveries wait.
-    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible || loansCard.visible || historyCard.visible || newspaper.visible || prologue.visible || letterCard.visible) return
+    choiceCard.update(dt)
+    // Ordering supplies, arranging the bodega, the menu, a question or a regular's decision stop
+    // time: clock, customers and deliveries wait.
+    if (choiceCard.visible || supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible || loansCard.visible || historyCard.visible || newspaper.visible || prologue.visible || letterCard.visible) return
     // Eating: the whole shop waits (the clock too).
     if (lunch && view === 'shop') return updateLunch(dt)
     if (test?.on) return updateTest(dt)
@@ -2264,7 +2265,6 @@ export function createGame(screen, input, options = {}) {
     marker.update(dt)
     if (marker.tile && !clerk.busy) marker.hide()
     card.update(dt)
-    choiceCard.update(dt)
     minigame?.update(dt)
   }
 
