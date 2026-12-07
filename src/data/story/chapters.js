@@ -331,7 +331,7 @@ export const REACTIONS = {
   },
   'marta-cobro': {
     gracias: { clerk: '¡Gracias, doña Marta! Así da gusto.', them: '¡Para eso estamos, mi amor!' },
-    perdonar: { clerk: 'No se preocupe, doña Marta. Olvídese de eso.', them: '¡Ay, Dios se lo pague! Le voy a mandar clientes.' },
+    perdonar: { clerk: 'No se preocupe, doña Marta. Olvídese de eso.', them: '¡Ay, qué buena gente es usted! Le voy a mandar clientes.' },
     cobrar: { clerk: 'Disculpe, doña Marta, pero cuentas claras.', them: 'Ay... bueno, aquí está. Qué delicadeza.' },
   },
   'lic-partida': {

@@ -13,6 +13,7 @@ import { nandoRich, NANDO_RICH_PALETTE } from './nando-rich.js'
 import { brayan, BRAYAN_PALETTE } from './brayan.js'
 import { donaTita, DONA_TITA_PALETTE } from './dona-tita.js'
 import { estelita, ESTELITA_PALETTE } from './estelita.js'
+import { donaLidia, DONA_LIDIA_PALETTE } from './dona-lidia.js'
 
 export const PORTRAIT_SIZE = 128
 const PORTRAITS = {
@@ -25,6 +26,7 @@ const PORTRAITS = {
   brayan: [brayan, BRAYAN_PALETTE],
   donaTita: [donaTita, DONA_TITA_PALETTE],
   estelita: [estelita, ESTELITA_PALETTE],
+  donaLidia: [donaLidia, DONA_LIDIA_PALETTE],
 }
 const canvasOf = (id) => PORTRAITS[id] && spriteCanvas(...PORTRAITS[id])
 
@@ -38,10 +40,12 @@ export function drawPortrait(ctx, id, x, y) {
 
 // The face, a 64×64 crop around it shown at `size` (32: half), over the street.
 const FACE = { x: 32, y: 6, w: 64, h: 64 }
+const FACES = { donaLidia: { ...FACE, y: 22 } } // her face sits lower in the picture
 export function drawFace(ctx, id, x, y, size = 32) {
+  const f = FACES[id] ?? FACE
   fill(ctx, x - 1, y - 1, size + 2, size + 2, 'k')
   ctx.imageSmoothingEnabled = false
-  ctx.drawImage(spriteCanvas(fondo, FONDO_PALETTE), FACE.x, FACE.y, FACE.w, FACE.h, x, y, size, size)
+  ctx.drawImage(spriteCanvas(fondo, FONDO_PALETTE), f.x, f.y, f.w, f.h, x, y, size, size)
   const c = canvasOf(id)
-  if (c) ctx.drawImage(c, FACE.x, FACE.y, FACE.w, FACE.h, x, y, size, size)
+  if (c) ctx.drawImage(c, f.x, f.y, f.w, f.h, x, y, size, size)
 }

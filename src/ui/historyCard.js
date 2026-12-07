@@ -1,5 +1,6 @@
 // ☰ → Historia: the year and the shop's numbers ("El año") and the chapters lived ("Capítulos").
 // Time stops while it's open. The karma is never shown (except in test mode, to try things).
+import { LETTERS } from '../data/story/letters.js'
 import { panel, fill, button, buttonRect, contains, drawText, textWidth } from './draw.js'
 import { wrapText } from '../engine/text.js'
 import { sfx } from '../audio/audio.js'
@@ -75,6 +76,16 @@ export function createHistoryCard(screen) {
     const startHits = hits.length
     const y0 = y
     y -= open.scroll
+    // The first page starts with the Prólogo: how the clerk got the shop (watch it again).
+    if (page === 1) {
+      drawText(ctx, 'Prólogo', x + 6, y + 2, 'B', { bold: true })
+      const b = buttonRect('Ver', 0, y, 0, 4, false)
+      b.x = x + w - b.w - 6
+      button(ctx, b, 'K')
+      hits.push({ rect: b, id: 'prologue' })
+      drawText(ctx, 'La carta de tía Lidia (enero)', x + 6, y + 13, 'k')
+      y += 28
+    }
     for (const ch of CHAPTERS.filter((c) => c.trimester === page && d.story.done[c.id] !== 'skip')) {
       const choice = d.story.done[ch.id]
       const lived = Boolean(choice)
@@ -104,6 +115,28 @@ export function createHistoryCard(screen) {
         y = Math.max(y, top + 35)
       }
       y += 4
+    }
+    // Tía Lidia's letters that came this trimester (the year's last one on the fourth page).
+    const got = d.story.flags.letters ?? {}
+    const letters = LETTERS.filter((l) => Math.min(4, Math.ceil(l.day / 20)) === page && (l.id in got || d.testing))
+    if (letters.length) {
+      y += 2
+      drawText(ctx, 'Cartas de tía Lidia', x + 6, y, 'K', { bold: true })
+      y += 12
+      for (const l of letters) {
+        drawText(ctx, l.title, x + 6, y + 2, l.id in got ? 'k' : 'g')
+        const b = buttonRect(l.id in got ? 'Leer' : 'Traer', 0, y, 0, 4, false)
+        b.x = x + w - b.w - 6
+        button(ctx, b, l.id in got ? 'K' : 'r')
+        hits.push({ rect: b, id: l.id in got ? 'letter' : 'forceLetter', letter: l.id })
+        if (d.testing && l.id in got) {
+          const t = buttonRect('Traer', 0, y, 0, 4, false)
+          t.x = b.x - t.w - 3
+          button(ctx, t, 'r')
+          hits.push({ rect: t, id: 'forceLetter', letter: l.id })
+        }
+        y += 16
+      }
     }
     // This trimester's front pages (and the year's last one, on the fourth page).
     const seen = d.story.flags.papers ?? []
@@ -151,9 +184,9 @@ export function createHistoryCard(screen) {
     get hits() {
       return hits
     },
-    open(data, { onForce = () => {}, onKarma = () => {}, onPaper = () => {} } = {}) {
+    open(data, { onForce = () => {}, onKarma = () => {}, onPaper = () => {}, onPrologue = () => {}, onLetter = () => {}, onForceLetter = () => {} } = {}) {
       const day = data().story.day
-      open = { tab: 'year', page: Math.min(4, Math.max(1, Math.ceil(Math.min(day, STORY_DAYS) / 20))), scroll: 0, maxScroll: 0, drag: null, data, onForce, onKarma, onPaper }
+      open = { tab: 'year', page: Math.min(4, Math.max(1, Math.ceil(Math.min(day, STORY_DAYS) / 20))), scroll: 0, maxScroll: 0, drag: null, data, onForce, onKarma, onPaper, onPrologue, onLetter, onForceLetter }
     },
     close() {
       open = null
@@ -183,6 +216,9 @@ export function createHistoryCard(screen) {
       if (hit.id === 'force') open.onForce(hit.chapter)
       if (hit.id === 'karma') open.onKarma(hit.delta)
       if (hit.id === 'paper') open.onPaper(hit.paper)
+      if (hit.id === 'prologue') open.onPrologue()
+      if (hit.id === 'letter') open.onLetter(hit.letter)
+      if (hit.id === 'forceLetter') open.onForceLetter(hit.letter)
       if (hit.id === 'page') (open.page = Math.min(4, Math.max(1, open.page + hit.delta))), (open.scroll = 0)
     },
     draw(ctx) {

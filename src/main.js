@@ -33,6 +33,10 @@ for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'])
 await loadFont()
 const { createGame } = await import('./game.js')
 const { createSplash } = await import('./ui/splash.js')
+const { createPrologueCard } = await import('./ui/prologueCard.js')
+const { clearButtons } = await import('./ui/draw.js')
+const { setClerkGender } = await import('./entities/clerk.js')
+const { finalName } = await import('./shopName.js')
 
 // Two scenes: the title screen and the game. Salir goes back to the title screen.
 let scene = null
@@ -41,11 +45,29 @@ function showSplash() {
     onContinue: () => startGame(loadSave()),
     onNew: (setup) => {
       clearSave()
-      startGame(null, setup)
+      showPrologue(setup)
     },
   })
 }
-// setup: what the new game screen chose ({ shopName }).
+// A new game: first the Prólogo (why the clerk has the shop), then day one.
+function showPrologue(setup) {
+  setClerkGender(setup.clerkGender)
+  const card = createPrologueCard(screen)
+  card.show(finalName(setup.shopName), () => startGame(null, setup))
+  scene = {
+    update(dt) {
+      getAudio()?.music('intro')
+      for (const e of input.consumeEvents()) card.pointer(e)
+      card.update(dt)
+    },
+    render() {
+      clearButtons()
+      card.draw(screen.ctx)
+    },
+    inspect: () => ({ view: 'prólogo', clock: { day: 0, hours: 0 }, prologue: card }),
+  }
+}
+// setup: what the new game screen chose ({ shopName, clerkGender }).
 function startGame(save, setup = {}) {
   scene = createGame(screen, input, { clock: readDevParams(), save, onExit: showSplash, ...setup })
 }

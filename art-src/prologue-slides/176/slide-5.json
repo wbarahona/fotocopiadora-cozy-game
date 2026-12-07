@@ -1,0 +1,12 @@
+{
+  "out": "src/art/prologue/slide-5.js",
+  "palette": "SLIDE5_PALETTE",
+  "sprites": {
+    "slide5": [
+      0,
+      0,
+      176,
+      132
+    ]
+  }
+}

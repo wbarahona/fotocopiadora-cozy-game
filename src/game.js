@@ -17,6 +17,10 @@ import { createLoansCard } from './ui/loansCard.js'
 import { createChoiceCard } from './ui/choiceCard.js'
 import { createHistoryCard } from './ui/historyCard.js'
 import { createNewspaperCard } from './ui/newspaperCard.js'
+import { createPrologueCard } from './ui/prologueCard.js'
+import { createLetterCard } from './ui/letterCard.js'
+import { createMailman } from './entities/mailman.js'
+import { LETTERS, LETTER, letterText } from './data/story/letters.js'
 import { eventOn, THEME_CHANCE, PAPERS, PAPER, endingPaper } from './data/story/events.js'
 import { createStory } from './world/story.js'
 import { CHAPTER, REACTIONS } from './data/story/chapters.js'
@@ -141,6 +145,8 @@ export function createGame(screen, input, options = {}) {
   const choiceCard = createChoiceCard(screen) // a story decision
   const historyCard = createHistoryCard(screen) // ☰ → Historia
   const newspaper = createNewspaperCard(screen) // El Heráldico
+  const prologue = createPrologueCard(screen) // the Prólogo again, from ☰ → Historia
+  const letterCard = createLetterCard(screen) // tía Lidia's letters
   // A trimester's front page, the first time its day comes (now, or when the day opens).
   function checkPaper() {
     const seen = (story.flags.papers ??= [])
@@ -918,6 +924,8 @@ export function createGame(screen, input, options = {}) {
     scheduleNeeds()
     customerTimer = firstGap()
     if (shop.loan?.late >= CALL_DAYS) later(1.5, () => clerk.say(randomLine(BANK_CALL), 4)) // the bank called
+    remittance = 0
+    scheduleMail()
     if (storyEvent()?.id === 'semanaSanta') later(2.5, () => clerk.say('Semana Santa... qué calmado está todo. Y doña Tita cerró.', 4))
     checkPaper()
   }
@@ -1273,13 +1281,93 @@ export function createGame(screen, input, options = {}) {
     speech.forget(customer) // tapped: their turn to talk ends
     const { x, y } = customer.tile
     marker.show(x, y)
-    // Clerk side of the display cases, closest to the customer first.
-    const spots = counters
+    const spots = counterSpotsNear(x) // across the counter from them
+    if (spots.length) clerk.goTo([spots[0]], () => onHelp(clerk, customer))
+  }
+
+  // ---- Tía Lidia's letters: the cartero --------------------------------------------
+  // On a letter's day (from it on, if it was missed) he comes between 9 and 11 a. m., waits at
+  // his spot as long as it takes and hands the letter over. story.flags.letters: id → the fame it
+  // arrived with (so it reads the same later); story.flags.mail: the one he's waiting with.
+  let mailman = null
+  let mailAt = null // game hour he comes in today, or null
+  let forcedLetter = null // test mode: this letter comes next
+  let remittance = 0 // lempiras from tía Lidia today (on the Cerrado card)
+  const MAIL_LATEST = 11.5 // he doesn't start his round later than this
+  const received = () => (story.flags.letters ??= {})
+  const letterDue = () => (forcedLetter ? LETTER[forcedLetter] : LETTERS.find((l) => story.day >= l.day && !(l.id in received())))
+  // He only comes in the morning: if it's already past, tomorrow.
+  function scheduleMail() {
+    mailAt = forcedLetter ? clock.hours : letterDue() && clock.hours < MAIL_LATEST ? Math.max(clock.hours, 9 + Math.random() * 2) : null
+  }
+  function spawnMailman(letter, placed = false) {
+    if (!placed) sfx('bell')
+    story.flags.mail = letter.id
+    if (forcedLetter === letter.id) forcedLetter = null
+    mailman = createMailman({
+      world,
+      entrance: SHOP.entrance,
+      placed,
+      say: (c, text, seconds) => c.say(text, seconds),
+      onArrive: () => mailman.say(toClerk({ m: '¡Correo! Carta para el dueño.', f: '¡Correo! Carta para la dueña.' }), 3),
+      onGone: (man) => {
+        characters.splice(characters.indexOf(man), 1)
+        mailman = null
+      },
+    })
+    characters.push(mailman)
+  }
+  function updateMail() {
+    if (mailman || mailAt === null || clock.hours < mailAt) return
+    const letter = letterDue()
+    if (!letter) return (mailAt = null)
+    if (characters.some((c) => c.occupies(SHOP.entrance.x, SHOP.entrance.y))) return // the doorway's busy
+    mailAt = null
+    spawnMailman(letter)
+  }
+  // Tapped: the clerk goes across the counter from him, gets the envelope and reads it.
+  function helpMailman(man) {
+    if (man.state !== 'waiting' || transaction) return
+    marker.show(man.tile.x, man.tile.y)
+    const spots = counterSpotsNear(man.tile.x)
+    if (spots.length) clerk.goTo([spots[0]], () => readMail(man))
+  }
+  function readMail(man) {
+    const letter = LETTER[story.flags.mail]
+    if (!letter || man.state !== 'waiting') return
+    man.state = 'attended'
+    man.waiting = false
+    clerk.face('down')
+    received()[letter.id] = karmaTier()
+    delete story.flags.mail
+    showLetter(letter.id, () => {
+      if (letter.gift) {
+        shop.money += letter.gift
+        moneyAtOpen += letter.gift // a gift isn't the day's earnings
+        remittance += letter.gift
+        hud.gain(letter.gift)
+        sfx('coin')
+      }
+      clerk.say(letter.gift ? '¡Gracias, tía!' : '¡Gracias!', 2)
+      later(0.8, () => {
+        man.say('¡Que le vaya bien!', 2)
+        man.leave()
+      })
+    })
+  }
+  // A letter on the card, as it read when it arrived.
+  function showLetter(id, onClose) {
+    const letter = LETTER[id]
+    const paragraphs = letterText(letter, story.ctx(), { shop: shop.name, gender: clerkGender(), tier: received()[id] })
+    letterCard.show({ title: letter.title, paragraphs, gift: letter.gift ?? 0 }, onClose)
+  }
+
+  // The clerk's side of the display cases, closest to column x first.
+  const counterSpotsNear = (x) =>
+    counters
       .flatMap((c) => room.accessTiles({ ...c, use: ['up'] }))
       .filter((t) => !world.isBlocked(t.x, t.y, clerk))
       .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))
-    if (spots.length) clerk.goTo([spots[0]], () => onHelp(clerk, customer))
-  }
 
   const onFootprint = (o, tx, ty) => tx >= o.x && tx < o.x + o.w && ty >= o.y && ty < o.y + o.h
 
@@ -1328,6 +1416,7 @@ export function createGame(screen, input, options = {}) {
       hit.c.state = 'served'
       return later(1, () => hit.c.leave())
     }
+    if (hit?.c?.mail) return test?.on ? undefined : helpMailman(hit.c)
     if (hit?.c) return test?.on ? undefined : helpCustomer(hit.c) // frozen in test mode
     if (!room.inBounds(tx, ty)) return
     marker.show(tx, ty)
@@ -1544,7 +1633,13 @@ export function createGame(screen, input, options = {}) {
     if (!hungry && !test?.on) return hud.toast('Todavía no tengo hambre.')
     if (storyEvent()?.titaClosed) return hud.toast('Baleadas Tita: cerrado por Semana Santa.')
     if (customers().some((c) => c.state !== 'leaving')) return hud.toast('Hay clientes esperando.')
+    if (mailman) return hud.toast('Primero atienda al cartero.')
     if (signTrip) return hud.toast('Primero el rótulo.')
+    // Whoever was already on their way out (served or turned down) is gone by the time he's back.
+    for (const c of customers().filter((c) => c.state === 'leaving')) {
+      if (c.friend && characters.includes(c.friend)) characters.splice(characters.indexOf(c.friend), 1)
+      removeCustomer(c)
+    }
     chore = null
     returnMop()
     marker.hide()
@@ -1738,7 +1833,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !lunch && !settingsCard.visible && !loansCard.visible && !historyCard.visible && !choiceCard.visible && !newspaper.visible && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
+  const canSwitchView = () => !lunch && !settingsCard.visible && !loansCard.visible && !historyCard.visible && !choiceCard.visible && !newspaper.visible && !prologue.visible && !letterCard.visible && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
 
   // ---- Test mode (dev only, press T): see dev/testMode.js ---------------------------
   // T freezes the shop and T again goes on exactly where it was.
@@ -1780,6 +1875,7 @@ export function createGame(screen, input, options = {}) {
       for (const [m, days] of real.days) m.days = days
       menu.close()
       if (cardPayment && !minigame) clerk.goTo(room.accessTiles(caja), () => onInteract(clerk, caja))
+      if (forcedLetter && !mailman) mailAt = clock.hours // "Traer": the cartero comes now
       hud.toast('Fin de la prueba')
     }
   }
@@ -1928,6 +2024,8 @@ export function createGame(screen, input, options = {}) {
       return
     }
     if (loansCard.visible) return loansCard.pointer(e)
+    if (prologue.visible) return prologue.pointer(e)
+    if (letterCard.visible) return letterCard.pointer(e)
     if (newspaper.visible) return newspaper.pointer(e)
     if (historyCard.visible) return historyCard.pointer(e)
     if (choiceCard.visible && view === 'shop') {
@@ -2095,10 +2193,11 @@ export function createGame(screen, input, options = {}) {
     settingsCard.update(dt)
     loansCard.update(dt)
     newspaper.update(dt)
+    prologue.update(dt)
     bodega.update(dt)
     // Ordering supplies, arranging the bodega, the menu or a question stop time:
     // clock, customers and deliveries wait.
-    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible || loansCard.visible || historyCard.visible || newspaper.visible) return
+    if (supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible || loansCard.visible || historyCard.visible || newspaper.visible || prologue.visible || letterCard.visible) return
     // Eating: the whole shop waits (the clock too).
     if (lunch && view === 'shop') return updateLunch(dt)
     if (test?.on) return updateTest(dt)
@@ -2110,6 +2209,12 @@ export function createGame(screen, input, options = {}) {
     }
 
     clock.update(dt)
+    updateMail()
+    // Closing with the cartero still waiting: the clerk remembers him (once).
+    if (clock.over && mailman?.state === 'waiting' && !mailman.nagged) {
+      mailman.nagged = true
+      clerk.say('Falta el cartero...', 3)
+    }
     // Customers keep coming: up to the hour's limit at once, and only while nobody else is still
     // waiting to be attended (the others are being served).
     const doorFree = !characters.some((c) => c.occupies(SHOP.entrance.x, SHOP.entrance.y))
@@ -2129,7 +2234,7 @@ export function createGame(screen, input, options = {}) {
       shop.history = [...shop.history, earned + equipment].slice(-HISTORY_DAYS) // buying machines isn't earning less
       shop.stats.earned += earned + equipment
       if (!shop.stats.best || earned + equipment > shop.stats.best.amount) shop.stats.best = { day: clock.day, amount: earned + equipment }
-      closedCard.show(clock.day, earned + equipment, payInstallment(shop), equipment, yearDone(story.day) ? null : `${dateOf(story.day).day} de ${dateOf(story.day).month}`) // the loan's installment comes out by itself
+      closedCard.show(clock.day, earned + equipment, payInstallment(shop), equipment, yearDone(story.day) ? null : `${dateOf(story.day).day} de ${dateOf(story.day).month}`, remittance ? [`Remesa de tía Lidia: +L${remittance}`] : []) // the loan's installment comes out by itself
       save() // autosave between days
     }
     runTimers(timers, dt)
@@ -2380,6 +2485,8 @@ export function createGame(screen, input, options = {}) {
     loansCard.draw(ctx)
     historyCard.draw(ctx)
     newspaper.draw(ctx)
+    prologue.draw(ctx)
+    letterCard.draw(ctx)
     closedCard.draw(ctx)
     confirm.draw(ctx)
     test?.drawPicker(ctx)
@@ -2393,7 +2500,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ guideTargets, ciber, consolas, room, world, test, pick: (x, y) => pickAt(x, y), recarga: () => recarga, chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, loansCard, historyCard, choiceCard, newspaper, story, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ guideTargets, ciber, consolas, room, world, test, pick: (x, y) => pickAt(x, y), recarga: () => recarga, chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, loansCard, historyCard, choiceCard, newspaper, prologue, letterCard, mail: () => ({ mailman, mailAt, due: letterDue() }), story, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -2657,7 +2764,7 @@ export function createGame(screen, input, options = {}) {
     if (choice === 'historia')
       historyCard.open(
         () => ({ story, stats: shop.stats, today: { customers: customersToday, earned: shop.money + cashInHand - moneyAtOpen + equipment }, testing: Boolean(test?.on), karma: getKarma() }),
-        { onForce: (id) => (story.force(id), hud.toast('Llega al salir de la prueba (T)')), onKarma: (d) => addKarma(d), onPaper: (id) => (historyCard.close(), newspaper.show(paperById(id), () => onMenu('historia'))) },
+        { onForce: (id) => (story.force(id), hud.toast('Llega al salir de la prueba (T)')), onKarma: (d) => addKarma(d), onPaper: (id) => (historyCard.close(), newspaper.show(paperById(id), () => onMenu('historia'))), onPrologue: () => (historyCard.close(), prologue.show(shop.name, () => onMenu('historia'))), onLetter: (id) => (historyCard.close(), showLetter(id, () => onMenu('historia'))), onForceLetter: (id) => ((forcedLetter = id), (mailAt = null), hud.toast('Llega al salir de la prueba (T)')) },
       )
     if (choice === 'ajustes') settingsCard.open(shop.name, rename, clerkGender(), regender)
     if (choice === 'salvar') hud.toast(save() ? 'Partida guardada' : 'No se pudo guardar')
@@ -2673,6 +2780,9 @@ export function createGame(screen, input, options = {}) {
   }
 
   checkPaper() // El Heráldico, if today brings one (a new game: the first trimester's)
+  // The cartero: waiting at his spot in a loaded save, or coming later today.
+  if (story.flags.mail && LETTER[story.flags.mail]) spawnMailman(LETTER[story.flags.mail], true)
+  else scheduleMail()
 
   return { update, render, inspect }
 }
