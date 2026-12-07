@@ -1,4 +1,5 @@
-// ☰ → Historia: the year and the shop's numbers ("El año") and the chapters lived ("Capítulos").
+// ☰ → Historia: the year and the shop's numbers ("El año"), the chapters lived ("Capítulos") and
+// tía Lidia's letters ("Cartas").
 // Time stops while it's open. The karma is never shown (except in test mode, to try things).
 import { LETTERS } from '../data/story/letters.js'
 import { panel, fill, button, buttonRect, contains, drawText, textWidth } from './draw.js'
@@ -116,28 +117,6 @@ export function createHistoryCard(screen) {
       }
       y += 4
     }
-    // Tía Lidia's letters that came this trimester (the year's last one on the fourth page).
-    const got = d.story.flags.letters ?? {}
-    const letters = LETTERS.filter((l) => Math.min(4, Math.ceil(l.day / 20)) === page && (l.id in got || d.testing))
-    if (letters.length) {
-      y += 2
-      drawText(ctx, 'Cartas de tía Lidia', x + 6, y, 'K', { bold: true })
-      y += 12
-      for (const l of letters) {
-        drawText(ctx, l.title, x + 6, y + 2, l.id in got ? 'k' : 'g')
-        const b = buttonRect(l.id in got ? 'Leer' : 'Traer', 0, y, 0, 4, false)
-        b.x = x + w - b.w - 6
-        button(ctx, b, l.id in got ? 'K' : 'r')
-        hits.push({ rect: b, id: l.id in got ? 'letter' : 'forceLetter', letter: l.id })
-        if (d.testing && l.id in got) {
-          const t = buttonRect('Traer', 0, y, 0, 4, false)
-          t.x = b.x - t.w - 3
-          button(ctx, t, 'r')
-          hits.push({ rect: t, id: 'forceLetter', letter: l.id })
-        }
-        y += 16
-      }
-    }
     // This trimester's front pages (and the year's last one, on the fourth page).
     const seen = d.story.flags.papers ?? []
     const papers = [...PAPERS.filter((p) => Math.ceil(p.day / 20) === page && seen.includes(p.id)), ...(page === 4 && seen.includes('final') ? [{ id: 'final', day: STORY_DAYS + 1 }] : [])]
@@ -173,6 +152,31 @@ export function createHistoryCard(screen) {
     if (open.maxScroll) {
       const bh = Math.max(12, Math.round((area.h * area.h) / (area.h + open.maxScroll)))
       fill(ctx, x + w - 3, area.y + Math.round(((area.h - bh) * open.scroll) / open.maxScroll), 2, bh, 'G')
+    }
+    return y
+  }
+
+  // Tía Lidia's letters, all four: the ones received with her face, the date and Leer; the rest
+  // as "???" with when one is expected. Test mode: Traer brings the cartero with any of them.
+  function drawLetters(ctx, x, y, w, d) {
+    const got = d.story.flags.letters ?? {}
+    for (const l of LETTERS) {
+      const has = l.id in got
+      const date = l.day > STORY_DAYS ? 'Al terminar el año' : `${dateOf(l.day).day} de ${dateOf(l.day).month}`
+      if (has) drawFace(ctx, 'donaLidia', x + 7, y + 1)
+      const tx = has ? x + 44 : x + 6
+      drawText(ctx, has ? l.title : '???', tx, y + 2, has ? 'B' : 'g', { bold: has })
+      drawText(ctx, has ? date : `Llega: ${date.toLowerCase()}`, tx, y + 14, has ? 'k' : 'g')
+      const b = buttonRect(has ? 'Leer' : 'Traer', 0, y + 23, 0, 4, false) // below the date
+      b.x = x + w - b.w - 6
+      if (has) button(ctx, b, 'K'), hits.push({ rect: b, id: 'letter', letter: l.id })
+      if (d.testing) {
+        const t = has ? { ...buttonRect('Traer', 0, y + 23, 0, 4, false) } : b
+        if (has) t.x = b.x - t.w - 3
+        button(ctx, t, 'r')
+        hits.push({ rect: t, id: 'forceLetter', letter: l.id })
+      }
+      y += 40
     }
     return y
   }
@@ -230,15 +234,16 @@ export function createHistoryCard(screen) {
       panel(ctx, x, y, w, h, 'w')
       drawText(ctx, 'Historia', x + 6, y + 5, 'B', { bold: true })
       // Tabs.
-      const tabs = [['year', 'El año'], ['chapters', 'Capítulos']]
-      const tw = Math.floor((w - 12 - 4) / 2)
+      const tabs = [['year', 'El año'], ['chapters', 'Capítulos'], ['letters', 'Cartas']]
+      const tw = Math.floor((w - 12 - 4 * (tabs.length - 1)) / tabs.length)
       tabs.forEach(([id, label], i) => {
-        const r = { ...buttonRect(label, x + 6 + i * (tw + 4), y + 18), w: tw }
+        const r = { ...buttonRect(label, x + 6 + i * (tw + 4), y + 18, 0, 6, false), w: tw } // regular weight: three fit
         button(ctx, r, open.tab === id ? 'B' : 'g')
         hits.push({ rect: r, id: 'tab', tab: id })
       })
       const top = y + 38
       if (open.tab === 'year') drawYear(ctx, x, top, w, d)
+      else if (open.tab === 'letters') drawLetters(ctx, x, top, w, d)
       else drawChapters(ctx, x, top, w, d)
       const close = buttonRect('Cerrar', x + 6, y + h - 20, w - 12)
       button(ctx, close, 'r')
