@@ -1,5 +1,6 @@
-// "Surtir": full-screen card to order supplies. Tabs: Catálogo (suppliers and their goods)
-// and Mejoras (coming soon). One supplier per order; one pending delivery at a time.
+// "Surtir": full-screen card to order supplies. Tabs: Catálogo (suppliers and their goods) and
+// Mejoras (machines, decoration, recargas). A cart per supplier, one order for all of them
+// (Comprar shows Su pedido first); one pending delivery at a time.
 import { sfx } from '../audio/audio.js'
 import { panel, fill, button, buttonRect, contains, drawText, textWidth, BUTTON_H } from './draw.js'
 import { drawSprite } from '../engine/sprite.js'
@@ -29,6 +30,7 @@ export function createSupplyCard(screen, { shop, clock }) {
   let upgradePage = 0
   let upgradeKind = 'equipo' // Mejoras: 'equipo' (machines) | 'decoracion' | 'recargas'
   let confirmBuy = null // waiting for "¿Comprar?": a machine type, or { name, price, question?, result } (a recargas phone, saldo)
+  let review = null // Comprar shows the whole order first: { page }
 
   const closed = () => clock.hours >= SUPPLIERS_CLOSE
   const pending = () => shop.delivery !== null
@@ -36,6 +38,8 @@ export function createSupplyCard(screen, { shop, clock }) {
   const total = () => SUPPLIERS.reduce((sum, s) => sum + supplierTotal(s), 0)
   const packsIn = (s) => Object.values(carts[s.id] ?? {}).reduce((a, b) => a + b, 0)
   const inCart = () => SUPPLIERS.filter((s) => packsIn(s) > 0)
+  // Units of an item already in any supplier's cart (on its way once ordered).
+  const coming = (id) => SUPPLIERS.reduce((sum, s) => sum + (carts[s.id]?.[id] ?? 0) * packSize(s, id), 0)
 
   // The whole cart as one order: items merged (in units), the supplier with the biggest
   // share sends the delivery man.
@@ -54,7 +58,10 @@ export function createSupplyCard(screen, { shop, clock }) {
   function act(action) {
     const [kind, arg] = action
     if (kind === 'close') open = false
-    else if (kind === 'tab') tab = arg
+    else if (kind === 'tab') {
+      tab = arg
+      review = null
+    }
     else if (kind === 'supplier') {
       supplier = arg // each supplier keeps its own cart
       page = 0
@@ -95,8 +102,81 @@ export function createSupplyCard(screen, { shop, clock }) {
       return { type: 'buyMachine', machine: want }
     } else if (kind === 'buy') {
       if (closed() || pending() || total() === 0) return shakeIt('buy')
+      review = { page: 0 } // what's coming from whom, before ordering
+    } else if (kind === 'rpage') review.page = arg
+    else if (kind === 'back') review = null
+    else if (kind === 'order') {
+      review = null
       return order()
     }
+  }
+
+  // Comprar → "Su pedido": every item by supplier (in units) with what it costs, the total and
+  // the money, then Volver (keep shopping) or Pedir.
+  function drawReview(ctx, x, y, w, h, hit) {
+    drawText(ctx, 'Su pedido', x + 5, y + 26, 'B', { bold: true })
+    const lines = inCart().flatMap((s) => [
+      { s },
+      ...Object.entries(carts[s.id])
+        .filter(([, n]) => n > 0)
+        .map(([id, n]) => ({ s, id, units: n * packSize(s, id), cost: n * packCost(s, id) })),
+    ])
+    const top = y + 40
+    const footer = 46
+    const perPage = Math.max(2, Math.floor((y + h - footer - 16 - top) / ROW))
+    const pages = Math.ceil(lines.length / perPage)
+    review.page = Math.min(review.page, pages - 1)
+    let cy = top
+    for (const l of lines.slice(review.page * perPage, review.page * perPage + perPage)) {
+      if (!l.id) {
+        // The supplier and its share.
+        fill(ctx, x + 4, cy, w - 8, 12, 'e')
+        drawText(ctx, l.s.name, x + 7, cy + 2, 'K', { bold: true })
+        const sub = `L${supplierTotal(l.s)}`
+        drawText(ctx, sub, x + w - textWidth(sub, { bold: true }) - 7, cy + 2, 'K', { bold: true })
+      } else {
+        drawSprite(ctx, ICONS[l.id], x + 10, cy + 3)
+        drawText(ctx, ITEM[l.id].name, x + 22, cy + 2, 'k')
+        const cost = `L${l.cost}`
+        const cw = textWidth(cost)
+        drawText(ctx, cost, x + w - cw - 7, cy + 2, 'k')
+        const units = `x${l.units}`
+        drawText(ctx, units, x + w - 7 - 36 - textWidth(units), cy + 2, 'g')
+      }
+      cy += ROW
+    }
+
+    // Pages.
+    const fy = y + h - footer - 16
+    if (pages > 1) {
+      const prev = buttonRect('<', x + 5, fy)
+      const next = buttonRect('>', 0, fy)
+      next.x = x + w - next.w - 5
+      if (review.page > 0) {
+        button(ctx, prev, 'B')
+        hit(prev, ['rpage', review.page - 1])
+      }
+      if (review.page < pages - 1) {
+        button(ctx, next, 'B')
+        hit(next, ['rpage', review.page + 1])
+      }
+      const label = `${review.page + 1} de ${pages}`
+      drawText(ctx, label, x + Math.floor((w - textWidth(label)) / 2), fy + 2, 'g')
+    }
+
+    // Total, money, Volver and Pedir.
+    const by = y + h - BUTTON_H - 5
+    fill(ctx, x + 1, by - 13, w - 2, 1, 'G')
+    drawText(ctx, `Total: L${total()}`, x + 5, by - 11, 'k', { bold: true })
+    const money = `Caja: L${shop.money}`
+    drawText(ctx, money, x + w - textWidth(money) - 5, by - 11, 'g')
+    const back = buttonRect('Volver', x + 5, by, 70)
+    button(ctx, back, 'B')
+    hit(back, ['back'])
+    const buy = buttonRect('Pedir', 0, by, 70)
+    buy.x = x + w - buy.w - 5
+    button(ctx, buy, 'v')
+    hit(buy, ['order'])
   }
 
   return {
@@ -107,6 +187,7 @@ export function createSupplyCard(screen, { shop, clock }) {
       open = true
       tab = 'catalogo'
       confirmBuy = null
+      review = null
     },
     close() {
       open = false
@@ -257,6 +338,8 @@ export function createSupplyCard(screen, { shop, clock }) {
         return
       }
 
+      if (review) return drawReview(ctx, x, y, w, h, hit)
+
       // Supplier logos.
       SUPPLIERS.forEach((s, i) => {
         const r = { x: x + 3 + i * 36, y: y + 25, w: 34, h: 22 }
@@ -305,6 +388,9 @@ export function createSupplyCard(screen, { shop, clock }) {
         fill(ctx, bx, cy + 2, bw, 10, have === 0 ? 'r' : have <= LOW_STOCK ? 'y' : 'K')
         drawText(ctx, badge, bx + 1, cy + 2, have > 0 && have <= LOW_STOCK ? 'k' : 'w')
         drawText(ctx, item.name, x + 30 + ox, cy + 2, greyed ? 'g' : 'k')
+        // Already in a cart (this supplier's or another's): how many are coming.
+        const more = coming(id)
+        if (more) drawText(ctx, `+${more}`, x + 33 + textWidth(item.name) + ox, cy + 2, 'V', { bold: true })
         const n = packSize(supplier, id)
         const price = n > 1 ? `${n}xL${unitCost(supplier, id)}` : `L${unitCost(supplier, id)}`
         // stepper: [-] qty [+], right-aligned
