@@ -20,7 +20,9 @@ export function createCiber({ shop, clock, clerk, speak, payGoals, onLeftCounter
   const sessions = [] // { entry, customer, minutes, left, price, activity, state: 'walking' | 'active' | 'asking' | 'toPay', t,
   // base: what they owe from before (time they added later is in minutes, left and price), ask: what they ask for }
   const compus = () => shop.machines.filter((e) => MACHINES[e.type].kind === 'ciber')
-  const of = (entry) => sessions.find((s) => s.entry === entry) ?? null
+  // Who has a compu: someone walking to it, sitting at it or asking from it. Once they get up to pay
+  // (time up, more time not asked, or Imprimir sent them to the counter) it's free for the next one.
+  const of = (entry) => sessions.find((s) => s.entry === entry && s.state !== 'toPay') ?? null
   const free = () => compus().filter((e) => !of(e))
 
   function walkToSeat(s) {

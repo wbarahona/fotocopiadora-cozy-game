@@ -101,6 +101,6 @@ export const MAINTENANCE_TASKS = {
 export const PRINT_PRICE = { bn: 3, color: 8 } // per page
 export const PRINT_SECONDS_PER_PAGE = 0.4
 export const SCAN_PRICE = 5 // per page
-export const PLOT_PRICE = { plano: 80, lona: 150 } // each
+export const PLOT_PRICE = { plano: 240, lona: 450 } // each (the plotter is expensive: its jobs pay like it)
 export const bindPrice = (pages) => (pages <= 40 ? 40 : 60)
 export const hardcoverPrice = (pages) => (pages <= 100 ? 300 : 400) // empastado, pasta dura
