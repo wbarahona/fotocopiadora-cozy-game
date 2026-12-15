@@ -94,6 +94,13 @@ const ICON_PAINTERS = {
     g.box(0, 3, 8, 5, 'y')
     for (const [x, c] of [[1, 'r'], [3, 'b'], [5, 'v']]) g.rect(x, 0, 2, 4, c)
   },
+  roll: (g, c) => {
+    // a roll lying down, its end toward you
+    g.box(0, 2, 7, 5, c)
+    g.hline(1, 3, 5, c === 'w' ? 'G' : 'g')
+    g.box(5, 2, 3, 5, c)
+    g.px(6, 4, 'k')
+  },
   kit: (g, c) => {
     // toolbox
     g.box(0, 3, 8, 5, c)
@@ -424,4 +431,15 @@ export const CASH_BILL = paint(8, 5, (g) => {
   g.box(0, 0, 8, 5, 'x', 'V')
   g.px(3, 2, 'V')
   g.px(4, 2, 'V')
+})
+
+// A sheet with a folded corner: over a machine whose paper is low or out (7×7).
+export const PAPER_ICON = paint(7, 7, (g) => {
+  g.box(0, 0, 7, 7, 'w')
+  g.rect(5, 0, 2, 2, '.')
+  g.px(5, 1, 'k')
+  g.px(6, 2, 'k')
+  g.px(5, 0, 'k')
+  g.hline(1, 3, 4, 'G')
+  g.hline(1, 5, 4, 'G')
 })

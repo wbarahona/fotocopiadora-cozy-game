@@ -169,6 +169,7 @@ export function createInventoryCard(screen, { shop }) {
         } else if (entry.status === 'broken') state('Fuera de servicio', 'r')
         else if (entry.status === 'working' || entry.status === 'printing') state('Trabajando', 'B')
         else if (entry.status === 'ready') state('Listo', 'V')
+        else if (entry.status === 'noPaper') state('Sin papel', 'r')
         else if (m.wear) {
           // Wear bar: green, yellow from 70% (time for maintenance).
           const wear = Math.round(entry.wear ?? 0)

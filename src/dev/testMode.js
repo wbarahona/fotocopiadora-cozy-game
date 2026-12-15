@@ -11,6 +11,8 @@ import { createBindGame } from '../minigames/bindJob.js'
 import { createPrintGame } from '../minigames/printJob.js'
 import { createPlotGame } from '../minigames/plotJob.js'
 import { createMaintenanceGame } from '../minigames/maintenance.js'
+import { createPaperFeed } from '../minigames/paperFeed.js'
+import { PAPERS, papersOf } from '../data/paper.js'
 import { createCardPayment } from '../minigames/cardPayment.js'
 import { createConsolaAdmin } from '../minigames/consolaAdmin.js'
 import { panel, fill, button, buttonRect, contains, drawText, textWidth, BUTTON_H } from '../ui/draw.js'
@@ -32,7 +34,7 @@ export function createTestMode(screen, api) {
       const doc = pick(Object.keys(ORIGINALS).filter((d) => fitsCopy(model, { ...want, doc: d })))
       const job = { qty: between(2, 4), color: false, twoSided: false, ...want }
       const autoRun = !job.twoSided || model.duplex
-      api.play(createCopierGame, { ...job, doc, model, worn: api.worn(entry), autoRun }, autoRun ? () => api.showCopying(entry, job) : undefined)
+      api.play(createCopierGame, { ...job, doc, model, worn: api.worn(entry), autoRun, paper: Object.fromEntries(papersOf(model).map((p) => [p, entry.paper?.[p] ?? 0])) }, autoRun ? () => api.showCopying(entry, job) : undefined)
     }
     const list = [['Un lado', copy({})], ['Dos lados', copy({ twoSided: true })]]
     if (model.color) list.push(['A color', copy({ color: true })], ['Color, dos lados', copy({ color: true, twoSided: true })])
@@ -62,11 +64,19 @@ export function createTestMode(screen, api) {
       )
     }
     if (model.kind === 'plotter') {
-      // Load the roll, then straight to rolling up the printed sheet.
+      // Imprimir, then straight to rolling up the printed sheet.
       const plot = (kind, qty) => () => api.play(createPlotGame, { kind, qty, mode: 'load' }, () => api.play(createPlotGame, { kind, qty, mode: 'roll' }))
       list.push(['Plano', plot('plano', between(1, 2))], ['Lona', plot('lona', 1)])
     }
     if (model.kind === 'consola') list.push(['Console Admin', () => api.play(createConsolaAdmin, { want: { text: '¿Me alquila el ' + model.name + ' media hora, porfa?' }, model: entry.type })])
+    // Feeding every paper it takes, on made-up nearly empty trays (no stock used).
+    const papers = papersOf(model)
+    if (papers.length) {
+      list.push(['Cargar papel', () => {
+        const levels = Object.fromEntries(papers.map((p) => [p, Math.floor(PAPERS[p].cap * 0.1)]))
+        api.play(createPaperFeed, { feeds: papers, levels, model, onLoad: (p) => (levels[p] = PAPERS[p].cap) })
+      }])
+    }
     const tasks = MAINTENANCE_TASKS[model.kind]
     if (tasks) list.push(['Mantenimiento', () => api.play(createMaintenanceGame, { tasks, name: model.name })])
     return list

@@ -6,6 +6,7 @@ import { sfx } from '../audio/audio.js'
 import { fill, panel, contains, drawText, textWidth } from '../ui/draw.js'
 import { drawLidBrand } from '../art/brands.js'
 import { ORIGINALS } from '../data/catalog.js'
+import { drawPaperGauge } from '../ui/paperGauge.js'
 
 const HEIGHT = 312 // layout height, centered on screen
 const SCAN_TIME = { bn: 0.35, color: 0.6, side: 0.8 } // seconds per pass
@@ -30,13 +31,16 @@ const HINTS = {
 // worn: the copier needs maintenance (copies come out streaky).
 // autoRun: you only set it up; once the green button is pressed the minigame ends and the copier
 // keeps copying by itself in the shop.
-export function createCopierGame(screen, { qty, color, twoSided = false, doc = 'carta', model = { shake: 1, speed: 1, duplex: false }, worn = false, autoRun = false, onDone }) {
+// paper: the copier's loaded paper ({ carta, oficio }), shown on its drawers at the bottom.
+// takeSheet(): hands-on copies take a sheet as each copy starts (false: none left), and then
+// onNoPaper() is called (the game switches to feeding and back to this same minigame).
+export function createCopierGame(screen, { qty, color, twoSided = false, doc = 'carta', model = { shake: 1, speed: 1, duplex: false }, worn = false, autoRun = false, paper: loaded = null, takeSheet = () => true, onNoPaper, onDone }) {
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const body = { x: 12, y: oy + 24, w: 168, h: 170 }
   const glass = { x: 28, y: oy + 40, w: 136, h: 92 }
   const hingeY = oy + 34
   const LID_MAX = 104
-  const button = { x: 128, y: oy + 156, w: 26, h: 26 }
+  const button = { x: 128, y: oy + 153, w: 26, h: 26 }
   const tray = { x: 40, y: oy + 200, w: 112, h: 30 }
   const size = ORIGINALS[doc].size
   const paperSize = doc === 'identidad' ? PAPER.card : PAPER[size]
@@ -92,6 +96,8 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
       else if ((step === 'close' || step === 'open') && contains(lidHandle(), e.x, e.y))
         drag = { what: 'lid', oy: e.y, startLid: lid }
       else if (step === 'press' && contains(button, e.x, e.y)) {
+        // Hands-on: each copy takes its sheet as its front is copied.
+        if (!autoRun && side === 'front' && !takeSheet()) return onNoPaper?.()
         pressed = 0.15
         step = 'scan'
         sfx('copier')
@@ -281,13 +287,24 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
       }    }
 
     // Control panel: counter, mode, scan lamp and the green button.
-    panel(ctx, bx + 10, oy + 158, 86, 22, 'k')
-    drawText(ctx, `${copies} de ${qty}`, bx + 15, oy + 158, 'v', { bold: true })
-    drawText(ctx, `${color ? 'COLOR' : 'NEGRO'}${twoSided ? ' 2 CARAS' : ''}`, bx + 15, oy + 168, color ? 'y' : 'G')
-    panel(ctx, bx + 102, oy + 160, 6, 6, scanning && Math.floor(time * 10) % 2 ? 'y' : 'g')
+    panel(ctx, bx + 10, oy + 155, 86, 22, 'k')
+    drawText(ctx, `${copies} de ${qty}`, bx + 15, oy + 155, 'v', { bold: true })
+    drawText(ctx, `${color ? 'COLOR' : 'NEGRO'}${twoSided ? ' 2 CARAS' : ''}`, bx + 15, oy + 165, color ? 'y' : 'G')
+    panel(ctx, bx + 102, oy + 157, 6, 6, scanning && Math.floor(time * 10) % 2 ? 'y' : 'g')
     const down = pressed > 0 ? 1 : 0
     panel(ctx, button.x + shake, button.y + down, button.w, button.h - down, 'V')
     fill(ctx, button.x + shake + 3, button.y + down + 3, button.w - 6, 3, 'v')
+
+    // Paper drawers at the bottom, each with how much paper it has.
+    if (loaded) {
+      const kinds = Object.keys(loaded)
+      const dw = Math.floor((body.w - 8) / kinds.length)
+      kinds.forEach((k, i) => {
+        const dx = bx + 4 + i * dw
+        panel(ctx, dx, oy + 180, dw - 2, 12, 'g')
+        drawPaperGauge(ctx, dx + 4, oy + 181, dw - 10, k, loaded[k] ?? 0, 'w')
+      })
+    }
 
     // Output tray with the copies.
     panel(ctx, tray.x, tray.y, tray.w, tray.h, 'K')

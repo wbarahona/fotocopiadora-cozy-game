@@ -1,6 +1,7 @@
 // PC print minigame: plug in the customer's USB, open the file, press Imprimir.
 // The printer then prints by itself (see game.js).
 import { drawTaskbar } from './pcScreen.js'
+import { drawPaperGauge } from '../ui/paperGauge.js'
 import { fill, panel, button, buttonRect, contains, drawText, textWidth } from '../ui/draw.js'
 
 const HEIGHT = 300
@@ -14,7 +15,8 @@ const HINTS = {
 
 // file: name shown on screen. pages, color: the job. device: where it prints ('Impresora' | 'Plotter').
 // time: the game's time, for the taskbar. summary: what's printed, if not pages (e.g. "2 planos").
-export function createPrintGame(screen, { file, pages, color, device = 'Impresora', summary, time: clockText = '', onDone }) {
+// paper: { p, n } the paper loaded in the device it prints on (data/paper.js), shown in the dialog.
+export function createPrintGame(screen, { file, pages, color, device = 'Impresora', summary, paper = null, time: clockText = '', onDone }) {
   const W = screen.width
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const monitor = { x: 14, y: oy + 24, w: W - 28, h: 112 }
@@ -100,13 +102,14 @@ export function createPrintGame(screen, { file, pages, color, device = 'Impresor
     }
     if (step === 'print' || step === 'sending' || step === 'done') {
       // Print dialog.
-      const d = { x: monitor.x + 40, y: monitor.y + 30, w: 112, h: 64 }
+      const d = { x: monitor.x + 40, y: monitor.y + (paper ? 24 : 30), w: 112, h: paper ? 76 : 64 }
       panel(ctx, d.x, d.y, d.w, d.h, 'w')
       fill(ctx, d.x + 1, d.y + 1, d.w - 2, 10, 'B')
       drawText(ctx, 'Imprimir', d.x + 4, d.y + 1, 'w', { bold: true })
       drawText(ctx, summary ?? `${pages} ${pages === 1 ? 'página' : 'páginas'}`, d.x + 6, d.y + 13, 'k')
       drawText(ctx, color ? 'A color' : 'Blanco y negro', d.x + 6, d.y + 22, color ? 'r' : 'g')
       drawText(ctx, `En: ${device}`, d.x + 6, d.y + 31, 'B')
+      if (paper) drawPaperGauge(ctx, d.x + 6, d.y + 41, d.w - 12, paper.p, paper.n)
       if (step === 'print') {
         printBtn = buttonRect('Imprimir', 0, d.y + d.h - 18)
         printBtn.x = d.x + d.w - printBtn.w - 5
