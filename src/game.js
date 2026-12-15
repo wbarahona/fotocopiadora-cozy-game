@@ -65,6 +65,8 @@ import { SMALL_PHONES } from './art/recargas.js'
 import { createBindGame } from './minigames/bindJob.js'
 import { createCoverGame } from './minigames/coverJob.js'
 import { createPlotGame } from './minigames/plotJob.js'
+import { createPaperFeed } from './minigames/paperFeed.js'
+import { PAPERS as PAPER_TYPES, papersOf, paperFor, sheetsFor, paperLeft, isLow, fullPaper } from './data/paper.js'
 import { createMaintenanceGame } from './minigames/maintenance.js'
 import { drawGuide, helpOn, flashOn } from './minigames/guide.js'
 import { createTestMode } from './dev/testMode.js'
@@ -77,12 +79,12 @@ import { createCharacter } from './entities/character.js'
 import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_ACCEPT, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, STUDENT_STILL_WAITING, complaint, BOBALOO_PRICE, BOBALOO_LINES, STUDENT_BOBALOO_LINES, CARD_ASK, CARD_OK, DIRTY_LINES, UNDERCHARGED, CLERK_MAJE } from './data/dialogue.js'
 import { drawSprite, outlineOf } from './engine/sprite.js'
 import { caseGoods, shelfBoxes, SHELF_BOXES, GLASS_TOP, GLASS_TOP_SHINE, GLASS_FRONT, GLASS_FRONT_SHINE } from './art/caseGoods.js'
-import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK } from './art/items.js'
+import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK, PAPER_ICON } from './art/items.js'
 import { PALETTE } from './art/palette.js'
 import { wallSign, SIGN_RIGHT } from './art/props.js'
 import { createFoodCard } from './ui/foodCard.js'
-import { MENU, HUNGRY_LINES, TITA_HELLO, TITA_THANKS, TITA_BYE, CLERK_ORDER, CLERK_HAPPY } from './data/food.js'
-import { bitten, HEART, FOOD_PALETTE } from './art/food.js'
+import { MENU, HUNGRY_LINES, HOME_LUNCH, HOME_HUNGRY_LINES, TITA_HELLO, TITA_THANKS, TITA_BYE, CLERK_ORDER, CLERK_HAPPY } from './data/food.js'
+import { bitten, HEART, FOOD_PALETTE, LUNCH_BOX } from './art/food.js'
 import { drawText as drawLabel, textWidth } from './ui/draw.js'
 
 const BACKGROUND = '#1a1420'
@@ -334,6 +336,25 @@ export function createGame(screen, input, options = {}) {
     })
   }
 
+  // No paper left for their job: the clerk apologizes, nothing is charged, they leave.
+  function cancelForPaper(job) {
+    if (!jobs.includes(job)) return
+    const at = shop.machines.find((e) => e.job === job)
+    if (at) {
+      at.status = 'idle'
+      at.stall = null
+      at.job = null
+      at.feed = null
+      at.run = null
+    }
+    jobs.splice(jobs.indexOf(job), 1)
+    const customer = job.customer
+    customer.state = 'served'
+    clerk.say(randomLine(CLERK_SORRY.sinPapel), 2.2)
+    later(1.4, () => speech.say(customer, randomLine(REJECTED), 2.5))
+    later(2.6, () => customer.leave())
+  }
+
   function dropJob(customer) {
     const i = jobs.findIndex((j) => j.customer === customer)
     if (i >= 0) jobs.splice(i, 1)
@@ -399,6 +420,7 @@ export function createGame(screen, input, options = {}) {
     if (job) {
       // Their job: hand it over if the clerk has it, otherwise they ask how it's going.
       if (job.status === 'held') deliver(job)
+      else if (paperStuck(job)) confirm.show(customer.name, '¿Cancelar el trabajo? No hay papel.', () => cancelForPaper(job))
       else speech.say(customer, randomLine(complaint(customer, STILL_WAITING, STUDENT_STILL_WAITING)), 2)
       return
     }
@@ -509,6 +531,7 @@ export function createGame(screen, input, options = {}) {
     if (want.type === 'escaneo' && !canDo('escaneo')) return 'Ocupa escáner y computadora.'
     if (want.type === 'encuadernado' && !canDo('encuadernado')) return 'Ocupa una encuadernadora.'
     if (want.type === 'ploteo' && !canDo('ploteo')) return 'Ocupa plotter y computadora.'
+    if (noPaperFor(want)) return PAPER_TYPES[noPaperFor(want)].none
     return null
   }
 
@@ -526,6 +549,7 @@ export function createGame(screen, input, options = {}) {
     if (want.type === 'ploteo' && !canDo('ploteo')) return 'sinPlotter'
     if (want.type === 'copia' && want.color && !hasColorCopier()) return 'sinColor'
     if (want.type === 'copia' && !machines.working('copier').some((e) => fitsCopy(MACHINES[e.type], { ...want, color: false }))) return 'sinOficio'
+    if (noPaperFor(want)) return 'sinPapel'
     if (want.type !== 'compra') return 'otro'
     const item = shop.inventory.find((i) => i.id === want.item)
     if (!item) return 'noVende'
@@ -734,6 +758,8 @@ export function createGame(screen, input, options = {}) {
     const model = MACHINES[entry.type]
     const { qty, color, twoSided, doc } = job.customer.request
     const handsOn = twoSided && !model.duplex
+    const p = paperFor(job.customer.request)
+    if (!paperLeft(entry, p)) return feedPaper(entry, [p], () => startCopying(job, entry)) // empty tray: paper first
     minigame = createCopierGame(screen, {
       qty,
       color,
@@ -742,6 +768,16 @@ export function createGame(screen, input, options = {}) {
       model,
       worn: entry.wear >= WARN_AT, // streaky copies
       autoRun: !handsOn,
+      paper: paperOf(entry),
+      // Hands-on: a sheet per copy; out of paper, it stops there and switches to feeding.
+      takeSheet: () => (paperLeft(entry, p) > 0 ? (entry.paper[p]--, true) : false),
+      onNoPaper: () => {
+        const game = minigame
+        minigame = null
+        entry.job = job
+        job.status = 'working'
+        outOfPaper(entry, p, game)
+      },
       onDone: () => {
         minigame = null
         if (handsOn) {
@@ -778,6 +814,89 @@ export function createGame(screen, input, options = {}) {
     entry.job = job
     entry.timeLeft = seconds
     job.status = 'working'
+    // Copies, prints and plots use paper as they go (see updateMachines).
+    const p = paperFor(job.customer.request)
+    entry.feed = p && ['copy', 'print', 'plot'].includes(job.kind) ? { paper: p, sheets: sheetsFor(job.customer.request), used: 0, total: seconds } : null
+  }
+
+  // ---- Paper (data/paper.js): each machine's trays, feeding them, running out ---------------
+  // The machine's trays, every paper it takes listed (in order, for the gauges).
+  function paperOf(entry) {
+    entry.paper ??= {}
+    for (const p of papersOf(MACHINES[entry.type])) entry.paper[p] ??= 0
+    return entry.paper
+  }
+  const stockOf = (p) => shop.inventory.find((i) => i.id === PAPER_TYPES[p].item)
+  // Feed these papers (a resma or roll from stock each); then(). False if there's none in stock.
+  function feedPaper(entry, papers, then) {
+    const ok = papers.filter((p) => stockOf(p).stock > 0)
+    if (!ok.length) {
+      clerk.say(PAPER_TYPES[papers[0]].missing, 2.4)
+      return false
+    }
+    minigame = createPaperFeed(screen, {
+      feeds: ok,
+      levels: paperOf(entry),
+      model: MACHINES[entry.type],
+      onLoad: (p) => {
+        stockOf(p).stock--
+        entry.paper[p] = PAPER_TYPES[p].cap
+      },
+      onDone: () => {
+        minigame = null
+        then?.()
+      },
+    })
+    return true
+  }
+  // Ran out with work to do: it stops (red paper icon) until fed. game: a hands-on copier
+  // minigame to go back to. With paper in stock it switches to feeding right away.
+  function outOfPaper(entry, p, game = null) {
+    entry.stall = { paper: p, status: entry.status, game }
+    entry.status = 'noPaper'
+    sfx('nope')
+    hud.toast(`¡${MACHINES[entry.type].name}: ${PAPER_TYPES[p].out}!`)
+    if (game) feedPaper(entry, [p], () => resumePaper(entry))
+  }
+  function resumePaper(entry) {
+    const s = entry.stall
+    entry.stall = null
+    if (s.game) {
+      // Back to the copier, right where it stopped.
+      entry.status = 'idle'
+      entry.job.status = 'todo'
+      entry.job = null
+      minigame = s.game
+      return
+    }
+    entry.status = s.status
+    sfx(entry.job.kind === 'copy' ? 'copier' : 'printer')
+  }
+  // Tapping a machine with nothing to do: feed what's low (with stock). Returns true if it did
+  // something about the paper; false to go on to maintenance.
+  function feedIfLow(entry) {
+    const low = papersOf(MACHINES[entry.type]).filter((p) => isLow(entry, p))
+    if (!low.length) return false
+    const stocked = low.filter((p) => stockOf(p).stock > 0)
+    if (stocked.length) return feedPaper(entry, stocked)
+    if (entry.wear >= MIN_WEAR_TO_SERVICE && MAINTENANCE_TASKS[MACHINES[entry.type].kind]) return false
+    clerk.say(PAPER_TYPES[low[0]].missing, 2.4)
+    return true
+  }
+  // The paper a request needs is gone: none loaded in any machine that could do it, none in stock.
+  function noPaperFor(want) {
+    const p = paperFor(want)
+    if (!p || stockOf(p).stock > 0) return null
+    const able = want.type === 'copia' ? machines.working('copier').filter((e) => fitsCopy(MACHINES[e.type], want)) : want.type === 'impresion' ? printersFor(want) : machines.working('plotter')
+    return able.length && !able.some((e) => paperLeft(e, p) > 0) ? p : null
+  }
+  // A job that can't go on: its machine (or every machine for it) is out of its paper, and there's none in stock.
+  function paperStuck(job) {
+    const p = paperFor(job.customer.request)
+    if (!p || stockOf(p).stock > 0) return false
+    const at = shop.machines.find((e) => e.job === job)
+    if (at) return at.status === 'noPaper'
+    return job.status === 'todo' && Boolean(noPaperFor(job.customer.request))
   }
 
   // The fastest free printer for this job.
@@ -805,6 +924,7 @@ export function createGame(screen, input, options = {}) {
       file,
       pages,
       color,
+      paper: { p: 'carta', n: paperLeft(printer, 'carta') },
       time: pcTime(),
       onDone: () => {
         minigame = null
@@ -854,6 +974,7 @@ export function createGame(screen, input, options = {}) {
       device: 'Plotter',
       time: pcTime(),
       summary: kind === 'plano' ? `${qty} ${qty === 1 ? 'plano' : 'planos'}` : '1 lona',
+      paper: { p: paperFor(job.customer.request), n: paperLeft(plotter, paperFor(job.customer.request)) },
       onDone: () => {
         minigame = null
         plotter.status = 'queued'
@@ -866,10 +987,13 @@ export function createGame(screen, input, options = {}) {
   function startPlotting(plotter) {
     const job = plotter.job
     const { kind, qty } = job.customer.request
+    const p = paperFor(job.customer.request)
+    if (!paperLeft(plotter, p)) return feedPaper(plotter, [p], () => startPlotting(plotter)) // no roll: load it first
     minigame = createPlotGame(screen, {
       kind,
       qty,
       mode: 'load',
+      paper: paperOf(plotter),
       onDone: () => {
         minigame = null
         startMachine(plotter, job, PLOT_SECONDS[kind] * qty)
@@ -892,6 +1016,7 @@ export function createGame(screen, input, options = {}) {
       kind,
       qty,
       mode: 'roll',
+      paper: paperOf(entry),
       onDone: () => {
         minigame = null
         done()
@@ -902,8 +1027,22 @@ export function createGame(screen, input, options = {}) {
   // Machines working by themselves count down; then the job waits to be collected.
   function updateMachines(dt) {
     for (const e of shop.machines) {
+      if (e.status !== 'working' && e.status !== 'printing') continue
+      // A sheet (or a length of roll) as each one starts; none left: it stops there.
+      const f = e.feed
+      if (f) {
+        const due = Math.min(f.sheets, Math.floor(((f.total - e.timeLeft) / f.total) * f.sheets) + 1)
+        while (f.used < due && paperLeft(e, f.paper) > 0) {
+          e.paper[f.paper]--
+          f.used++
+        }
+        if (f.used < due) {
+          outOfPaper(e, f.paper)
+          continue
+        }
+      }
       if (e.run) e.run.t = Math.min(e.run.total, e.run.t + dt)
-      if ((e.status !== 'working' && e.status !== 'printing') || (e.timeLeft -= dt) > 0) continue
+      if ((e.timeLeft -= dt) > 0) continue
       e.status = 'ready'
       sfx('ready')
       e.job.status = 'ready'
@@ -920,13 +1059,14 @@ export function createGame(screen, input, options = {}) {
     for (const p of [...shop.machines, ...shop.bodega]) if (p.type === 'planta') p.days = (p.days ?? 0) + 1 // a day without water
     thirsty = false
     hungry = false
+    ateHome = false
     clerk.setEmote(null)
     scheduleNeeds()
     customerTimer = firstGap()
     if (shop.loan?.late >= CALL_DAYS) later(1.5, () => clerk.say(randomLine(BANK_CALL), 4)) // the bank called
     remittance = 0
     scheduleMail()
-    if (storyEvent()?.id === 'semanaSanta') later(2.5, () => clerk.say('Semana Santa... qué calmado está todo. Y doña Tita cerró.', 4))
+    if (storyEvent()?.id === 'semanaSanta') later(2.5, () => clerk.say('Semana Santa... qué calmado está todo. Y doña Tita cerró. Menos mal que traje almuerzo.', 5))
     checkPaper()
   }
 
@@ -949,6 +1089,7 @@ export function createGame(screen, input, options = {}) {
     if (!entry) return
     if (entry.status === 'broken') return askRepair(entry)
     if (jobStep(entry)) return
+    if (feedIfLow(entry)) return
     offerMaintenance(entry)
   }
 
@@ -973,6 +1114,10 @@ export function createGame(screen, input, options = {}) {
     }
     if (entry.status === 'working' || entry.status === 'printing') {
       clerk.say('Ya mero termina.', 1.6)
+      return true
+    }
+    if (entry.status === 'noPaper') {
+      feedPaper(entry, [entry.stall.paper], () => resumePaper(entry))
       return true
     }
     if (model.kind === 'copier') {
@@ -1034,6 +1179,7 @@ export function createGame(screen, input, options = {}) {
       else if (j.status === 'todo') entries.add(machineFor(j))
       else if (j.status === 'ready' || j.status === 'queued') entries.add(shop.machines.find((e) => e.job === j))
     }
+    for (const e of shop.machines) if (e.status === 'noPaper') entries.add(e)
     entries.delete(undefined)
     if (ciber.sessions.some((s) => s.ask?.kind === 'more' && !s.customer.test) && best('pc')) entries.add(best('pc'))
     // (not whoever is waiting for their sheets to print)
@@ -1081,7 +1227,7 @@ export function createGame(screen, input, options = {}) {
   function offerMaintenance(entry) {
     const tasks = MAINTENANCE_TASKS[MACHINES[entry.type].kind]
     if (!tasks) return
-    if (entry.wear < MIN_WEAR_TO_SERVICE) return clerk.say('Todavía está bien.', 1.6)
+    if (entry.wear < MIN_WEAR_TO_SERVICE) return clerk.say(papersOf(MACHINES[entry.type]).length ? 'Todavía tiene papel y está bien.' : 'Todavía está bien.', 1.6)
     const kit = shop.inventory.find((i) => i.id === 'kit')
     if (!kit.stock) return clerk.say('Ocupo un kit de mantenimiento.', 2.2)
     kit.stock--
@@ -1241,6 +1387,16 @@ export function createGame(screen, input, options = {}) {
         ctx.fillStyle = PALETTE.w
         if (badge === 'v') ctx.fillRect(bx + 3, by + 1, 4, 5)
         else for (let i = 0; i < 3; i++) if (Math.floor(time * 4) % 3 >= i) ctx.fillRect(bx + 2 + i * 3, by + 3, 2, 2)
+      }
+      // Paper: a yellow icon when a tray is low (20% or less), red when it stopped for lack of it.
+      const papers = papersOf(MACHINES[entry.type])
+      if (entry.status === 'noPaper' || (entry.status !== 'broken' && papers.some((p) => isLow(entry, p)))) {
+        const bx = x + Math.floor(w / 2) - 5, by = y - 20 - (Math.floor(time * 2) % 2)
+        ctx.fillStyle = PALETTE.k
+        ctx.fillRect(bx - 1, by - 1, 11, 11)
+        ctx.fillStyle = PALETTE[entry.status === 'noPaper' ? 'r' : 'y']
+        ctx.fillRect(bx, by, 9, 9)
+        drawSprite(ctx, PAPER_ICON, bx + 1, by + 1)
       }
       if (entry.status === 'broken') {
         smoke(3)
@@ -1407,6 +1563,11 @@ export function createGame(screen, input, options = {}) {
     if (signTrip) return // taking the sign out (or in): just a few seconds
     chore = null // a new tap interrupts mopping, watering or drinking
     let hit = pickAt(wx, wy)
+    if (!hit?.c && lunchBoxShown()) {
+      // The lunch box (customers in front of it win).
+      const r = lunchBoxAt({ x: 0, y: 0 })
+      if (wx >= r.x - 2 && wx < r.x + r.w + 2 && wy >= r.y - 2 && wy < r.y + r.h + 2) return eatHome()
+    }
     const tx = Math.floor(wx / TILE)
     const ty = Math.floor(wy / TILE)
     // Mop in hand: a stain behind something tall (the cooler's bottle) wins over its drawing.
@@ -1512,6 +1673,7 @@ export function createGame(screen, input, options = {}) {
     hungerAt = hungerAt.filter((h) => h > clock.hours)
   }
   scheduleNeeds()
+  let ateHome = !!saved?.ateHome // Semana Santa: the lunch box from home is eaten
   if (saved?.hungry) {
     hungry = true
     hungerAt = [] // today's hunger already came
@@ -1606,13 +1768,13 @@ export function createGame(screen, input, options = {}) {
       hungerAt.shift()
       hungry = true
       clerk.setEmote('hungry')
-      clerk.say('¡Qué hambre! Ahorita voy donde doña Tita.', 2.4)
+      clerk.say(storyEvent()?.titaClosed ? '¡Qué hambre! A comerme lo que traje.' : '¡Qué hambre! Ahorita voy donde doña Tita.', 2.4)
       sfx('growl')
       growlIn = 45 + Math.random() * 20
     }
     // Hungry for a while: grumbles now and then, with the stomach growling.
     if (hungry && (growlIn -= dt) <= 0 && !clerk.busy && !clerk.talking) {
-      clerk.say(randomLine(HUNGRY_LINES), 2)
+      clerk.say(randomLine(storyEvent()?.titaClosed ? HOME_HUNGRY_LINES : HUNGRY_LINES), 2)
       sfx('growl')
       growlIn = 45 + Math.random() * 20
     }
@@ -1697,6 +1859,33 @@ export function createGame(screen, input, options = {}) {
 
   const dishOf = (id) => MENU.find((m) => m.id === id)
 
+  // ---- Lunch from home (Semana Santa: Baleadas Tita is closed) ----------------------
+  // A lunch box waits on the display case by the register all day; tap it when hungry and he
+  // eats there, like after the comedor. In T mode it's always there and he eats it any time.
+  const lunchBoxShown = () => !(lunch && lunch.stage !== 'walkIn') && (test?.on || (storyEvent()?.titaClosed && !ateHome))
+  function lunchBoxAt(cam) {
+    const counter = room.objectAt(EAT_SPOTS[0].x, 5)
+    const top = counter ? room.objectPixel(counter, cam).y : cam.y + 5 * TILE - 20
+    return { x: cam.x + EAT_SPOTS[0].x * TILE + 3, y: top - 2, w: LUNCH_BOX[0].length, h: LUNCH_BOX.length }
+  }
+  const drawLunchBox = (ctx, cam) => {
+    const r = lunchBoxAt(cam)
+    drawSprite(ctx, LUNCH_BOX, r.x, r.y)
+  }
+
+  function eatHome() {
+    if (lunch) return
+    if (!hungry && !test?.on) return hud.toast('Todavía no tengo hambre.')
+    if (customers().some((c) => c.state !== 'leaving')) return hud.toast('Hay clientes esperando.')
+    if (mailman) return hud.toast('Primero atienda al cartero.')
+    chore = null
+    returnMop()
+    marker.hide()
+    clerk.stopTalking()
+    lunch = { stage: 'walkIn', order: [...HOME_LUNCH], home: true }
+    clerk.goTo(EAT_SPOTS)
+  }
+
   function updateLunch(dt) {
     clerk.update(dt)
     if (lunch.stage === 'walkIn') {
@@ -1704,6 +1893,7 @@ export function createGame(screen, input, options = {}) {
       clerk.canUseDoor = false
       clerk.face('down')
       clerk.setEmote(null) // the food's here
+      if (lunch.home && !test?.on) ateHome = true
       Object.assign(lunch, { stage: 'eat', i: 0, bite: 0, done: false, t: 0.5 })
       return
     }
@@ -2102,7 +2292,7 @@ export function createGame(screen, input, options = {}) {
   function drawCaseGoods(ctx, o, x, y) {
     if (o.machine) return drawPageOut(ctx, o.machine, x, y)
     if (o.id === 'estante') {
-      const total = shop.inventory.reduce((sum, item) => sum + (item.id === 'kit' ? 0 : item.stock), 0)
+      const total = shop.inventory.reduce((sum, item) => sum + (ITEM[item.id]?.forShop ? 0 : item.stock), 0)
       const count = total > 0 ? Math.max(1, Math.round(Math.min(1, total / FULL_STOCK) * SHELF_BOXES)) : 0
       for (const [sprite, dx, dy] of shelfBoxes(count)) drawSprite(ctx, sprite, x + dx, y + dy)
       return
@@ -2438,6 +2628,7 @@ export function createGame(screen, input, options = {}) {
       if ((s.state === 'playing' || s.state === 'asking') && back) drawables.push({ y: (c.y + 1) * TILE + 0.5, draw: () => drawSprite(ctx, back, cam.x + c.x * TILE, cam.y + (c.y + 1) * TILE - back.length) })
     }
     if (mopHeld) drawables.push({ y: clerk.pixel().py + TILE + 0.5, draw: () => drawMopHeld(ctx, cam) })
+    if (lunchBoxShown()) drawables.push({ y: 6 * TILE + 0.5, draw: () => drawLunchBox(ctx, cam) }) // on the display case
     if (lunch?.stage === 'eat') drawables.push({ y: 6 * TILE + 0.5, draw: () => drawLunchFood(ctx, cam) }) // on top of the counter
     // The recargas phones on the register counter, next to the cash box.
     const phonesOwned = Object.keys(shop.phones)
@@ -2523,7 +2714,7 @@ export function createGame(screen, input, options = {}) {
       hours: nextMorning ? SHIFT_START : clock.hours,
       money: shop.money + cashInHand + (cardPayment?.amount ?? 0) + ciber.owed() + consolas.owed(), // cash in hand counts
       stock: Object.fromEntries(shop.inventory.map((i) => [i.id, i.stock])),
-      machines: shop.machines.map(({ uid, type, x, y, paid, status, wear, strikes, days }) => ({ uid, type, x, y, paid, status: status === 'broken' ? 'broken' : 'idle', wear, strikes, days })),
+      machines: shop.machines.map(({ uid, type, x, y, paid, status, wear, strikes, days, paper }) => ({ uid, type, x, y, paid, status: status === 'broken' ? 'broken' : 'idle', wear, strikes, days, paper: paper && { ...paper } })),
       decor: 1, // this save has decorations among its machines
       bodega: shop.bodega.map((b) => ({ ...b })),
       delivery: shop.delivery && { supplier: shop.delivery.supplier.id, suppliers: (shop.delivery.suppliers ?? [shop.delivery.supplier]).map((s) => s.id), items: shop.delivery.items, hoursLeft: Math.max(0, shop.delivery.hoursLeft), arrived: ['inShop', 'dropped'].includes(shop.delivery.state) },
@@ -2531,6 +2722,7 @@ export function createGame(screen, input, options = {}) {
       signOut: nextMorning ? false : shop.signOut,
       phones: Object.fromEntries(Object.entries(shop.phones).map(([c, p]) => [c, { ...p }])),
       hungry: nextMorning ? false : hungry,
+      ateHome: nextMorning ? false : ateHome,
       loan: shop.loan && { ...shop.loan },
       story: story.snapshot(),
       stats: JSON.parse(JSON.stringify(shop.stats)),
@@ -2799,8 +2991,10 @@ export function createGame(screen, input, options = {}) {
 function applySave(shop, data) {
   shop.money = data.money
   for (const item of shop.inventory) if (item.id in data.stock) item.stock = data.stock[item.id]
-  shop.machines = data.machines.map((m) => ({ ...m }))
-  shop.bodega = data.bodega.map((b) => ({ ...b }))
+  // Saves from before paper: their machines come with full trays.
+  const withPaper = (m) => ({ ...m, paper: m.paper ? { ...m.paper } : MACHINES[m.type] ? fullPaper(MACHINES[m.type]) : undefined })
+  shop.machines = data.machines.map(withPaper)
+  shop.bodega = data.bodega.map(withPaper)
   shop.phones = Object.fromEntries(Object.entries(data.phones ?? {}).map(([c, p]) => [c, { ...p }])) // recargas
   const supplier = data.delivery && SUPPLIERS.find((x) => x.id === data.delivery.supplier)
   if (supplier) {

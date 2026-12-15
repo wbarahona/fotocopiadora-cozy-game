@@ -1,5 +1,6 @@
 // Top bar: clock and day on the left, shop money on the right ("+L" gains float up).
 import { drawText, textWidth, fill } from './draw.js'
+import { wrapText } from '../engine/text.js'
 import { formatTime } from '../world/clock.js'
 import { drawSprite } from '../engine/sprite.js'
 import { BOX_ICON, WRENCH_ICON } from '../art/items.js'
@@ -59,10 +60,12 @@ export function createHud(screen, shop, clock) {
       }
 
       if (toast) {
-        const tw = textWidth(toast.text, { bold: true })
+        // One line, or more (centered) when it's wider than the screen.
+        const lines = wrapText(toast.text, W - 20, { bold: true })
+        const tw = Math.max(...lines.map((l) => textWidth(l, { bold: true })))
         const tx = Math.floor((W - tw) / 2) - 6
-        fill(ctx, tx, BAR_H + 20, tw + 12, 13, 'k')
-        drawText(ctx, toast.text, tx + 6, BAR_H + 21, 'y', { bold: true })
+        fill(ctx, tx, BAR_H + 20, tw + 12, 3 + lines.length * 10, 'k')
+        lines.forEach((l, i) => drawText(ctx, l, Math.floor((W - textWidth(l, { bold: true })) / 2), BAR_H + 21 + i * 10, 'y', { bold: true }))
       }
 
       const money = `L ${shop.money}`

@@ -28,8 +28,8 @@ export function copyJobPrice({ doc, color, twoSided, qty }) {
 // icon: how it's drawn (see art/items.js). one/many: how customers ask for it. max: most they ask for.
 export const ITEMS = [
   // paper
-  { id: 'resma', name: 'Resma bond', price: 150, start: 3, icon: ['ream', 'r'], one: 'una resma de papel bond', many: '{n} resmas de papel bond', max: 2 },
-  { id: 'resma-oficio', name: 'Resma oficio', price: 170, icon: ['ream', 'b'], one: 'una resma tamaño oficio', many: '{n} resmas tamaño oficio', max: 2 },
+  { id: 'resma', name: 'Resma bond', price: 120, start: 3, icon: ['ream', 'r'], one: 'una resma de papel bond', many: '{n} resmas de papel bond', max: 2 },
+  { id: 'resma-oficio', name: 'Resma oficio', price: 140, icon: ['ream', 'b'], one: 'una resma tamaño oficio', many: '{n} resmas tamaño oficio', max: 2 },
   { id: 'cartulina-roja', name: 'Cartulina roja', price: 10, start: 5, icon: ['sheet', 'r'], one: 'una cartulina roja', many: '{n} cartulinas rojas', max: 3 },
   { id: 'cartulina-azul', name: 'Cartulina azul', price: 10, start: 5, icon: ['sheet', 'b'], one: 'una cartulina azul', many: '{n} cartulinas azules', max: 3 },
   { id: 'cartulina-amarilla', name: 'Cartulina amarilla', price: 10, start: 5, icon: ['sheet', 'y'], one: 'una cartulina amarilla', many: '{n} cartulinas amarillas', max: 3 },
@@ -106,6 +106,9 @@ export const ITEMS = [
   { id: 'mouse', name: 'Mouse', price: 160, icon: ['mouse', 'K'], one: 'un mouse', many: '{n} mouse', max: 1 },
   // For the shop itself (not for sale to customers): one per machine maintenance.
   { id: 'kit', name: 'Kit mantenimiento', price: 220, start: 4, icon: ['kit', 'r'], forShop: true },
+  // Plotter rolls (for the shop's plotter, not sold to customers): see data/paper.js.
+  { id: 'rollo-bond', name: 'Rollo bond', price: 300, icon: ['roll', 'w'], forShop: true },
+  { id: 'rollo-lona', name: 'Rollo de lona', price: 900, icon: ['roll', 'G'], forShop: true },
 ]
 export const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]))
 
@@ -138,7 +141,7 @@ export const SUPPLIERS = [
   },
   {
     id: 'dispropa', name: 'Dispropa', color: 'verde', factor: 0.6, pack: 1,
-    items: ['perforadora', 'archivador', 'tape-ancho', 'sobre-blanco', 'folder-plastico', 'pizarra', 'marcador-pizarra', 'borrador-pizarra', 'agenda', 'cable-usb', 'cargador', 'audifonos', 'mouse', 'kit', 'resma', 'resma-oficio', 'folder', 'sobre', 'grapas', 'grapadora', 'clips', 'tape', 'masking', 'calculadora', 'corrector', 'usb', 'tinta'],
+    items: ['perforadora', 'archivador', 'tape-ancho', 'sobre-blanco', 'folder-plastico', 'pizarra', 'marcador-pizarra', 'borrador-pizarra', 'agenda', 'cable-usb', 'cargador', 'audifonos', 'mouse', 'kit', 'rollo-bond', 'rollo-lona', 'resma', 'resma-oficio', 'folder', 'sobre', 'grapas', 'grapadora', 'clips', 'tape', 'masking', 'calculadora', 'corrector', 'usb', 'tinta'],
   },
 ]
 export const SUPPLIERS_CLOSE = 19 // 7:00 p. m.

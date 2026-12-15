@@ -231,6 +231,10 @@ export const CLERK_SORRY = {
     "Disculpe, están todas ocupadas.",
     "Fíjese que no me queda ninguna compu libre.",
   ],
+  sinPapel: [
+    "Disculpe, se me acabó el papel.",
+    "Fíjese que no me queda papel, disculpe.",
+  ],
   sinOficio: [
     "Disculpe, mi máquina no copia tamaño oficio.",
     "Fíjese que oficio no me cabe en la copiadora.",
