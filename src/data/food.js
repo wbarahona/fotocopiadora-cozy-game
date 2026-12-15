@@ -22,3 +22,7 @@ export const TITA_THANKS = ['¡Que le aproveche!', '¡Buen provecho, mi amor!', 
 export const TITA_BYE = ['Bueno, ahí me avisa.', 'Cuando guste, mi amor.']
 export const CLERK_ORDER = ['¡Gracias, doña Tita!', '¡Muchas gracias!']
 export const CLERK_HAPPY = '¡Ah, qué rico!'
+// Semana Santa: Baleadas Tita is closed, so the clerk brought lunch from home (tamal and café)
+// in a lunch box on the display case by the register.
+export const HOME_LUNCH = ['tamal', 'cafe']
+export const HOME_HUNGRY_LINES = ['¡Qué hambre!', 'Me suenan las tripas...', 'Ya me dio hambre.', 'Ya merito me como el almuerzo que traje.', 'Tengo un hambre...']

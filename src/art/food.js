@@ -76,6 +76,17 @@ export const FOOD_BAG = paint(8, 9, (g) => {
   g.px(3, 4, 'r') // a bit of the box inside
 })
 
+// The lunch box from home (Semana Santa): a plastic container with a blue lid.
+export const LUNCH_BOX = paint(10, 7, (g) => {
+  g.box(0, 2, 10, 5, 'G')
+  g.hline(1, 3, 8, 'w') // shine on the plastic
+  g.px(3, 4, 'y') // the tamal's leaf showing through
+  g.px(4, 4, 'v')
+  g.px(6, 4, 'v')
+  g.box(0, 0, 10, 3, 'b')
+  g.hline(1, 1, 8, 'c')
+})
+
 export const HEART = paint(7, 6, (g) => {
   g.rect(1, 0, 2, 1, 'k')
   g.rect(4, 0, 2, 1, 'k')

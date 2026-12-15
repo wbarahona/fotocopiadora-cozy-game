@@ -380,24 +380,38 @@ export function createSupplyCard(screen, { shop, clock }) {
         const ox = dx(id)
         const greyed = closed() || pending()
         drawSprite(ctx, ICONS[id], x + 4 + ox, cy + 3)
-        // How many the shop has: a small badge after the icon (red sold out, yellow low).
+        // How many the shop has: a small badge after the icon (red sold out, yellow low),
+        // and, joined to it in green, how many are already in a cart (this supplier's or another's).
         const have = shop.inventory.find((i) => i.id === id)?.stock ?? 0
         const badge = String(Math.min(99, have))
         const bw = textWidth(badge) + 2
+        const more = coming(id)
+        const extra = more ? `+${more}` : ''
+        const ew = more ? textWidth(extra, { bold: true }) + 2 : 0
         const bx = x + 14 + Math.floor((14 - bw) / 2) + ox
         fill(ctx, bx, cy + 2, bw, 10, have === 0 ? 'r' : have <= LOW_STOCK ? 'y' : 'K')
         drawText(ctx, badge, bx + 1, cy + 2, have > 0 && have <= LOW_STOCK ? 'k' : 'w')
-        drawText(ctx, item.name, x + 30 + ox, cy + 2, greyed ? 'g' : 'k')
-        // Already in a cart (this supplier's or another's): how many are coming.
-        const more = coming(id)
-        if (more) drawText(ctx, `+${more}`, x + 33 + textWidth(item.name) + ox, cy + 2, 'V', { bold: true })
+        if (more) {
+          fill(ctx, bx + bw, cy + 2, ew, 10, 'V')
+          drawText(ctx, extra, bx + bw + 1, cy + 2, 'w', { bold: true })
+        }
         const n = packSize(supplier, id)
         const price = n > 1 ? `${n}xL${unitCost(supplier, id)}` : `L${unitCost(supplier, id)}`
         // stepper: [-] qty [+], right-aligned
         const plus = { x: x + w - 17, y: cy, w: 12, h: 12, label: '+' }
         const qty = String(cartOf(supplier)[id] ?? 0)
         const minus = { x: plus.x - 26, y: cy, w: 12, h: 12, label: '-' }
-        drawText(ctx, price, minus.x - textWidth(price) - 4 + ox, cy + 2, 'K')
+        const priceX = minus.x - textWidth(price) - 4
+        // The name, cut with "..." if it would run into the price.
+        const nameX = Math.max(x + 30, bx - ox + bw + ew + 2)
+        const room = priceX - 3 - nameX
+        let name = item.name
+        if (textWidth(name) > room) {
+          while (name.length > 1 && textWidth(name.trimEnd() + '...') > room) name = name.slice(0, -1)
+          name = name.trimEnd() + '...'
+        }
+        drawText(ctx, name, nameX + ox, cy + 2, greyed ? 'g' : 'k')
+        drawText(ctx, price, priceX + ox, cy + 2, 'K')
         button(ctx, minus, greyed ? 'g' : 'K', { dx: ox })
         drawText(ctx, qty, minus.x + 13 + Math.floor((13 - textWidth(qty, { bold: true })) / 2) + ox, cy + 2, 'B', { bold: true })
         button(ctx, plus, greyed ? 'g' : 'V', { dx: ox })

@@ -81,8 +81,8 @@ import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HE
 import { PALETTE } from './art/palette.js'
 import { wallSign, SIGN_RIGHT } from './art/props.js'
 import { createFoodCard } from './ui/foodCard.js'
-import { MENU, HUNGRY_LINES, TITA_HELLO, TITA_THANKS, TITA_BYE, CLERK_ORDER, CLERK_HAPPY } from './data/food.js'
-import { bitten, HEART, FOOD_PALETTE } from './art/food.js'
+import { MENU, HUNGRY_LINES, HOME_LUNCH, HOME_HUNGRY_LINES, TITA_HELLO, TITA_THANKS, TITA_BYE, CLERK_ORDER, CLERK_HAPPY } from './data/food.js'
+import { bitten, HEART, FOOD_PALETTE, LUNCH_BOX } from './art/food.js'
 import { drawText as drawLabel, textWidth } from './ui/draw.js'
 
 const BACKGROUND = '#1a1420'
@@ -920,13 +920,14 @@ export function createGame(screen, input, options = {}) {
     for (const p of [...shop.machines, ...shop.bodega]) if (p.type === 'planta') p.days = (p.days ?? 0) + 1 // a day without water
     thirsty = false
     hungry = false
+    ateHome = false
     clerk.setEmote(null)
     scheduleNeeds()
     customerTimer = firstGap()
     if (shop.loan?.late >= CALL_DAYS) later(1.5, () => clerk.say(randomLine(BANK_CALL), 4)) // the bank called
     remittance = 0
     scheduleMail()
-    if (storyEvent()?.id === 'semanaSanta') later(2.5, () => clerk.say('Semana Santa... qué calmado está todo. Y doña Tita cerró.', 4))
+    if (storyEvent()?.id === 'semanaSanta') later(2.5, () => clerk.say('Semana Santa... qué calmado está todo. Y doña Tita cerró. Menos mal que traje almuerzo.', 5))
     checkPaper()
   }
 
@@ -1407,6 +1408,11 @@ export function createGame(screen, input, options = {}) {
     if (signTrip) return // taking the sign out (or in): just a few seconds
     chore = null // a new tap interrupts mopping, watering or drinking
     let hit = pickAt(wx, wy)
+    if (!hit?.c && lunchBoxShown()) {
+      // The lunch box (customers in front of it win).
+      const r = lunchBoxAt({ x: 0, y: 0 })
+      if (wx >= r.x - 2 && wx < r.x + r.w + 2 && wy >= r.y - 2 && wy < r.y + r.h + 2) return eatHome()
+    }
     const tx = Math.floor(wx / TILE)
     const ty = Math.floor(wy / TILE)
     // Mop in hand: a stain behind something tall (the cooler's bottle) wins over its drawing.
@@ -1512,6 +1518,7 @@ export function createGame(screen, input, options = {}) {
     hungerAt = hungerAt.filter((h) => h > clock.hours)
   }
   scheduleNeeds()
+  let ateHome = !!saved?.ateHome // Semana Santa: the lunch box from home is eaten
   if (saved?.hungry) {
     hungry = true
     hungerAt = [] // today's hunger already came
@@ -1606,13 +1613,13 @@ export function createGame(screen, input, options = {}) {
       hungerAt.shift()
       hungry = true
       clerk.setEmote('hungry')
-      clerk.say('¡Qué hambre! Ahorita voy donde doña Tita.', 2.4)
+      clerk.say(storyEvent()?.titaClosed ? '¡Qué hambre! A comerme lo que traje.' : '¡Qué hambre! Ahorita voy donde doña Tita.', 2.4)
       sfx('growl')
       growlIn = 45 + Math.random() * 20
     }
     // Hungry for a while: grumbles now and then, with the stomach growling.
     if (hungry && (growlIn -= dt) <= 0 && !clerk.busy && !clerk.talking) {
-      clerk.say(randomLine(HUNGRY_LINES), 2)
+      clerk.say(randomLine(storyEvent()?.titaClosed ? HOME_HUNGRY_LINES : HUNGRY_LINES), 2)
       sfx('growl')
       growlIn = 45 + Math.random() * 20
     }
@@ -1697,6 +1704,33 @@ export function createGame(screen, input, options = {}) {
 
   const dishOf = (id) => MENU.find((m) => m.id === id)
 
+  // ---- Lunch from home (Semana Santa: Baleadas Tita is closed) ----------------------
+  // A lunch box waits on the display case by the register all day; tap it when hungry and he
+  // eats there, like after the comedor. In T mode it's always there and he eats it any time.
+  const lunchBoxShown = () => !(lunch && lunch.stage !== 'walkIn') && (test?.on || (storyEvent()?.titaClosed && !ateHome))
+  function lunchBoxAt(cam) {
+    const counter = room.objectAt(EAT_SPOTS[0].x, 5)
+    const top = counter ? room.objectPixel(counter, cam).y : cam.y + 5 * TILE - 20
+    return { x: cam.x + EAT_SPOTS[0].x * TILE + 3, y: top - 2, w: LUNCH_BOX[0].length, h: LUNCH_BOX.length }
+  }
+  const drawLunchBox = (ctx, cam) => {
+    const r = lunchBoxAt(cam)
+    drawSprite(ctx, LUNCH_BOX, r.x, r.y)
+  }
+
+  function eatHome() {
+    if (lunch) return
+    if (!hungry && !test?.on) return hud.toast('Todavía no tengo hambre.')
+    if (customers().some((c) => c.state !== 'leaving')) return hud.toast('Hay clientes esperando.')
+    if (mailman) return hud.toast('Primero atienda al cartero.')
+    chore = null
+    returnMop()
+    marker.hide()
+    clerk.stopTalking()
+    lunch = { stage: 'walkIn', order: [...HOME_LUNCH], home: true }
+    clerk.goTo(EAT_SPOTS)
+  }
+
   function updateLunch(dt) {
     clerk.update(dt)
     if (lunch.stage === 'walkIn') {
@@ -1704,6 +1738,7 @@ export function createGame(screen, input, options = {}) {
       clerk.canUseDoor = false
       clerk.face('down')
       clerk.setEmote(null) // the food's here
+      if (lunch.home && !test?.on) ateHome = true
       Object.assign(lunch, { stage: 'eat', i: 0, bite: 0, done: false, t: 0.5 })
       return
     }
@@ -2438,6 +2473,7 @@ export function createGame(screen, input, options = {}) {
       if ((s.state === 'playing' || s.state === 'asking') && back) drawables.push({ y: (c.y + 1) * TILE + 0.5, draw: () => drawSprite(ctx, back, cam.x + c.x * TILE, cam.y + (c.y + 1) * TILE - back.length) })
     }
     if (mopHeld) drawables.push({ y: clerk.pixel().py + TILE + 0.5, draw: () => drawMopHeld(ctx, cam) })
+    if (lunchBoxShown()) drawables.push({ y: 6 * TILE + 0.5, draw: () => drawLunchBox(ctx, cam) }) // on the display case
     if (lunch?.stage === 'eat') drawables.push({ y: 6 * TILE + 0.5, draw: () => drawLunchFood(ctx, cam) }) // on top of the counter
     // The recargas phones on the register counter, next to the cash box.
     const phonesOwned = Object.keys(shop.phones)
@@ -2531,6 +2567,7 @@ export function createGame(screen, input, options = {}) {
       signOut: nextMorning ? false : shop.signOut,
       phones: Object.fromEntries(Object.entries(shop.phones).map(([c, p]) => [c, { ...p }])),
       hungry: nextMorning ? false : hungry,
+      ateHome: nextMorning ? false : ateHome,
       loan: shop.loan && { ...shop.loan },
       story: story.snapshot(),
       stats: JSON.parse(JSON.stringify(shop.stats)),
