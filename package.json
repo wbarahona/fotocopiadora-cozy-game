@@ -13,7 +13,8 @@
     "icons": "node scripts/make-icons.mjs",
     "sprites": "node scripts/sprites-to-code.mjs",
     "slides": "node scripts/slides-to-png.mjs",
-    "portrait": "node scripts/portrait-to-png.mjs"
+    "portrait": "node scripts/portrait-to-png.mjs",
+    "decode-report": "node scripts/decode-report.mjs"
   },
   "devDependencies": {
     "vite": "^8.4.0"

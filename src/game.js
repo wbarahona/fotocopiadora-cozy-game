@@ -1,4 +1,5 @@
 import { createRoom, TILE } from './world/room.js'
+import { crumb, watch } from './debug/log.js'
 import { SHOP } from './world/shop.js'
 import { createClerk, toClerk, setClerkGender, clerkGender, clerkLook } from './entities/clerk.js'
 import { createMarker } from './entities/marker.js'
@@ -269,6 +270,7 @@ export function createGame(screen, input, options = {}) {
     const theme = event?.theme && Math.random() < THEME_CHANCE ? event.theme : null
     const customer = createCustomer({ ...SHOP.entrance, world, room, counters, canDo, speak: speech.say, student, theme, story: storyPreset, onReach: onInteract, onGiveUp, onGone: removeCustomer })
     characters.push(customer)
+    crumb(`entra ${customer.name}${student ? ' (estudiante)' : ''}${chapter ? ` capítulo ${chapter.id}` : ''}: ${customer.request.type}${customer.request.item ? ' ' + customer.request.item : ''} x${customer.request.qty ?? 1}`)
     // Two kids renting a console together: the friend comes in right behind.
     if (customer.request.pair) later(1.2, () => characters.push(createFriend(customer, { world, entrance: SHOP.entrance, leaderGone: () => !characters.includes(customer), onGone: (f) => characters.splice(characters.indexOf(f), 1) })))
   }
@@ -323,6 +325,7 @@ export function createGame(screen, input, options = {}) {
   // Console Admin on a station's TV: start their time (job), or add the time they begged for (session).
   function startDial(entry, job, session) {
     const customer = job?.customer ?? session.customer
+    crumb('abre ConsolaAdmin')
     minigame = createConsolaAdmin(screen, {
       want: session ? { text: `Quiere ${session.ask.minutes} minutos más.` } : customer.request,
       model: entry.type,
@@ -378,6 +381,7 @@ export function createGame(screen, input, options = {}) {
   function openCiber(openedFor = null) {
     const status = (s) => (!s ? 'libre' : s.cut ? 'cortada' : statusOf[s.state])
     const statusOf = { walking: 'camina', active: 'activa', asking: 'pide', toPay: 'fin' }
+    crumb('abre CiberControl')
     minigame = createCiberControl(screen, {
       compus: () => ciber.compus().map((e) => {
         const s = ciber.of(e)
@@ -408,6 +412,7 @@ export function createGame(screen, input, options = {}) {
   // The clerk reached a customer across the counter.
   function onHelp(helper, customer) {
     if (test?.on) return
+    crumb(`atiende a ${customer.name} (${customer.state})`)
     const job = jobs.find((j) => j.customer === customer)
     if (customer.state === 'toPay' && (!job || job.status === 'held')) {
       // Their internet time, plus what they printed if the clerk has it.
@@ -654,6 +659,7 @@ export function createGame(screen, input, options = {}) {
     const p = cardPayment
     if (!p || minigame || p.customer.busy || clerk.busy || !atRegister(p.customer, 'down') || !atRegister(clerk, 'up')) return
     // You type the amount: too much won't go through, too little does (and the shop loses it).
+    crumb('abre CardPayment')
     minigame = createCardPayment(screen, {
       amount: p.amount,
       register: p.customer.register, // how they complain if charged too much
@@ -684,6 +690,7 @@ export function createGame(screen, input, options = {}) {
     if (!r || minigame) return
     const { customer } = r
     const want = customer.request
+    crumb('abre RecargaGame')
     minigame = createRecargaGame(screen, {
       want,
       phones: shop.phones,
@@ -760,6 +767,7 @@ export function createGame(screen, input, options = {}) {
     const handsOn = twoSided && !model.duplex
     const p = paperFor(job.customer.request)
     if (!paperLeft(entry, p)) return feedPaper(entry, [p], () => startCopying(job, entry)) // empty tray: paper first
+    crumb('abre CopierGame')
     minigame = createCopierGame(screen, {
       qty,
       color,
@@ -834,6 +842,7 @@ export function createGame(screen, input, options = {}) {
       clerk.say(PAPER_TYPES[papers[0]].missing, 2.4)
       return false
     }
+    crumb('abre PaperFeed')
     minigame = createPaperFeed(screen, {
       feeds: ok,
       levels: paperOf(entry),
@@ -907,6 +916,7 @@ export function createGame(screen, input, options = {}) {
   // The Chinese compu boots every time.
   function bootPc(entry, run) {
     if (!MACHINES[entry.type].slow) return run()
+    crumb('abre PcBoot')
     minigame = createPcBoot(screen, {
       onDone: () => {
         minigame = null
@@ -920,6 +930,7 @@ export function createGame(screen, input, options = {}) {
     const printer = freePrinter(job.customer.request)
     if (!printer) return clerk.say('La impresora está ocupada.', 2)
     const { pages, color, file } = job.customer.request
+    crumb('abre PrintGame')
     minigame = createPrintGame(screen, {
       file,
       pages,
@@ -936,6 +947,7 @@ export function createGame(screen, input, options = {}) {
 
   // Scanner and binder: hands-on; the finished job ends in the clerk's hands.
   function startMinigame(create, job, entry) {
+    crumb(`abre minijuego de ${entry.type} (${job.kind})`)
     minigame = create(screen, {
       pages: job.customer.request.pages,
       model: MACHINES[entry.type],
@@ -952,6 +964,7 @@ export function createGame(screen, input, options = {}) {
   const PRESS_SECONDS = 2
   function startCovering(job, entry) {
     const { pages, cover } = job.customer.request
+    crumb('abre CoverGame')
     minigame = createCoverGame(screen, {
       pages,
       color: cover ?? 'azul',
@@ -967,6 +980,7 @@ export function createGame(screen, input, options = {}) {
     const plotter = machines.working('plotter').find((p) => p.status === 'idle')
     if (!plotter) return clerk.say('El plotter está ocupado.', 2)
     const { kind, qty, file } = job.customer.request
+    crumb('abre PrintGame')
     minigame = createPrintGame(screen, {
       file,
       pages: qty,
@@ -989,6 +1003,7 @@ export function createGame(screen, input, options = {}) {
     const { kind, qty } = job.customer.request
     const p = paperFor(job.customer.request)
     if (!paperLeft(plotter, p)) return feedPaper(plotter, [p], () => startPlotting(plotter)) // no roll: load it first
+    crumb('abre PlotGame')
     minigame = createPlotGame(screen, {
       kind,
       qty,
@@ -1012,6 +1027,7 @@ export function createGame(screen, input, options = {}) {
     }
     if (MACHINES[entry.type].kind !== 'plotter') return done()
     const { kind, qty } = job.customer.request
+    crumb('abre PlotGame')
     minigame = createPlotGame(screen, {
       kind,
       qty,
@@ -1074,8 +1090,8 @@ export function createGame(screen, input, options = {}) {
 
   // Interaction trigger: a character reached an object and is facing it.
   function onInteract(character, object) {
-    console.info('[interact]', character === clerk ? 'clerk' : 'character', '→', object.id)
     if (character !== clerk) return
+    crumb(`usa ${object.id}${object.machine ? ' (' + object.machine.status + ')' : ''}`)
     if (test?.on) return test.interact(object)
     if (object === boxes) return unpack()
     if (choreInteract(object)) return
@@ -1231,6 +1247,7 @@ export function createGame(screen, input, options = {}) {
     const kit = shop.inventory.find((i) => i.id === 'kit')
     if (!kit.stock) return clerk.say('Ocupo un kit de mantenimiento.', 2.2)
     kit.stock--
+    crumb('abre MaintenanceGame')
     minigame = createMaintenanceGame(screen, {
       tasks,
       name: MACHINES[entry.type].name,
@@ -2092,6 +2109,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   function testPlay(create, opts, onDone) {
+    crumb('abre minijuego de prueba')
     minigame = create(screen, {
       time: pcTime(),
       ...opts,
@@ -2381,8 +2399,20 @@ export function createGame(screen, input, options = {}) {
 
   // ---- Loop -------------------------------------------------------------------
 
+  // Breadcrumbs for the error report: what's on screen and the jobs, logged when they change.
+  const CARDS = { card, choiceCard, supplyCard, inventoryCard, bodega, confirm, settingsCard, loansCard, historyCard, newspaper, prologue, letterCard, foodCard, closedCard }
+  function watchState() {
+    watch('vista', view)
+    watch('minijuego', minigame ? 'abierto' : '')
+    watch('menú', menu.open ? 'abierto' : '')
+    watch('tarjetas', Object.keys(CARDS).filter((k) => CARDS[k].visible).join(', '))
+    watch('trabajos', jobs.map((j) => `${j.kind}:${j.status}`).join(' '))
+    watch('modo prueba', test?.on ? 'sí' : '')
+  }
+
   function update(dt) {
     time += dt
+    watchState()
     getAudio()?.music(view === 'street' ? 'street' : 'shop')
     for (const e of input.consumeEvents()) handlePointer(e)
     hud.update(dt)
@@ -2747,6 +2777,7 @@ export function createGame(screen, input, options = {}) {
   function storyChoice(choiceId) {
     const { customer, choices } = transaction
     const id = customer.story.id
+    crumb(`capítulo ${id}: ${choiceId}`)
     const chosen = story.choose(id, choiceId, choices)
     if (chosen.cost) spend(chosen.cost)
     choiceCard.close()
@@ -2956,6 +2987,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   function onMenu(choice) {
+    crumb(`menú: ${choice}`)
     if (test?.on && (choice === 'salvar' || choice === 'salir')) return hud.toast('Salga de la prueba (T)')
     if (choice === 'inventario') inventoryCard.open()
     if (choice === 'surtir') supplyCard.open()

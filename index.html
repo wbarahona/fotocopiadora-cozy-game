@@ -6,28 +6,54 @@
       // The very first safety net, before the game loads: an error now (even the game's code
       // failing to load) shows a simple report instead of a blank screen. Once the game starts,
       // src/main.js sets window.__onGameError and the full error screen (src/ui/errorScreen.js)
-      // takes over. Same Google Form as there.
+      // takes over. Same Google Form as there. A JS file that doesn't load (usually a new version
+      // replaced the old one) first reloads the page once, past the cache.
       ;(function () {
         var shown = false
-        function report(err) {
-          if (window.__onGameError) return window.__onGameError(err)
+        var VERSION = '%APP_VERSION% (%APP_COMMIT%)'
+        var RELOAD_KEY = 'fotocopias-reload'
+        function reloadOnce(why) {
+          try {
+            var last = JSON.parse(sessionStorage.getItem(RELOAD_KEY) || 'null')
+            if (last && Date.now() - last.at < 120000) return false
+            sessionStorage.setItem(RELOAD_KEY, JSON.stringify({ at: Date.now(), why: String(why).slice(0, 200) }))
+          } catch (e) {
+            return false
+          }
+          var url = new URL(location.href)
+          url.searchParams.set('r', Date.now().toString(36))
+          location.replace(url)
+          return true
+        }
+        function report(err, origin) {
+          if (window.__onGameError) return window.__onGameError(err, origin)
           if (shown) return
+          if (origin.resource && reloadOnce('No cargó ' + origin.resource)) return (shown = true)
           shown = true
+          var where = origin.resource ? 'archivo: ' + origin.resource : origin.file ? 'en: ' + origin.file + ':' + origin.line + ':' + origin.col : ''
           var text = [
-            'Historia de Fotocopias (al cargar)',
-            new Date().toISOString(),
-            navigator.userAgent,
+            'Historia de Fotocopias ' + VERSION,
+            new Date().toISOString() + ' · ' + (performance.now() / 1000).toFixed(1) + ' s desde que cargó',
+            'Fase: antes de main.js',
             '',
-            String((err && (err.stack || err.message)) || err),
+            'ERROR ' + String((err && (err.name ? err.name + ': ' + err.message : err.message)) || err),
+            '  origen: ' + origin.source,
+            where ? '  ' + where : '',
+            String((err && err.stack) || '  (el navegador no dio stack)'),
+            '',
+            'ENTORNO',
+            '  ' + navigator.userAgent,
+            '  pantalla ' + screen.width + '×' + screen.height + ' @' + devicePixelRatio + 'x · en línea: ' + (navigator.onLine ? 'sí' : 'no'),
+            '  dirección: ' + location.pathname + location.search,
           ].join('\n')
           function show() {
             var box = document.createElement('div')
             box.style.cssText = 'position:fixed;inset:0;z-index:99;background:#2b2133;color:#fffaf0;font-family:MacsMinecraft,monospace;display:flex;flex-direction:column;gap:12px;padding:20px 16px;box-sizing:border-box'
-            box.innerHTML = '<div style="font-size:24px;color:#f4c752">¡Ups! El juego no pudo cargar.</div><div style="font-size:16px">Envíe este reporte para poder arreglarlo (no lleva datos personales):</div>'
+            box.innerHTML = '<div style="font-size:24px;color:#f4c752">¡Ups! El juego no pudo cargar.</div><div style="font-size:16px">Revise su conexión y recargue. Si sigue, envíe este reporte (no lleva datos personales):</div>'
             var area = document.createElement('textarea')
             area.readOnly = true
             area.value = text
-            area.style.cssText = 'flex:1;min-height:0;min-width:0;width:100%;box-sizing:border-box;font-size:12px;background:#1a1420;color:#fffaf0;border:2px solid #4a3d55;padding:8px;resize:none'
+            area.style.cssText = 'flex:1;min-height:0;min-width:0;width:100%;box-sizing:border-box;font-size:12px;background:#1a1420;color:#fffaf0;border:2px solid #4a3d55;padding:8px;resize:none;white-space:pre;overflow:auto'
             function button(label, color, onClick) {
               var b = document.createElement('button')
               b.textContent = label
@@ -51,8 +77,23 @@
           if (document.body) show()
           else document.addEventListener('DOMContentLoaded', show)
         }
-        window.addEventListener('error', function (e) { report(e.error || e.message) })
-        window.addEventListener('unhandledrejection', function (e) { report(e.reason) })
+        // Capture: also sees a <script> or <link> that failed to load (those don't bubble).
+        window.addEventListener(
+          'error',
+          function (e) {
+            var t = e.target
+            if (t && t !== window && t.tagName) {
+              // Only code and styles matter (a missing image isn't a crash).
+              var code = t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && /modulepreload|stylesheet/.test(t.rel))
+              if (!code) return
+              var url = t.src || t.href
+              return report(new Error('No cargó ' + url), { source: 'carga', resource: url })
+            }
+            report(e.error || e.message, { source: 'window', file: e.filename, line: e.lineno, col: e.colno })
+          },
+          true,
+        )
+        window.addEventListener('unhandledrejection', function (e) { report(e.reason, { source: 'promesa' }) })
       })()
     </script>
     <meta
