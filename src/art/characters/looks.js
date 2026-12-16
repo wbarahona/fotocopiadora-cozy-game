@@ -59,10 +59,10 @@ export function lookPalette(look) {
 }
 
 // Which part types fit each body (customers are picked from these).
-// Men: short hair, t-shirt or polo, jeans. Women: long hair or ponytail, blouse/t-shirt/polo, jeans or skirt.
+// Men: short hair, t-shirt or polo, jeans. Women: long hair, ponytail or half-up (semirecogido), blouse/t-shirt/polo, jeans or skirt.
 export const STYLES = {
   hombre: { hair: ['corto', 'corto', 'rapado'], top: ['camiseta', 'polo'], bottom: ['jeans'] },
-  mujer: { hair: ['cola', 'largo'], top: ['blusa', 'blusa', 'camiseta', 'polo'], bottom: ['jeans', 'falda'] },
+  mujer: { hair: ['cola', 'largo', 'semirecogido'], top: ['blusa', 'blusa', 'camiseta', 'polo'], bottom: ['jeans', 'falda'] },
 }
 
 const pick = (list, rand) => list[Math.floor(rand() * list.length)]
@@ -73,7 +73,7 @@ const ADULT_BOTTOMS = Object.keys(BOTTOM_COLOR).filter((c) => c !== 'azulColegio
 // black shoes. They're drawn a bit shorter (`short`, see buildCharacter).
 export const STUDENT_STYLES = {
   hombre: { hair: ['corto', 'rapado'], top: ['camiseta', 'polo'], bottom: ['jeans'] },
-  mujer: { hair: ['cola', 'cola', 'largo'], top: ['blusa', 'polo'], bottom: ['falda'] },
+  mujer: { hair: ['cola', 'cola', 'largo', 'semirecogido'], top: ['blusa', 'polo'], bottom: ['falda'] },
 }
 
 export function studentLook(rand = Math.random, body = rand() < 0.5 ? 'hombre' : 'mujer') {

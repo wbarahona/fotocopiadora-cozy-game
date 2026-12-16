@@ -64,7 +64,7 @@ Cozy tap/swipe pixel-art game for mobile, in portrait, made for playing on the c
 - Ideas for later: a waiting area (bench) when the counter is full.
 - Economy: `src/data/catalog.js` (prices in lempiras, starting stock, goods customers ask for), state in `src/state.js` (money starts at L 100), HUD in `src/ui/hud.js`. Restocking comes later.
 - Requests are data (`randomRequest()` in `src/data/dialogue.js`): `{ type: 'compra' | 'copia' | 'servicio', item, qty, color, text }`, always with a quantity. Customers can be men or women, with Honduran names (`NAMES`, plus `ELDER_NAMES` "Don/Doña" for ~20% of adults and `STUDENT_NAMES` for students, in dialogue.js).
-- Customer looks follow `STYLES` in `looks.js`: men get short/buzz hair, t-shirt or polo, jeans; women get long hair or ponytail, blouse/t-shirt/polo, jeans or skirt (user's requirement: keep presentation conventional for each gender).
+- Customer looks follow `STYLES` in `looks.js`: men get short/buzz hair, t-shirt or polo, jeans; women get long hair, ponytail or semirecogido (half-up; the three were cut from the user's model sheets in `art-src/characters/reference/`, which `npm run sheet` skips), blouse/t-shirt/polo, jeans or skirt (user's requirement: keep presentation conventional for each gender).
 - Rejecting: the clerk apologizes with the reason (`CLERK_SORRY`: noVende, agotado, insuficiente, servicio, otro), then the customer answers and leaves.
 - Patience: counts at the counter, pauses once the job is accepted; at 20 s angry mark + impatient line, at 40 s angry line and they leave.
 - Item art in `src/art/items.js`: 8×8 icons (sell list, inventory, Surtir).
