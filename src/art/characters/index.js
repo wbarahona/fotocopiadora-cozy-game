@@ -9,17 +9,24 @@ export const FRAME_H = 32
 export const FEET_Y = 28 // frame row that sits on the bottom edge of the tile
 const HATS = ['gorra'] // extras drawn over the hair
 
-function layersFor(look) {
+// The part names stacked for a look, bottom to top (the dev Character Lab uses it too, and
+// may leave a slot empty).
+export function layerNames(look) {
   const names = ['body']
   if (look.body === 'mujer') names.push('face-mujer')
-  if (look.bottom !== 'falda') names.push(`shoes-${look.shoes}`)
-  names.push(`bottom-${look.bottom}`, `top-${look.top}`)
+  if (look.shoes && look.bottom !== 'falda') names.push(`shoes-${look.shoes}`)
+  if (look.bottom) names.push(`bottom-${look.bottom}`)
+  if (look.top) names.push(`top-${look.top}`)
   // Extras go over the clothes; hats go over the hair.
   const hats = (look.extras ?? []).filter((e) => HATS.includes(e))
   for (const extra of look.extras ?? []) if (!hats.includes(extra)) names.push(`extra-${extra}`)
-  names.push(`hair-${look.hair}`)
+  if (look.hair) names.push(`hair-${look.hair}`)
   for (const hat of hats) names.push(`extra-${hat}`)
-  return names.map((n) => {
+  return names
+}
+
+function layersFor(look) {
+  return layerNames(look).map((n) => {
     if (!PARTS[n]) throw new Error(`character part "${n}" not found`)
     return PARTS[n]
   })
@@ -37,7 +44,7 @@ function stack(grids) {
 // Shorter characters (students): drop a hair row, a forehead row and a shirt row,
 // then pad the top so the feet stay on the tile.
 const SHORT_DROP = [9, 13, 20]
-function shorten(grid) {
+export function shorten(grid) {
   const kept = grid.filter((_, y) => !SHORT_DROP.includes(y))
   return [...SHORT_DROP.map(() => '.'.repeat(FRAME_W)), ...kept]
 }
