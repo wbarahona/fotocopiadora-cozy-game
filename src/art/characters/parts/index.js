@@ -9,6 +9,7 @@ import hairCola from './hair-cola.js'
 import hairCorto from './hair-corto.js'
 import hairLargo from './hair-largo.js'
 import hairRapado from './hair-rapado.js'
+import hairSemirecogido from './hair-semirecogido.js'
 import shoesTenis from './shoes-tenis.js'
 import topBlusa from './top-blusa.js'
 import topCamiseta from './top-camiseta.js'
@@ -25,6 +26,7 @@ export const PARTS = {
   'hair-corto': hairCorto,
   'hair-largo': hairLargo,
   'hair-rapado': hairRapado,
+  'hair-semirecogido': hairSemirecogido,
   'shoes-tenis': shoesTenis,
   'top-blusa': topBlusa,
   'top-camiseta': topCamiseta,

@@ -1,0 +1,61 @@
+@font-face {
+  font-family: 'MacsMinecraft';
+  src: url('/fonts/MacsMinecraft-Regular.ttf') format('truetype');
+  font-weight: 400;
+}
+@font-face {
+  font-family: 'MacsMinecraft';
+  src: url('/fonts/MacsMinecraft-Bold.ttf') format('truetype');
+  font-weight: 700;
+}
+
+html { font-size: 10px; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 400 1.6rem/1.4 'MacsMinecraft', monospace;
+  background: #1e1a24;
+  color: #f2ece0;
+}
+button, select, input { font: inherit; color: inherit; }
+button {
+  background: #3a3246; border: 0.2rem solid #554a66; padding: 0.2rem 0.8rem; cursor: pointer;
+}
+button:hover { background: #4a4058; }
+button.on { background: #2f6f4f; border-color: #4f9a70; }
+h2 { font-size: 1.6rem; font-weight: 700; margin: 0 0 0.6rem; color: #f4c752; }
+
+.lab { display: grid; grid-template-columns: 30rem 1fr 32rem; gap: 1.2rem; padding: 1.2rem; min-height: 100vh; }
+.panel { background: #2a2433; border: 0.2rem solid #3d3448; padding: 1rem; }
+.col { display: flex; flex-direction: column; gap: 1.2rem; }
+.row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+
+.slot { margin-bottom: 1rem; }
+.slot-title { color: #b8acc8; margin-bottom: 0.4rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.chip {
+  display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
+  background: #3a3246; border: 0.2rem solid #554a66; padding: 0.4rem; cursor: grab; user-select: none;
+}
+.chip.worn { border-color: #4f9a70; }
+.chip canvas { image-rendering: pixelated; background: #4c4458; }
+.swatches { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.swatch { width: 2.2rem; height: 2.2rem; border: 0.2rem solid #1e1a24; padding: 0; cursor: pointer; }
+.swatch.on { border-color: #f4c752; }
+
+.stage-wrap { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+.stage { position: relative; border: 0.2rem dashed #554a66; padding: 1rem; }
+.stage.over { border-color: #4f9a70; background: #24352c; }
+.stage canvas { display: block; image-rendering: pixelated; cursor: crosshair; }
+.hint { color: #8f84a0; font-size: 1.6rem; text-align: center; }
+.sheet { display: grid; grid-template-columns: auto repeat(4, auto); gap: 0.4rem; align-items: center; }
+.sheet canvas { image-rendering: pixelated; background: #4c4458; cursor: pointer; border: 0.2rem solid transparent; }
+.sheet canvas.on { border-color: #f4c752; }
+
+.info { white-space: pre-wrap; min-height: 12rem; }
+.layers label { display: flex; gap: 0.6rem; align-items: center; }
+.layers .solo { margin-left: auto; padding: 0 0.4rem; }
+.warn { color: #ff8a7a; white-space: pre-wrap; }
+.ok { color: #7fd49a; }
+input[type='range'] { width: 14rem; }
+select { background: #3a3246; border: 0.2rem solid #554a66; }
