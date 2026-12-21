@@ -18,6 +18,22 @@ export const PAPER_ART = {
     g.line(30, 38, 62, 31, 'Y')
     g.px(63, 30, 'k')
   }),
+  // April's heat: a big sun over the city's rooftops, heat waves and a thermometer at its top.
+  calor: paint(W, H, (g) => {
+    g.disc(14, 11, 7, 'Y') // the sun
+    g.disc(14, 11, 6, 'y')
+    for (const [dx, dy] of [[10, 0], [-10, 0], [0, 10], [0, -10], [7, 7], [-7, -7], [7, -7], [-7, 7]]) g.line(14 + Math.sign(dx) * 8 * (dx ? 1 : 0) + (dx && dy ? -Math.sign(dx) * 2 : 0), 11 + Math.sign(dy) * 8 * (dy ? 1 : 0) + (dx && dy ? -Math.sign(dy) * 2 : 0), 14 + dx, 11 + dy, 'y')
+    for (let i = 0; i < 3; i++) for (let x = 26; x < 50; x++) g.px(x, 8 + i * 5 + (Math.floor(x / 3) % 2), 'r') // heat waves
+    for (const [x, w, h] of [[2, 12, 12], [14, 10, 18], [24, 14, 10], [38, 10, 16], [48, 10, 8]]) {
+      g.box(x, H - h, w, h, 'G', 'k') // rooftops
+      for (let y = H - h + 3; y < H - 2; y += 4) for (let wx = x + 2; wx < x + w - 2; wx += 4) g.rect(wx, y, 2, 2, 'K')
+    }
+    g.box(60, 2, 7, 30, 'w', 'k') // the thermometer
+    g.disc(63, 33, 4, 'k')
+    g.disc(63, 33, 3, 'r')
+    g.rect(62, 5, 3, 27, 'r') // the red all the way up
+    for (let y = 6; y < 30; y += 4) g.hline(66, y, 2, 'k')
+  }),
   // The fair: a Ferris wheel and pennants.
   feria: paint(W, H, (g) => {
     for (let a = 0; a < 16; a++) {
@@ -48,14 +64,47 @@ export const PAPER_ART = {
     g.line(14, 6, 22, 17, 'O') // sticks
     g.line(32, 6, 24, 17, 'O')
   }),
-  // Graduations and Christmas: a cap with its tassel, and a star.
+  // Día de Lempira: the cacique in profile (original), facing right, with his feathers, and a
+  // school's banner.
+  lempira: paint(W, H, (g) => {
+    // The face's front edge, row by row from the forehead down: brow, nose, lips, chin.
+    const edge = { 17: 29, 18: 30, 19: 30, 20: 30, 21: 31, 22: 32, 23: 33, 24: 33, 25: 31, 26: 31, 27: 32, 28: 30, 29: 30, 30: 29, 31: 27 }
+    for (const [y, x] of Object.entries(edge)) {
+      g.hline(14, +y, x - 13, 's')
+      g.px(x + 1, +y, 'k')
+    }
+    g.hline(16, 32, 10, 'k') // under the jaw
+    g.rect(17, 32, 8, 3, 's') // neck
+    g.rect(8, 35, 28, 5, 'S') // shoulders
+    g.hline(8, 35, 28, 'k')
+    g.rect(12, 15, 7, 22, 'h') // long hair down the back
+    g.rect(13, 20, 3, 15, 'H')
+    g.px(20, 23, 'S'); g.px(20, 24, 'S'); g.px(21, 24, 'S') // ear
+    g.hline(26, 20, 3, 'h') // brow
+    g.px(28, 21, 'k') // eye
+    g.hline(29, 27, 2, 'S') // mouth
+    g.rect(12, 14, 20, 3, 'r') // headband
+    g.hline(12, 16, 20, 'R')
+    for (const [x, c] of [[14, 'y'], [17, 'v'], [20, 'r'], [23, 'b'], [26, 'y']]) { // feathers
+      g.line(x, 13, x - 4, 1, c)
+      g.line(x + 1, 13, x - 3, 1, c)
+    }
+    g.box(42, 6, 28, 18, 'w', 'k') // the school's banner
+    g.rect(43, 7, 26, 3, 'b')
+    for (let y = 12; y < 22; y += 3) g.hline(46, y, 20, 'g')
+    g.vline(42, 6, 32, 'O') // its stick
+    g.box(44, 28, 8, 10, 'y', 'k') // a book of his biography
+    g.box(54, 30, 12, 8, 'n', 'k') // and a drawing
+  }),
+  // Graduations: a cap with its tassel, a diploma and the theses.
   tesis: paint(W, H, (g) => {
     for (let i = 0; i < 10; i++) g.hline(10 + i, Math.round(14 - i / 2), 36 - i * 2, 'k') // the board, in perspective
     g.box(18, 16, 20, 10, 'K', 'k') // the cap
     g.line(28, 10, 44, 20, 'y') // tassel
     g.rect(43, 20, 2, 7, 'y')
-    for (let r = 0; r < 4; r++) g.disc(58, 14, 4 - r, r % 2 ? 'y' : 'Y') // star
-    for (const [dx, dy] of [[0, -9], [0, 9], [-9, 0], [9, 0]]) g.line(58, 14, 58 + dx, 14 + dy, 'y')
+    g.box(50, 8, 20, 8, 'w', 'k') // a rolled diploma
+    g.rect(51, 9, 2, 6, 'G')
+    g.rect(58, 9, 3, 6, 'r') // its ribbon
     g.box(10, 30, 30, 6, 'n', 'k') // a thesis
     g.box(42, 28, 28, 8, 'B', 'k') // and another, bound
   }),
