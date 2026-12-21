@@ -1,5 +1,5 @@
-// Tía Lidia's letters from Houston (PLAN-prologo.md): the cartero brings one at the start of each
-// trimester from the second on, and the last one the morning after the year. Each letter: an
+// Tía Lidia's letters from Houston (PLAN-prologo.md): the cartero brings one at the start of the
+// second and third trimesters, one in December and the last one the morning after the year. Each letter: an
 // opening, a paragraph by the shop's fame (karma tier at the moment it arrives), lines about what
 // was lived (story ctx: flags and the choices made) and a closing. `gift`: lempiras that come with
 // it (not the day's earnings). Never religious, never about anyone's parents.
@@ -62,7 +62,7 @@ export const LETTERS = [
   },
   {
     id: "navidad",
-    day: 61,
+    day: 74, // 6 December
     title: "Navidad lejos",
     text: (c, { mijo, o }) => [
       `Querid${o} ${mijo}:`,

@@ -1,5 +1,5 @@
-// A customer: walks in greeting, goes to a display case, states a request,
-// waits to be helped, then leaves through the door.
+// A customer: walks in greeting, goes to a display case and waits quietly to be
+// helped (the request shows only on the help card, when tapped), then leaves through the door.
 import { createCharacter } from './character.js'
 import { randomLook, studentLook } from '../art/characters/looks.js'
 import { randomGreeting, randomRequest, randomName, randomLine, IMPATIENT, ANGRY_LEAVING, STUDENT_IMPATIENT, STUDENT_ANGRY_LEAVING, complaint, registerOf, forCustomer } from '../data/dialogue.js'
@@ -8,7 +8,6 @@ import { karmaTier } from '../world/karma.js'
 import { mood } from '../data/story/karmaLines.js'
 
 const GREETING_TIME = 2.5
-const REQUEST_TIME = 4
 const IMPATIENT_AFTER = 20 // seconds waiting at the counter
 const GIVE_UP_AFTER = 40
 
@@ -39,6 +38,7 @@ export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp,
     customer.request = randomRequest(rand, canDo, { student, register: customer.register })
     for (let i = 0; theme && !theme.includes(customer.request.type) && i < 15; i++) customer.request = randomRequest(rand, canDo, { student, register: customer.register })
     // The shop's fame: shy and a bit afraid with bad karma, warm with good.
+    customer.request.plain = customer.request.text // without the karma prefix, for tight spots (the recarga phone)
     customer.request.text = mood(customer.request.text, karmaTier(), { student, rand })
   }
   // Every line they say comes out their way: usted or vos, their own o or a, the clerk's gender.
@@ -59,7 +59,6 @@ export function createCustomer({ x, y, world, room, counters, onReach, onGiveUp,
     customer.goTo(spots, (spot) => {
       customer.counter = spot.counter
       customer.state = 'waiting'
-      talk(customer, customer.request.text, REQUEST_TIME)
       onReach?.(customer, spot.counter)
     })
   goToCounter()

@@ -272,7 +272,7 @@ export const CHAPTERS = [
   {
     id: 'navidad',
     trimester: 4,
-    day: 75,
+    day: 78, // 23 December
     hour: 10,
     who: 'donaTita',
     title: 'Nacatamales',

@@ -22,7 +22,7 @@ import { createPrologueCard } from './ui/prologueCard.js'
 import { createLetterCard } from './ui/letterCard.js'
 import { createMailman, MAIL_SPOT } from './entities/mailman.js'
 import { LETTERS, LETTER, letterText } from './data/story/letters.js'
-import { eventOn, THEME_CHANCE, PAPERS, PAPER, endingPaper } from './data/story/events.js'
+import { eventOn, migrateCalendar, THEME_CHANCE, PAPERS, PAPER, endingPaper } from './data/story/events.js'
 import { createStory } from './world/story.js'
 import { CHAPTER, REACTIONS } from './data/story/chapters.js'
 import { CHARACTERS } from './data/story/characters.js'
@@ -143,6 +143,7 @@ export function createGame(screen, input, options = {}) {
   shop.stats ??= { customers: 0, earned: 0, best: null, jobs: {} } // ☰ → Historia → El año
   // The story (PLAN-historia.md): story day, hidden karma, chapters lived. Old saves start it now.
   const story = createStory(saved?.story)
+  migrateCalendar(story.flags, story.day) // old saves: events moved to their real dates aren't lived twice
   if (options.clock?.karma !== undefined) setKarma(options.clock.karma) // dev: ?karma=-50
   if (options.clock?.storyDay !== undefined && !saved?.story) for (let d = 1; d < options.clock.storyDay; d++) story.nextDay() // dev: ?storyday=4
   const choiceCard = createChoiceCard(screen) // a story decision
@@ -150,9 +151,15 @@ export function createGame(screen, input, options = {}) {
   const newspaper = createNewspaperCard(screen) // El Heráldico
   const prologue = createPrologueCard(screen) // the Prólogo again, from ☰ → Historia
   const letterCard = createLetterCard(screen) // tía Lidia's letters
-  // A trimester's front page, the first time its day comes (now, or when the day opens).
+  // A front page, the first time its day comes (now, or when the day opens). Ones whose day has
+  // passed unseen (an old save, from before they moved) go straight to Historia → Portadas.
   function checkPaper() {
     const seen = (story.flags.papers ??= [])
+    for (const p of PAPERS)
+      if (p.day < story.day && !seen.includes(p.id)) {
+        seen.push(p.id)
+        if (p.id === 'nando') story.flags.nandoGone = true
+      }
     // The morning after the year: the last front page, by the shop's fame, summing it up.
     if (yearDone(story.day) && !seen.includes('final')) {
       seen.push('final')
@@ -166,7 +173,7 @@ export function createGame(screen, input, options = {}) {
     later(1.2, () => newspaper.show(paper))
   }
   const paperById = (id) => (id === 'final' ? endingPaper(shop.name, karmaTier(), story) : PAPER[id])
-  const storyEvent = () => eventOn(story.day) // today's event (data/story/events.js), or null
+  const storyEvent = () => eventOn(story.day, story.flags) // today's event (data/story/events.js), or null
   let customersToday = 0
   const characters = []
 
