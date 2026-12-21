@@ -151,11 +151,16 @@ export function createRecargaGame(screen, { want, phones, register = 'usted', on
 
   // ---- Drawing ----------------------------------------------------------------
   function drawRequest(ctx) {
-    // What the customer asked for, in their bubble (the number stays in sight).
-    const lines = wrapText(want.text, W - 16)
+    // What the customer asked for, in their bubble (the number stays in sight). It sits just
+    // above the Ayudas hint and grows upward; if the karma prefix makes it too tall, it drops it.
+    const bottom = py - 14
+    const fit = (text) => wrapText(text, W - 16)
+    let lines = fit(want.text)
+    if (bottom - (lines.length * 10 + 6) < 2 && want.plain) lines = fit(want.plain)
     const h = lines.length * 10 + 6
-    panel(ctx, 4, top, W - 8, h, 'w')
-    lines.forEach((l, i) => drawText(ctx, l, 8, top + 3 + i * 10, 'k'))
+    const y = Math.max(2, bottom - h)
+    panel(ctx, 4, y, W - 8, h, 'w')
+    lines.forEach((l, i) => drawText(ctx, l, 8, y + 3 + i * 10, 'k'))
   }
 
   function drawPhone(ctx) {
