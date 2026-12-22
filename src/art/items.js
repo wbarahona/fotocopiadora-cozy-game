@@ -120,10 +120,30 @@ const ICON_PAINTERS = {
     g.rect(3, 0, 2, 2, 'G')
     g.px(3, 4, 'c')
   },
-  ink: (g) => {
+  // Ink (c: 'k' negro, 'cmy' color): the label says which.
+  ink: (g, c) => {
+    // a printer cartridge
     g.box(1, 1, 6, 7, 'K')
-    g.rect(2, 3, 4, 2, 'w')
-    for (const [x, c] of [[2, 'c'], [3, 'r'], [4, 'y']]) g.px(x, 6, c)
+    inkLabel(g, 2, 3, 4, c)
+  },
+  bottle: (g, c) => {
+    g.box(3, 0, 2, 2, 'K') // cap
+    g.box(1, 2, 6, 6, c === 'k' ? 'K' : 'w')
+    inkLabel(g, 2, 4, 4, c)
+  },
+  toner: (g, c) => {
+    // a long toner cartridge, lying down
+    g.box(0, 2, 8, 5, 'G')
+    g.hline(1, 3, 6, 'w')
+    inkLabel(g, 2, 4, 4, c)
+  },
+  plotCart: (g, c) => {
+    // a big plotter cartridge, standing
+    g.box(1, 0, 6, 8, 'g')
+    g.hline(2, 1, 4, 'G')
+    inkLabel(g, 2, 3, 4, c)
+    g.px(3, 6, 'K')
+    g.px(4, 6, 'K')
   },
   case: (g, c) => {
     g.box(0, 2, 8, 5, c)
@@ -267,6 +287,12 @@ const ICON_PAINTERS = {
     g.vline(4, 1, 3, 'g')
     g.px(4, 0, 'k') // the cord
   },
+}
+
+// A 2-row label on an ink item: black, or cyan-magenta-yellow.
+function inkLabel(g, x, y, w, c) {
+  if (c === 'k') return g.rect(x, y, w, 2, 'k')
+  for (let i = 0; i < w; i++) g.rect(x + i, y, 1, 2, ['1', 'I', 'y'][i % 3])
 }
 
 export const ICONS = Object.fromEntries(
@@ -442,4 +468,13 @@ export const PAPER_ICON = paint(7, 7, (g) => {
   g.px(5, 0, 'k')
   g.hline(1, 3, 4, 'G')
   g.hline(1, 5, 4, 'G')
+})
+
+// A drop of ink: over a machine whose ink is low or nearly out (7×7).
+export const INK_ICON = paint(7, 7, (g) => {
+  g.px(3, 0, 'k')
+  g.rect(2, 1, 3, 2, 'k')
+  g.rect(1, 3, 5, 3, 'k')
+  g.rect(2, 6, 3, 1, 'k')
+  g.px(2, 3, 'g') // its shine
 })

@@ -67,7 +67,15 @@ export const ITEMS = [
   { id: 'calculadora', name: 'Calculadora', price: 180, icon: ['calculator', 'K'], one: 'una calculadora', many: '{n} calculadoras', max: 1 },
   { id: 'mochila', name: 'Mochila', price: 270, start: 1, icon: ['bag', 'b'], one: 'una mochila', many: '{n} mochilas', max: 1 },
   { id: 'usb', name: 'Memoria USB', price: 108, start: 2, icon: ['usb', 'b'], one: 'una memoria USB', many: '{n} memorias USB', max: 1 },
-  { id: 'tinta', name: 'Tinta impresora', price: 192, start: 1, icon: ['ink', 'k'], one: 'tinta para impresora', many: '{n} cartuchos de tinta', max: 1 },
+  // Ink (data/ink.js): sold to customers, and used in the shop's own machines. rare: asked for now and then.
+  { id: 'cartucho-negro', name: 'Cartucho negro', price: 190, start: 1, icon: ['ink', 'k'], one: 'un cartucho negro para impresora', many: '{n} cartuchos negros', max: 2 },
+  { id: 'cartucho-color', name: 'Cartucho color', price: 260, icon: ['ink', 'cmy'], one: 'un cartucho de color para impresora', many: '{n} cartuchos de color', max: 2 },
+  { id: 'botella-negra', name: 'Tinta negra', price: 120, icon: ['bottle', 'k'], one: 'una botella de tinta negra', many: '{n} botellas de tinta negra', max: 2 },
+  { id: 'botella-color', name: 'Tinta de color', price: 150, icon: ['bottle', 'cmy'], one: 'tinta de color en botella', many: '{n} botellas de tinta de color', max: 2 },
+  { id: 'toner-negro', name: 'Tóner negro', price: 300, start: 1, icon: ['toner', 'k'], one: 'un tóner negro para copiadora', many: '{n} tóneres negros', max: 1, rare: true },
+  { id: 'toner-color', name: 'Tóner color', price: 600, icon: ['toner', 'cmy'], one: 'un tóner de color', many: '{n} tóneres de color', max: 1, rare: true },
+  { id: 'plotter-negro', name: 'Plotter negro', price: 600, icon: ['plotCart', 'k'], one: 'un cartucho negro de plotter', many: '{n} cartuchos de plotter', max: 1, rare: true },
+  { id: 'plotter-color', name: 'Plotter color', price: 900, icon: ['plotCart', 'cmy'], one: 'un cartucho de color de plotter', many: '{n} cartuchos de color de plotter', max: 1, rare: true },
   // school
   { id: 'estuche', name: 'Estuche', price: 60, start: 2, icon: ['case', 'i'], one: 'un estuche', many: '{n} estuches', max: 1 },
   { id: 'temperas', name: 'Témperas', price: 55, start: 2, icon: ['paints', 'w'], one: 'una caja de témperas', many: '{n} cajas de témperas', max: 1 },
@@ -116,8 +124,8 @@ export const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]))
 export const INVENTORY = ITEMS.map(({ id, name, price, start = 0 }) => ({ id, name, price, stock: start }))
 
 // Goods customers ask for, as they'd say them. Everything here is sold by some supplier.
-// kids: only students ask for it.
-export const GOODS = ITEMS.filter((i) => !i.forShop).map(({ id, one, many, max, kids = false }) => ({ id, one, many, max, kids }))
+// kids: only students ask for it. rare: asked for now and then (toner, plotter cartridges).
+export const GOODS = ITEMS.filter((i) => !i.forShop).map(({ id, one, many, max, kids = false, rare = false }) => ({ id, one, many, max, kids, rare }))
 
 // Suppliers (parodies of real Honduran stores). factor: buy price vs. selling price.
 // pack: units per pack (PrecioListo only sells in packs). color: delivery polo/cap (looks.js TOP_COLOR).
@@ -141,7 +149,7 @@ export const SUPPLIERS = [
   },
   {
     id: 'dispropa', name: 'Dispropa', color: 'verde', factor: 0.6, pack: 1,
-    items: ['perforadora', 'archivador', 'tape-ancho', 'sobre-blanco', 'folder-plastico', 'pizarra', 'marcador-pizarra', 'borrador-pizarra', 'agenda', 'cable-usb', 'cargador', 'audifonos', 'mouse', 'kit', 'rollo-bond', 'rollo-lona', 'resma', 'resma-oficio', 'folder', 'sobre', 'grapas', 'grapadora', 'clips', 'tape', 'masking', 'calculadora', 'corrector', 'usb', 'tinta'],
+    items: ['perforadora', 'archivador', 'tape-ancho', 'sobre-blanco', 'folder-plastico', 'pizarra', 'marcador-pizarra', 'borrador-pizarra', 'agenda', 'cable-usb', 'cargador', 'audifonos', 'mouse', 'kit', 'rollo-bond', 'rollo-lona', 'resma', 'resma-oficio', 'folder', 'sobre', 'grapas', 'grapadora', 'clips', 'tape', 'masking', 'calculadora', 'corrector', 'usb', 'cartucho-negro', 'cartucho-color', 'botella-negra', 'botella-color'],
   },
 ]
 export const SUPPLIERS_CLOSE = 19 // 7:00 p. m.

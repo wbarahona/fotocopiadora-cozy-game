@@ -67,6 +67,8 @@ import { createBindGame } from './minigames/bindJob.js'
 import { createCoverGame } from './minigames/coverJob.js'
 import { createPlotGame } from './minigames/plotJob.js'
 import { createPaperFeed } from './minigames/paperFeed.js'
+import { createInkFeed } from './minigames/inkFeed.js'
+import { INKS, EMPTY_INK, inkKind, inksOf, inkItem, inkNeed, shortOf, isLowInk, fullInk, missingInk, noInkText } from './data/ink.js'
 import { PAPERS as PAPER_TYPES, papersOf, paperFor, sheetsFor, paperLeft, isLow, fullPaper } from './data/paper.js'
 import { createMaintenanceGame } from './minigames/maintenance.js'
 import { drawGuide, helpOn, flashOn } from './minigames/guide.js'
@@ -80,7 +82,7 @@ import { createCharacter } from './entities/character.js'
 import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_ACCEPT, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, STUDENT_STILL_WAITING, complaint, BOBALOO_PRICE, BOBALOO_LINES, STUDENT_BOBALOO_LINES, CARD_ASK, CARD_OK, DIRTY_LINES, UNDERCHARGED, CLERK_MAJE } from './data/dialogue.js'
 import { drawSprite, outlineOf } from './engine/sprite.js'
 import { caseGoods, shelfBoxes, SHELF_BOXES, GLASS_TOP, GLASS_TOP_SHINE, GLASS_FRONT, GLASS_FRONT_SHINE } from './art/caseGoods.js'
-import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK, PAPER_ICON } from './art/items.js'
+import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK, PAPER_ICON, INK_ICON } from './art/items.js'
 import { PALETTE } from './art/palette.js'
 import { wallSign, SIGN_RIGHT } from './art/props.js'
 import { createFoodCard } from './ui/foodCard.js'
@@ -346,8 +348,8 @@ export function createGame(screen, input, options = {}) {
     })
   }
 
-  // No paper left for their job: the clerk apologizes, nothing is charged, they leave.
-  function cancelForPaper(job) {
+  // No paper (or ink) left for their job: the clerk apologizes, nothing is charged, they leave.
+  function cancelForPaper(job, reason = 'sinPapel') {
     if (!jobs.includes(job)) return
     const at = shop.machines.find((e) => e.job === job)
     if (at) {
@@ -360,7 +362,7 @@ export function createGame(screen, input, options = {}) {
     jobs.splice(jobs.indexOf(job), 1)
     const customer = job.customer
     customer.state = 'served'
-    clerk.say(randomLine(CLERK_SORRY.sinPapel), 2.2)
+    clerk.say(randomLine(CLERK_SORRY[reason]), 2.2)
     later(1.4, () => speech.say(customer, randomLine(REJECTED), 2.5))
     later(2.6, () => customer.leave())
   }
@@ -378,6 +380,7 @@ export function createGame(screen, input, options = {}) {
     if (!able.length) return want.color ? 'Ocupa impresora a color.' : 'No hay impresora.'
     const printer = freePrinter(want)
     if (!printer) return 'La impresora está ocupada.'
+    if (shortOf(printer, needOf(printer, want)).length) return 'A la impresora le falta tinta.'
     const run = printRun(want.pages, printSpeed(printer))
     startMachine(printer, job, run.total, run)
     ciber.printSent(ciber.sessionOf(job.customer))
@@ -433,6 +436,7 @@ export function createGame(screen, input, options = {}) {
       // Their job: hand it over if the clerk has it, otherwise they ask how it's going.
       if (job.status === 'held') deliver(job)
       else if (paperStuck(job)) confirm.show(customer.name, '¿Cancelar el trabajo? No hay papel.', () => cancelForPaper(job))
+      else if (inkStuck(job)) confirm.show(customer.name, '¿Cancelar el trabajo? No hay tinta.', () => cancelForPaper(job, 'sinTinta'))
       else speech.say(customer, randomLine(complaint(customer, STILL_WAITING, STUDENT_STILL_WAITING)), 2)
       return
     }
@@ -544,6 +548,7 @@ export function createGame(screen, input, options = {}) {
     if (want.type === 'encuadernado' && !canDo('encuadernado')) return 'Ocupa una encuadernadora.'
     if (want.type === 'ploteo' && !canDo('ploteo')) return 'Ocupa plotter y computadora.'
     if (noPaperFor(want)) return PAPER_TYPES[noPaperFor(want)].none
+    if (noInkFor(want)) return noInkText(noInkFor(want))
     return null
   }
 
@@ -562,6 +567,7 @@ export function createGame(screen, input, options = {}) {
     if (want.type === 'copia' && want.color && !hasColorCopier()) return 'sinColor'
     if (want.type === 'copia' && !machines.working('copier').some((e) => fitsCopy(MACHINES[e.type], { ...want, color: false }))) return 'sinOficio'
     if (noPaperFor(want)) return 'sinPapel'
+    if (noInkFor(want)) return 'sinTinta'
     if (want.type !== 'compra') return 'otro'
     const item = shop.inventory.find((i) => i.id === want.item)
     if (!item) return 'noVende'
@@ -774,6 +780,7 @@ export function createGame(screen, input, options = {}) {
     const handsOn = twoSided && !model.duplex
     const p = paperFor(job.customer.request)
     if (!paperLeft(entry, p)) return feedPaper(entry, [p], () => startCopying(job, entry)) // empty tray: paper first
+    if (refillFor(entry, job.customer.request, () => startCopying(job, entry))) return // not enough toner: that first
     crumb('abre CopierGame')
     minigame = createCopierGame(screen, {
       qty,
@@ -784,6 +791,7 @@ export function createGame(screen, input, options = {}) {
       worn: entry.wear >= WARN_AT, // streaky copies
       autoRun: !handsOn,
       paper: paperOf(entry),
+      ink: inkGauges(entry),
       // Hands-on: a sheet per copy; out of paper, it stops there and switches to feeding.
       takeSheet: () => (paperLeft(entry, p) > 0 ? (entry.paper[p]--, true) : false),
       onNoPaper: () => {
@@ -796,6 +804,7 @@ export function createGame(screen, input, options = {}) {
       onDone: () => {
         minigame = null
         if (handsOn) {
+          useInk(entry, job.customer.request)
           hold(job)
           useMachine(entry)
           return
@@ -832,6 +841,7 @@ export function createGame(screen, input, options = {}) {
     // Copies, prints and plots use paper as they go (see updateMachines).
     const p = paperFor(job.customer.request)
     entry.feed = p && ['copy', 'print', 'plot'].includes(job.kind) ? { paper: p, sheets: sheetsFor(job.customer.request), used: 0, total: seconds } : null
+    if (['copy', 'print', 'plot'].includes(job.kind)) useInk(entry, job.customer.request) // a job's ink goes as it starts
   }
 
   // ---- Paper (data/paper.js): each machine's trays, feeding them, running out ---------------
@@ -888,24 +898,32 @@ export function createGame(screen, input, options = {}) {
     entry.status = s.status
     sfx(entry.job.kind === 'copy' ? 'copier' : 'printer')
   }
-  // Tapping a machine with nothing to do: feed what's low (with stock). Returns true if it did
-  // something about the paper; false to go on to maintenance.
+  // Tapping a machine with nothing to do: feed the paper that's low, then refill the ink that's
+  // low (or short for a waiting job), with stock. Returns true if it did something about them;
+  // false to go on to maintenance.
   function feedIfLow(entry) {
-    const low = papersOf(MACHINES[entry.type]).filter((p) => isLow(entry, p))
-    if (!low.length) return false
-    const stocked = low.filter((p) => stockOf(p).stock > 0)
-    if (stocked.length) return feedPaper(entry, stocked)
-    if (entry.wear >= MIN_WEAR_TO_SERVICE && MAINTENANCE_TASKS[MACHINES[entry.type].kind]) return false
-    clerk.say(PAPER_TYPES[low[0]].missing, 2.4)
+    const model = MACHINES[entry.type]
+    const lowPaper = papersOf(model).filter((p) => isLow(entry, p))
+    const paperIn = lowPaper.filter((p) => stockOf(p).stock > 0)
+    if (paperIn.length) return feedPaper(entry, paperIn)
+    const lowInk = inksToFill(entry)
+    const inkIn = lowInk.filter((c) => inkStock(entry, c).stock > 0)
+    if (inkIn.length) return feedInk(entry, inkIn)
+    if (!lowPaper.length && !lowInk.length) return false
+    if (entry.wear >= MIN_WEAR_TO_SERVICE && MAINTENANCE_TASKS[model.kind]) return false
+    clerk.say(lowPaper.length ? PAPER_TYPES[lowPaper[0]].missing : missingInk(inkItem(model, lowInk[0])), 2.4)
     return true
   }
   // The paper a request needs is gone: none loaded in any machine that could do it, none in stock.
   function noPaperFor(want) {
     const p = paperFor(want)
     if (!p || stockOf(p).stock > 0) return null
-    const able = want.type === 'copia' ? machines.working('copier').filter((e) => fitsCopy(MACHINES[e.type], want)) : want.type === 'impresion' ? printersFor(want) : machines.working('plotter')
+    const able = ableFor(want)
     return able.length && !able.some((e) => paperLeft(e, p) > 0) ? p : null
   }
+  // The working machines that could do a copy, print or plot request.
+  const ableFor = (want) =>
+    want.type === 'copia' ? machines.working('copier').filter((e) => fitsCopy(MACHINES[e.type], want)) : want.type === 'impresion' || (want.type === 'internet' && want.pages) ? printersFor(want) : want.type === 'ploteo' ? machines.working('plotter') : []
   // A job that can't go on: its machine (or every machine for it) is out of its paper, and there's none in stock.
   function paperStuck(job) {
     const p = paperFor(job.customer.request)
@@ -915,8 +933,88 @@ export function createGame(screen, input, options = {}) {
     return job.status === 'todo' && Boolean(noPaperFor(job.customer.request))
   }
 
-  // The fastest free printer for this job.
-  const freePrinter = (want) => printersFor(want).filter((p) => p.status === 'idle').sort((a, b) => printSpeed(b) - printSpeed(a))[0]
+  // ---- Ink (data/ink.js): each machine's gauges, refilling them, what a job takes ------------
+  function inkOf(entry) {
+    entry.ink ??= {}
+    for (const c of inksOf(MACHINES[entry.type])) entry.ink[c] ??= 0
+    return entry.ink
+  }
+  // For the minigames' gauges: null if it takes no ink.
+  const inkGauges = (entry) => (inkKind(MACHINES[entry.type]) ? { levels: inkOf(entry), colors: inksOf(MACHINES[entry.type]), label: INKS[inkKind(MACHINES[entry.type])].label } : null)
+  const inkStock = (entry, c) => shop.inventory.find((i) => i.id === inkItem(MACHINES[entry.type], c))
+  const needOf = (entry, want) => inkNeed(want, MACHINES[entry.type])
+  // Refill these inks (an item from stock each); then(). False if there's none in stock.
+  function feedInk(entry, colors, then) {
+    const model = MACHINES[entry.type]
+    const ok = colors.filter((c) => inkStock(entry, c).stock > 0)
+    if (!ok.length) {
+      clerk.say(missingInk(inkItem(model, colors[0])), 2.4)
+      return false
+    }
+    crumb('abre InkFeed')
+    minigame = createInkFeed(screen, {
+      kind: inkKind(model),
+      colors: ok,
+      levels: inkOf(entry),
+      model,
+      onLoad: (c) => {
+        inkStock(entry, c).stock--
+        entry.ink[c] = 100
+      },
+      onDone: () => {
+        minigame = null
+        then?.()
+      },
+    })
+    return true
+  }
+  // Before a job: if this machine hasn't enough ink for all of it, refill what's short (then
+  // the job goes on). True if it had to stop for that (refilling, or no ink in stock).
+  function refillFor(entry, want, then) {
+    inkOf(entry)
+    const short = shortOf(entry, needOf(entry, want))
+    if (!short.length) return false
+    feedInk(entry, short, then)
+    return true
+  }
+  function useInk(entry, want) {
+    const need = needOf(entry, want)
+    if (!need) return
+    inkOf(entry)
+    for (const c in need) entry.ink[c] = Math.max(0, entry.ink[c] - need[c])
+  }
+  // Could this machine take this job (copies, prints, plots)?
+  const takes = (entry, job) => {
+    const kind = MACHINES[entry.type].kind
+    return (job.kind === 'copy' && (kind === 'copier' || kind === 'multi')) || (job.kind === 'print' && (kind === 'printer' || kind === 'multi')) || (job.kind === 'plot' && kind === 'plotter')
+  }
+  // The inks to refill when the machine is tapped: low ones, and any it's short of for a waiting job.
+  function inksToFill(entry) {
+    const need = new Set(inksOf(MACHINES[entry.type]).filter((c) => isLowInk(entry, c)))
+    for (const j of jobs) if (j.status === 'todo' && takes(entry, j)) for (const c of shortOf(entry, needOf(entry, j.customer.request))) need.add(c)
+    return [...need]
+  }
+  // The ink a request needs is gone: no machine that could do it has enough, and what's short
+  // isn't in stock. The missing item's id, or null.
+  function noInkFor(want) {
+    const able = ableFor(want)
+    if (!able.length) return null
+    let missing = null
+    for (const e of able) {
+      const short = shortOf(e, needOf(e, want))
+      const gone = short.filter((c) => !(inkStock(e, c).stock > 0))
+      if (!gone.length) return null
+      missing ??= inkItem(MACHINES[e.type], gone[0])
+    }
+    return missing
+  }
+  const inkStuck = (job) => job.status === 'todo' && ['copy', 'print', 'plot'].includes(job.kind) && Boolean(noInkFor(job.customer.request))
+
+  // The fastest free printer for this job (one with enough ink first).
+  const freePrinter = (want) =>
+    printersFor(want)
+      .filter((p) => p.status === 'idle')
+      .sort((a, b) => !shortOf(b, needOf(b, want)).length - !shortOf(a, needOf(a, want)).length || printSpeed(b) - printSpeed(a))[0]
 
   const pcTime = () => formatTime(clock.hours).split(' ')[0] // on the PC's taskbar
 
@@ -936,6 +1034,7 @@ export function createGame(screen, input, options = {}) {
   function startPrinting(job) {
     const printer = freePrinter(job.customer.request)
     if (!printer) return clerk.say('La impresora está ocupada.', 2)
+    if (refillFor(printer, job.customer.request, () => startPrinting(job))) return // its ink first
     const { pages, color, file } = job.customer.request
     crumb('abre PrintGame')
     minigame = createPrintGame(screen, {
@@ -943,6 +1042,7 @@ export function createGame(screen, input, options = {}) {
       pages,
       color,
       paper: { p: 'carta', n: paperLeft(printer, 'carta') },
+      ink: inkGauges(printer),
       time: pcTime(),
       onDone: () => {
         minigame = null
@@ -996,6 +1096,7 @@ export function createGame(screen, input, options = {}) {
       time: pcTime(),
       summary: kind === 'plano' ? `${qty} ${qty === 1 ? 'plano' : 'planos'}` : '1 lona',
       paper: { p: paperFor(job.customer.request), n: paperLeft(plotter, paperFor(job.customer.request)) },
+      ink: inkGauges(plotter),
       onDone: () => {
         minigame = null
         plotter.status = 'queued'
@@ -1010,12 +1111,14 @@ export function createGame(screen, input, options = {}) {
     const { kind, qty } = job.customer.request
     const p = paperFor(job.customer.request)
     if (!paperLeft(plotter, p)) return feedPaper(plotter, [p], () => startPlotting(plotter)) // no roll: load it first
+    if (refillFor(plotter, job.customer.request, () => startPlotting(plotter))) return // then its ink
     crumb('abre PlotGame')
     minigame = createPlotGame(screen, {
       kind,
       qty,
       mode: 'load',
       paper: paperOf(plotter),
+      ink: inkGauges(plotter),
       onDone: () => {
         minigame = null
         startMachine(plotter, job, PLOT_SECONDS[kind] * qty)
@@ -1040,6 +1143,7 @@ export function createGame(screen, input, options = {}) {
       qty,
       mode: 'roll',
       paper: paperOf(entry),
+      ink: inkGauges(entry),
       onDone: () => {
         minigame = null
         done()
@@ -1250,7 +1354,7 @@ export function createGame(screen, input, options = {}) {
   function offerMaintenance(entry) {
     const tasks = MAINTENANCE_TASKS[MACHINES[entry.type].kind]
     if (!tasks) return
-    if (entry.wear < MIN_WEAR_TO_SERVICE) return clerk.say(papersOf(MACHINES[entry.type]).length ? 'Todavía tiene papel y está bien.' : 'Todavía está bien.', 1.6)
+    if (entry.wear < MIN_WEAR_TO_SERVICE) return clerk.say(inksOf(MACHINES[entry.type]).length ? 'Tiene papel, tinta y está bien.' : papersOf(MACHINES[entry.type]).length ? 'Todavía tiene papel y está bien.' : 'Todavía está bien.', 1.6)
     const kit = shop.inventory.find((i) => i.id === 'kit')
     if (!kit.stock) return clerk.say('Ocupo un kit de mantenimiento.', 2.2)
     kit.stock--
@@ -1421,6 +1525,15 @@ export function createGame(screen, input, options = {}) {
         ctx.fillStyle = PALETTE[entry.status === 'noPaper' ? 'r' : 'y']
         ctx.fillRect(bx, by, 9, 9)
         drawSprite(ctx, PAPER_ICON, bx + 1, by + 1)
+      } else if (entry.status !== 'broken' && inksOf(MACHINES[entry.type]).some((c) => isLowInk(entry, c))) {
+        // Ink: a drop on the same spot (paper goes first, it's fed first): yellow low, red nearly out.
+        const bx = x + Math.floor(w / 2) - 5, by = y - 20 - (Math.floor(time * 2) % 2)
+        const out = inksOf(MACHINES[entry.type]).some((c) => (entry.ink?.[c] ?? 0) <= EMPTY_INK)
+        ctx.fillStyle = PALETTE.k
+        ctx.fillRect(bx - 1, by - 1, 11, 11)
+        ctx.fillStyle = PALETTE[out ? 'r' : 'y']
+        ctx.fillRect(bx, by, 9, 9)
+        drawSprite(ctx, INK_ICON, bx + 1, by + 1)
       }
       if (entry.status === 'broken') {
         smoke(3)
@@ -2190,6 +2303,22 @@ export function createGame(screen, input, options = {}) {
           })
         },
         worn: (entry) => entry.wear >= WARN_AT,
+        // The real gauges of the first working printer or plotter, copied so a test doesn't use them:
+        // { ink, paper } (paper: one tray { p, n } for the print dialog, p given; all of them for the plotter).
+        gauges(kind, p) {
+          const entry = machines.working(kind)[0]
+          if (!entry) return { ink: null, paper: null }
+          const ink = inkGauges(entry)
+          return {
+            ink: ink && { ...ink, levels: { ...ink.levels } },
+            paper: p ? { p, n: paperLeft(entry, p) } : { ...paperOf(entry) },
+          }
+        },
+        // Real ink down to 10% (kept after T): to see the drop badge and a job refilling first.
+        drainInk(entry) {
+          for (const c of inksOf(MACHINES[entry.type])) inkOf(entry)[c] = 10
+          clerk.say('Tinta al 10%.', 1.6)
+        },
         feeRate: CARD_FEE,
       })
     : null
@@ -2751,7 +2880,7 @@ export function createGame(screen, input, options = {}) {
       hours: nextMorning ? SHIFT_START : clock.hours,
       money: shop.money + cashInHand + (cardPayment?.amount ?? 0) + ciber.owed() + consolas.owed(), // cash in hand counts
       stock: Object.fromEntries(shop.inventory.map((i) => [i.id, i.stock])),
-      machines: shop.machines.map(({ uid, type, x, y, paid, status, wear, strikes, days, paper }) => ({ uid, type, x, y, paid, status: status === 'broken' ? 'broken' : 'idle', wear, strikes, days, paper: paper && { ...paper } })),
+      machines: shop.machines.map(({ uid, type, x, y, paid, status, wear, strikes, days, paper, ink }) => ({ uid, type, x, y, paid, status: status === 'broken' ? 'broken' : 'idle', wear, strikes, days, paper: paper && { ...paper }, ink: ink && { ...ink } })),
       decor: 1, // this save has decorations among its machines
       bodega: shop.bodega.map((b) => ({ ...b })),
       delivery: shop.delivery && { supplier: shop.delivery.supplier.id, suppliers: (shop.delivery.suppliers ?? [shop.delivery.supplier]).map((s) => s.id), items: shop.delivery.items, hoursLeft: Math.max(0, shop.delivery.hoursLeft), arrived: ['inShop', 'dropped'].includes(shop.delivery.state) },
@@ -3029,9 +3158,17 @@ export function createGame(screen, input, options = {}) {
 // Puts a loaded save into a fresh shop state (before the machines are placed).
 function applySave(shop, data) {
   shop.money = data.money
-  for (const item of shop.inventory) if (item.id in data.stock) item.stock = data.stock[item.id]
-  // Saves from before paper: their machines come with full trays.
-  const withPaper = (m) => ({ ...m, paper: m.paper ? { ...m.paper } : MACHINES[m.type] ? fullPaper(MACHINES[m.type]) : undefined })
+  // Saves from before ink: "Tinta impresora" became the black cartridge (in stock and on the way).
+  const renamed = (stock) => {
+    if (!('tinta' in stock)) return stock
+    const { tinta, ...rest } = stock
+    return { ...rest, 'cartucho-negro': (rest['cartucho-negro'] ?? 0) + tinta }
+  }
+  const stock = renamed(data.stock)
+  for (const item of shop.inventory) if (item.id in stock) item.stock = stock[item.id]
+  if (data.delivery?.items) data.delivery.items = renamed(data.delivery.items)
+  // Saves from before paper and ink: their machines come with full trays and full ink.
+  const withPaper = (m) => ({ ...m, paper: m.paper ? { ...m.paper } : MACHINES[m.type] ? fullPaper(MACHINES[m.type]) : undefined, ink: m.ink ? { ...m.ink } : MACHINES[m.type] ? fullInk(MACHINES[m.type]) : undefined })
   shop.machines = data.machines.map(withPaper)
   shop.bodega = data.bodega.map(withPaper)
   shop.phones = Object.fromEntries(Object.entries(data.phones ?? {}).map(([c, p]) => [c, { ...p }])) // recargas

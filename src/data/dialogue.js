@@ -235,6 +235,10 @@ export const CLERK_SORRY = {
     "Disculpe, se me acabó el papel.",
     "Fíjese que no me queda papel, disculpe.",
   ],
+  sinTinta: [
+    "Disculpe, se me acabó la tinta.",
+    "Fíjese que no me queda tinta, disculpe.",
+  ],
   sinOficio: [
     "Disculpe, mi máquina no copia tamaño oficio.",
     "Fíjese que oficio no me cabe en la copiadora.",
@@ -750,10 +754,12 @@ export function randomRequest(
     };
   }
   if (type === "compra") {
-    const good = pick(
+    let good = pick(
       GOODS.filter((g) => !g.kids),
       rand,
     );
+    // Toner and plotter cartridges: only now and then (few have a copier or a plotter at home).
+    if (good.rare && rand() > 0.3) good = pick(GOODS.filter((g) => !g.kids && !g.rare), rand);
     const qty = between(1, good.max, rand);
     const item = qty === 1 ? good.one : good.many.replace("{n}", count(qty));
     return {

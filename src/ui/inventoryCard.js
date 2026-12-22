@@ -7,6 +7,8 @@ import { ITEM } from '../data/catalog.js'
 import { MACHINES, WARN_AT } from '../data/machines.js'
 import { machineSprite } from '../art/machines.js'
 import { BAR_H } from './hud.js'
+import { inksOf } from '../data/ink.js'
+import { drawInkBar } from './inkGauge.js'
 
 export const LOW_STOCK = 3 // this many or fewer shows yellow
 const ROW = 14
@@ -162,7 +164,11 @@ export function createInventoryCard(screen, { shop }) {
         drawText(ctx, m.name, tx, my + 2, 'k', { bold: true })
         drawText(ctx, where, tx, my + 14, 'g')
         const right = x + w - 8
-        const state = (text, color) => drawText(ctx, text, right - textWidth(text, { bold: true }), my + 14, color, { bold: true })
+        let used = right // where the state or wear starts (the ink goes left of it)
+        const state = (text, color) => {
+          used = right - textWidth(text, { bold: true })
+          drawText(ctx, text, used, my + 14, color, { bold: true })
+        }
         if (entry.type === 'planta') {
           const d = entry.days ?? 0
           state(d >= 7 ? 'Se murió' : d >= 2 ? 'Necesita agua' : 'Bien', d >= 7 ? 'r' : d >= 2 ? 'Y' : 'V')
@@ -174,12 +180,20 @@ export function createInventoryCard(screen, { shop }) {
           // Wear bar: green, yellow from 70% (time for maintenance).
           const wear = Math.round(entry.wear ?? 0)
           const label = `${wear}%`
-          const barW = 40
+          const barW = 32
           const bx = right - barW - textWidth(label) - 4
+          used = bx
           fill(ctx, bx, my + 16, barW, 6, 'k')
           fill(ctx, bx + 1, my + 17, barW - 2, 4, 'G')
           fill(ctx, bx + 1, my + 17, Math.round(((barW - 2) * Math.min(100, wear)) / 100), 4, wear >= WARN_AT ? 'r' : 'V')
           drawText(ctx, label, right - textWidth(label), my + 14, wear >= WARN_AT ? 'r' : 'K')
+        }
+        // Its ink: a small bar per gauge, if there's room after where it is.
+        const inks = inksOf(m)
+        if (inks.length && entry.status !== 'broken') {
+          const iw = inks.length * 15 + (inks.length - 1) * 3
+          const ix = used - 5 - iw
+          if (ix >= tx + textWidth(where) + 3) inks.forEach((c, n) => drawInkBar(ctx, ix + n * 18, my + 16, 15, 5, c, entry.ink?.[c] ?? 0))
         }
         my += MACHINE_ROW
       }

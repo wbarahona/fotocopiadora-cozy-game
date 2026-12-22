@@ -7,6 +7,7 @@ import { fill, panel, contains, drawText, textWidth } from '../ui/draw.js'
 import { drawLidBrand } from '../art/brands.js'
 import { ORIGINALS } from '../data/catalog.js'
 import { drawPaperGauge } from '../ui/paperGauge.js'
+import { drawInkBars } from '../ui/inkGauge.js'
 
 const HEIGHT = 312 // layout height, centered on screen
 const SCAN_TIME = { bn: 0.35, color: 0.6, side: 0.8 } // seconds per pass
@@ -34,7 +35,7 @@ const HINTS = {
 // paper: the copier's loaded paper ({ carta, oficio }), shown on its drawers at the bottom.
 // takeSheet(): hands-on copies take a sheet as each copy starts (false: none left), and then
 // onNoPaper() is called (the game switches to feeding and back to this same minigame).
-export function createCopierGame(screen, { qty, color, twoSided = false, doc = 'carta', model = { shake: 1, speed: 1, duplex: false }, worn = false, autoRun = false, paper: loaded = null, takeSheet = () => true, onNoPaper, onDone }) {
+export function createCopierGame(screen, { qty, color, twoSided = false, doc = 'carta', model = { shake: 1, speed: 1, duplex: false }, worn = false, autoRun = false, paper: loaded = null, ink = null, takeSheet = () => true, onNoPaper, onDone }) {
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
   const body = { x: 12, y: oy + 24, w: 168, h: 170 }
   const glass = { x: 28, y: oy + 40, w: 136, h: 92 }
@@ -294,6 +295,8 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
     const down = pressed > 0 ? 1 : 0
     panel(ctx, button.x + shake, button.y + down, button.w, button.h - down, 'V')
     fill(ctx, button.x + shake + 3, button.y + down + 3, button.w - 6, 3, 'v')
+    // Its toner, upright to the right of the button (ink: { levels, colors }).
+    if (ink) drawInkBars(ctx, bx + 146, oy + 154, 26, ink.levels, ink.colors)
 
     // Paper drawers at the bottom, each with how much paper it has.
     if (loaded) {

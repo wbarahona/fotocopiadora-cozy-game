@@ -1,6 +1,7 @@
 // The shop's machines: placed behind the counter (room objects) or stored in the bodega.
 import { MACHINES, SELL_BACK, isDecor, isSeated, provides } from '../data/machines.js'
 import { fullPaper } from '../data/paper.js'
+import { fullInk, starterInk } from '../data/ink.js'
 import { MAX_CONSOLAS } from '../data/consolas.js'
 import { MAX_COMPUS, chairOf, compuFacing } from '../data/ciber.js'
 import { CHAIR } from '../art/ciber.js'
@@ -86,7 +87,7 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     nextUid = Math.max(0, ...shop.machines.map((e) => e.uid), ...shop.bodega.map((e) => e.uid)) + 1
   } else {
     for (const { type, x, y } of shopDef.startMachines) {
-      const entry = { uid: nextUid++, type, x, y, paid: 0, status: 'idle', wear: 0, strikes: 0, paper: fullPaper(MACHINES[type]) } // the shop's machines come loaded
+      const entry = { uid: nextUid++, type, x, y, paid: 0, status: 'idle', wear: 0, strikes: 0, paper: fullPaper(MACHINES[type]), ink: fullInk(MACHINES[type]) } // the shop's machines come loaded
       shop.machines.push(entry)
       addToRoom(entry)
     }
@@ -192,7 +193,7 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
 
     // Buying puts it in the bodega.
     buy(type) {
-      shop.bodega.push({ uid: nextUid++, type, paid: MACHINES[type].price, wear: 0, strikes: 0, paper: {} }) // bought ones come with empty trays
+      shop.bodega.push({ uid: nextUid++, type, paid: MACHINES[type].price, wear: 0, strikes: 0, paper: {}, ink: starterInk(MACHINES[type]) }) // bought ones: empty trays, starter ink
     },
     // From the bodega onto the floor/counter.
     place(stored, x, y) {
@@ -215,7 +216,7 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
       addToRoom(entry)
     },
     store(entry) {
-      shop.bodega.push({ uid: entry.uid, type: entry.type, paid: entry.paid, wear: entry.wear, strikes: entry.strikes, days: entry.days, paper: entry.paper }) // wear, paper (and a plant's days) stay with it
+      shop.bodega.push({ uid: entry.uid, type: entry.type, paid: entry.paid, wear: entry.wear, strikes: entry.strikes, days: entry.days, paper: entry.paper, ink: entry.ink }) // wear, paper, ink (and a plant's days) stay with it
     },
     sell(stored) {
       const value = this.sellValue(stored)

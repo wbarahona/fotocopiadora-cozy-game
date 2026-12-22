@@ -10,7 +10,7 @@ export const CASE_GROUPS = [
   // Para escribir
   ['pluma-azul', 'pluma-roja', 'pluma-negra', 'lapiz', 'marcador', 'fosforescente', 'corrector', 'borrador', 'sacapuntas', 'regla', 'pincel', 'temperas', 'geometrico', 'compas', 'estuche', 'marcador-pizarra', 'portaminas', 'minas', 'pluma-gel', 'lapices-color'],
   // Oficina y escuela
-  ['cuaderno-espiral', 'cuaderno-cosido', 'tape', 'masking', 'clips', 'grapas', 'grapadora', 'pega', 'resistol', 'tijera', 'crayolas', 'calculadora', 'mochila', 'usb', 'tinta', 'perforadora', 'archivador', 'post-it', 'tape-ancho', 'pizarra', 'borrador-pizarra', 'agenda', 'plastilina', 'silicon-barra', 'pistola-silicon', 'calc-cientifica', 'cable-usb', 'cargador', 'audifonos', 'mouse'],
+  ['cuaderno-espiral', 'cuaderno-cosido', 'tape', 'masking', 'clips', 'grapas', 'grapadora', 'pega', 'resistol', 'tijera', 'crayolas', 'calculadora', 'mochila', 'usb', 'cartucho-negro', 'cartucho-color', 'botella-negra', 'botella-color', 'perforadora', 'archivador', 'post-it', 'tape-ancho', 'pizarra', 'borrador-pizarra', 'agenda', 'plastilina', 'silicon-barra', 'pistola-silicon', 'calc-cientifica', 'cable-usb', 'cargador', 'audifonos', 'mouse'],
 ]
 
 // How each item looks: [shape, main color, second color].
@@ -34,7 +34,10 @@ const LOOK = {
   estuche: ['block', 'i', 'I'],
   mochila: ['box', 'b', 'B'],
   usb: ['block', 'b', 'G'],
-  tinta: ['box', 'K', 'r'],
+  'cartucho-negro': ['box', 'K', 'k'],
+  'cartucho-color': ['box', 'K', 'I'],
+  'botella-negra': ['bottle', 'K', 'k'],
+  'botella-color': ['bottle', 'w', '1'],
   foami: ['sheets', 'T', 'U'],
   folder: ['sheets', 'u', 'l'],
   sobre: ['sheets', 'l', 'o'],

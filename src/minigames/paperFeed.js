@@ -225,10 +225,17 @@ export function createPaperFeed(screen, { feeds, levels, model, onLoad, onDone }
     if (out > 0) {
       panel(ctx, d.x + 2, d.y, d.w - 4, out + 4, 'K')
       fill(ctx, d.x + 4, d.y + 2, d.w - 8, out, 'k')
+      // What's in the tray rides with the drawer and slides in under the casing: clipped to the opening.
+      const shift = out - OPEN
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(d.x + 2, d.y, d.w - 4, out + 4)
+      ctx.clip()
       const t = tray()
-      if (step !== 'open' && (loaded || levels[p()] > 0) && drag?.what !== 'stack') drawStack(ctx, t.x, Math.min(t.y, d.y + out - STACK.h + 2))
+      if (step !== 'open' && (loaded || levels[p()] > 0) && drag?.what !== 'stack') drawStack(ctx, t.x, t.y + shift)
       const g = { ...guideRect(), x: loaded ? guideX : guideHome() }
-      panel(ctx, g.x, Math.min(g.y, d.y + out - g.h), g.w, g.h, 'b')
+      panel(ctx, g.x, g.y + shift, g.w, g.h, 'b')
+      ctx.restore()
     }
     drawFront(ctx, front(), p())
   }

@@ -2,6 +2,7 @@
 // it upward. Its rolls are loaded by feeding (minigames/paperFeed.js); their gauges show here.
 import { fill, panel, button, buttonRect, contains, drawText, textWidth } from '../ui/draw.js'
 import { drawPaperGauge } from '../ui/paperGauge.js'
+import { drawInkGauge } from '../ui/inkGauge.js'
 
 const HEIGHT = 300
 const PRINT_TIME = 2.5
@@ -16,10 +17,10 @@ const HINTS = {
 // kind: 'plano' | 'lona'; qty: how many.
 // mode: 'load' (Imprimir, then the plotter prints by itself), 'roll' (roll up the finished
 // sheet when collecting), or 'full' (everything). paper: its rolls ({ plano, lona }), for the gauges.
-export function createPlotGame(screen, { kind, qty, mode = 'full', paper = null, onDone }) {
+export function createPlotGame(screen, { kind, qty, mode = 'full', paper = null, ink = null, onDone }) {
   const W = screen.width
   const oy = Math.max(0, Math.floor((screen.height - HEIGHT) / 2))
-  const body = { x: 10, y: oy + 30, w: W - 20, h: 44 }
+  const body = { x: 10, y: oy + 30, w: W - 20, h: ink ? 54 : 44 } // a row more for the ink gauges
   const holder = { x: 30, y: body.y + body.h + 4, w: W - 60, h: 14 }
   const ROLL = { w: W - 60, h: 14 }
   const sheetX = 22, sheetW = W - 44, sheetTop = body.y + body.h - 4
@@ -90,6 +91,7 @@ export function createPlotGame(screen, { kind, qty, mode = 'full', paper = null,
       drawPaperGauge(ctx, body.x + 8, body.y + 24, half - 4, 'plano', paper.plano ?? 0, 'w')
       drawPaperGauge(ctx, body.x + 16 + half, body.y + 24, half - 4, 'lona', paper.lona ?? 0, 'w')
     }
+    if (ink) drawInkGauge(ctx, body.x + 8, body.y + 34, body.w - 16, ink.label, ink.levels, ink.colors, 'w')
     drawText(ctx, `${qty} ${kind === 'plano' ? (qty === 1 ? 'plano' : 'planos') : 'lona'}`, body.x + 8, body.y + 10, 'w', { bold: true })
 
     // The paper roll (on the floor, then on the holder; a tube once rolled up).

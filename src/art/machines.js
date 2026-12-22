@@ -56,6 +56,29 @@ const printer = (state) =>
   })
 export const PRINTER = { idle: printer('idle'), printing: printer('printing'), ready: printer('ready') }
 
+// The printer with a "sistema continuo": narrower, with its ink tanks (black, cyan, magenta,
+// yellow) on the right side and the tubes going in over its top.
+const printerTank = (state) =>
+  paint(16, 16, (g) => {
+    if (state !== 'idle') {
+      const top = state === 'ready' ? 0 : 3
+      g.box(2, top, 8, 7 - top, 'w') // sheets
+      g.hline(3, top + 2, 6, 'G')
+    }
+    g.box(0, 5, 12, 9, 'G')
+    g.hline(1, 6, 10, 'w')
+    g.rect(2, 8, 8, 2, 'K') // paper slot
+    g.px(10, 11, state === 'printing' ? 'v' : 'g')
+    g.box(1, 13, 10, 3, 'g') // tray
+    g.box(11, 6, 5, 9, 'c') // the tanks' clear box
+    g.vline(12, 9, 5, 'k') // the inks, behind the clear front
+    g.vline(13, 9, 5, '1')
+    g.vline(14, 9, 3, 'I')
+    g.vline(14, 12, 2, 'y')
+    g.hline(9, 5, 4, 'K') // tubes into the printer
+  })
+const PRINTER_TANK = { idle: printerTank('idle'), printing: printerTank('printing'), ready: printerTank('ready') }
+
 // Flatbed scanner on the counter.
 export const SCANNER = paint(16, 16, (g) => {
   g.box(0, 6, 16, 9, 'G')
@@ -209,7 +232,7 @@ export const EMPASTADORA = paint(16, 26, (g) => {
 // Where each copier's light shows while it copies: the seam under its lid (sprite row), and
 // where finished pages come out of the ones that print (side: to the right, otherwise down).
 export const SCAN_SEAM = { 'copiadora-basica': 6, 'copiadora-kanon': 6, 'copiadora-rikoh': 6, 'multi-epzon': 7, 'multi-kanon': 7 }
-export const PAGE_OUT = { 'impresora-china': { x: 4, y: 9 }, impresora: { x: 4, y: 9 }, 'multi-epzon': { x: 13, y: 11, side: true }, 'multi-kanon': { x: 13, y: 11, side: true } }
+export const PAGE_OUT = { 'impresora-china': { x: 4, y: 9 }, impresora: { x: 4, y: 9 }, 'impresora-tanque': { x: 2, y: 9 }, 'multi-epzon': { x: 13, y: 11, side: true }, 'multi-kanon': { x: 13, y: 11, side: true } }
 
 const BY_TYPE = { 'compu-china': COMPU_CHINA, 'escaner-chino': SCANNER_CHINA, 'encuadernadora-china': BINDER_CHINA, computadora: PC, escaner: SCANNER, encuadernadora: BINDER, mueble: MUEBLE, empastadora: EMPASTADORA, 'multi-epzon': MULTI_EPZON, 'multi-kanon': MULTI_KANON }
 // entry: optional, for decorations that change (plant days, mop held, the fan spinning).
@@ -218,6 +241,7 @@ export const machineSprite = (type, status = 'idle', entry) => {
   if (type === 'ciber') return COMPU[entry?.x ? compuFacing(entry) : 'up']
   if (STATIONS[type]) return STATIONS[type][entry?.x ? compuFacing(entry) : 'up'] // console stations
   if (type === 'impresora') return PRINTER[status] ?? PRINTER.idle
+  if (type === 'impresora-tanque') return PRINTER_TANK[status] ?? PRINTER_TANK.idle
   if (type === 'impresora-china') return PRINTER_CHINA[status] ?? PRINTER_CHINA.idle
   if (type === 'plotter') return PLOTTER[status] ?? PLOTTER.idle
   return BY_TYPE[type] ?? MACHINE_SPRITES[type]
