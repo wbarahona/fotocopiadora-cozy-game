@@ -16,7 +16,8 @@ import { LOW_STOCK } from './inventoryCard.js'
 const ROW = 14
 const SHAKE_TIME = 0.4
 
-export function createSupplyCard(screen, { shop, clock }) {
+// onInfo(type): open a machine's fact sheet (tapping its row anywhere but the price button).
+export function createSupplyCard(screen, { shop, clock, onInfo = () => {} }) {
   let open = false
   let tab = 'catalogo'
   let supplier = SUPPLIERS[0]
@@ -85,7 +86,8 @@ export function createSupplyCard(screen, { shop, clock }) {
     } else if (kind === 'machine') {
       if (MACHINES[arg].price > shop.money) return shakeIt(arg)
       confirmBuy = arg // ask first
-    } else if (kind === 'phone') {
+    } else if (kind === 'info') onInfo(arg)
+    else if (kind === 'phone') {
       if (PHONE_PRICE > shop.money) return shakeIt(arg)
       confirmBuy = { name: `Teléfono ${CARRIERS[arg].name}`, price: PHONE_PRICE, result: { type: 'buyPhone', carrier: arg } }
     } else if (kind === 'saldo') {
@@ -300,6 +302,7 @@ export function createSupplyCard(screen, { shop, clock }) {
           buy.x = x + w - buy.w - 8
           button(ctx, buy, m.price > shop.money ? 'g' : 'v', { dx: ox })
           hit(buy, ['machine', type])
+          hit({ x: x + 4, y: my, w: w - 8, h: 30 }, ['info', type]) // the rest of the row: its Ficha
           my += 33
         }
         if (pages > 1 && upgradeKind !== 'recargas') {

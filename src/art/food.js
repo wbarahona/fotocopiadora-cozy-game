@@ -9,10 +9,57 @@ import * as DISHES from './foodSprites.js'
 // The dishes are the user's sprites (art-src/cat/foods.ase → src/art/foodSprites.js, npm run sprites),
 // 12×10, in their own palette: draw them with FOOD_PALETTE.
 export const FOOD_PALETTE = DISHES.FOOD_PALETTE
-export const FOOD_ICONS = Object.fromEntries(Object.entries(DISHES).filter(([k]) => k !== 'FOOD_PALETTE'))
 const charOf = (hex) => Object.keys(FOOD_PALETTE).find((ch) => FOOD_PALETTE[ch] === hex)
-// Drinks: their liquid's colors go to the glass color sip by sip; steam fades as it's drunk.
-const LIQUID = { horchata: { colors: ['#e1d3b5', '#c6bba3'], empty: '#b3dbed' } }
+
+// Drinks drawn here (placeholders, original), 12×10 in FOOD_PALETTE like the user's dishes, by
+// palette color so they keep working if the sheet's letters change. Bottles: cap, neck, label.
+const drawn = (rows, colors) => rows.map((r) => [...r].map((ch) => (ch === '.' ? '.' : charOf(colors[ch]))).join(''))
+const bottle = (liquid, shade, label, mark) =>
+  drawn(
+    [
+      '....aaa.....',
+      '....ara.....',
+      '....aLa.....',
+      '...aeLLa....',
+      '...aeLLa....',
+      '...aRRRa....',
+      '...aRMRa....',
+      '...aLLLa....',
+      '...aLSLa....',
+      '...aaaaa....',
+    ],
+    { a: '#000000', r: '#ac3232', e: '#ffffff', L: liquid, S: shade, R: label, M: mark },
+  )
+const EXTRA = {
+  // Coquita: dark cola, red label with a white mark.
+  coquita: bottle('#563627', '#45283c', '#ac3232', '#ffffff'),
+  // Banana Tropikal: yellow soda, green label with a white mark.
+  bananaTropikal: bottle('#e6ed64', '#dbd33d', '#6abe30', '#ffffff'),
+  // Agua en bolsa: a pillow of clear plastic, tied at a corner.
+  aguaBolsa: drawn(
+    [
+      '.........aa.',
+      '........aga.',
+      '..aaaaaagaa.',
+      '.agxxxxxxxa.',
+      '.axexxxxxxa.',
+      '.axxxxxxxxa.',
+      '.axxxxxxxxa.',
+      '.axxxxxxxga.',
+      '..agxxxxga..',
+      '...aaaaaa...',
+    ],
+    { a: '#000000', g: '#c8c6d5', e: '#ffffff', x: '#b3dbed' },
+  ),
+}
+export const FOOD_ICONS = { ...Object.fromEntries(Object.entries(DISHES).filter(([k]) => k !== 'FOOD_PALETTE')), ...EXTRA }
+// Drinks: their liquid's colors go to `empty` sip by sip, top rows first; steam fades as it's drunk.
+const LIQUID = {
+  horchata: { colors: ['#e1d3b5', '#c6bba3'], empty: '#b3dbed' },
+  coquita: { colors: ['#563627', '#45283c'], empty: '#b3dbed' },
+  bananaTropikal: { colors: ['#e6ed64', '#dbd33d'], empty: '#b3dbed' },
+  aguaBolsa: { colors: ['#b3dbed'], empty: '#ffffff' },
+}
 const STEAM = '#847e87'
 // The plate stays when bitten: these colors in the bottom PLATE_ROWS rows.
 const PLATE_ROWS = 3

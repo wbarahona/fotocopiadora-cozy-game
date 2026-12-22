@@ -9,6 +9,9 @@ export const MENU = [
   { id: 'polloChuco', name: 'Pollo chuco', price: 50 },
   { id: 'horchata', name: 'Horchata', price: 10, drink: true },
   { id: 'cafe', name: 'Café', price: 8, drink: true },
+  { id: 'coquita', name: 'Coquita', price: 12, drink: true },
+  { id: 'bananaTropikal', name: 'Banana Tropikal', price: 12, drink: true },
+  { id: 'aguaBolsa', name: 'Agua en bolsa', price: 3, drink: true },
 ]
 export const MAX_EACH = 3 // of one dish in one order
 export const MAX_ORDER = 4 // things in one order
