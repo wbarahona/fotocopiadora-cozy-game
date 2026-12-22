@@ -13,6 +13,8 @@ import { createPlotGame } from '../minigames/plotJob.js'
 import { createMaintenanceGame } from '../minigames/maintenance.js'
 import { createPaperFeed } from '../minigames/paperFeed.js'
 import { PAPERS, papersOf } from '../data/paper.js'
+import { createInkFeed } from '../minigames/inkFeed.js'
+import { INKS, inkKind, inksOf } from '../data/ink.js'
 import { createCardPayment } from '../minigames/cardPayment.js'
 import { createConsolaAdmin } from '../minigames/consolaAdmin.js'
 import { panel, fill, button, buttonRect, contains, drawText, textWidth, BUTTON_H } from '../ui/draw.js'
@@ -23,7 +25,8 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)]
 // api (game.js): canToggle(), enter() → restore(), play(create, options, onDone?), chore(object), entryOf(object),
 // boot(entry, run): runs it, after the boot screen if that PC is slow. testNecio(kind): a made-up necio sits at a free compu. playCiber(): Control Ciber with made-up customers,
 // showCopying(entry, want), showPrinting(pages): the machine working by itself afterwards,
-// isRegister(object), worn(entry), feeRate.
+// isRegister(object), worn(entry), feeRate, gauges(kind, paper?): { ink, paper } gauges of the first working printer or plotter,
+// drainInk(entry): its real ink to 10%.
 export function createTestMode(screen, api) {
   let restore = null // set while it's on
   let picker = null // { title, options: [[label, run]] }
@@ -34,7 +37,7 @@ export function createTestMode(screen, api) {
       const doc = pick(Object.keys(ORIGINALS).filter((d) => fitsCopy(model, { ...want, doc: d })))
       const job = { qty: between(2, 4), color: false, twoSided: false, ...want }
       const autoRun = !job.twoSided || model.duplex
-      api.play(createCopierGame, { ...job, doc, model, worn: api.worn(entry), autoRun, paper: Object.fromEntries(papersOf(model).map((p) => [p, entry.paper?.[p] ?? 0])) }, autoRun ? () => api.showCopying(entry, job) : undefined)
+      api.play(createCopierGame, { ...job, doc, model, worn: api.worn(entry), autoRun, paper: Object.fromEntries(papersOf(model).map((p) => [p, entry.paper?.[p] ?? 0])), ink: { levels: { ...entry.ink }, colors: inksOf(model), label: INKS[inkKind(model)].label } }, autoRun ? () => api.showCopying(entry, job) : undefined)
     }
     const list = [['Un lado', copy({})], ['Dos lados', copy({ twoSided: true })]]
     if (model.color) list.push(['A color', copy({ color: true })], ['Color, dos lados', copy({ color: true, twoSided: true })])
@@ -51,7 +54,7 @@ export function createTestMode(screen, api) {
     if (model.kind === 'binder') list.push(['Encuadernar', () => api.play(createBindGame, { pages: between(10, 80), model })])
     if (model.kind === 'hardcover') list.push(['Empastar', () => api.play(createCoverGame, { pages: between(60, 150), color: pick(Object.keys(COVER_COLORS)) })])
     if (model.kind === 'pc') {
-      const print = (o) => () => api.boot(entry, () => api.play(createPrintGame, o, o.device ? undefined : () => api.showPrinting(o.pages)))
+      const print = (o) => () => api.boot(entry, () => api.play(createPrintGame, { ...o, ...api.gauges(o.device ? 'plotter' : 'printer', o.device ? (o.color ? 'lona' : 'plano') : 'carta') }, o.device ? undefined : () => api.showPrinting(o.pages)))
       list.push(
         ['Control Ciber', () => api.boot(entry, () => api.playCiber())],
         ['Cliente con bulla', () => api.testNecio('bulla')],
@@ -65,7 +68,10 @@ export function createTestMode(screen, api) {
     }
     if (model.kind === 'plotter') {
       // Imprimir, then straight to rolling up the printed sheet.
-      const plot = (kind, qty) => () => api.play(createPlotGame, { kind, qty, mode: 'load' }, () => api.play(createPlotGame, { kind, qty, mode: 'roll' }))
+      const plot = (kind, qty) => () => {
+        const gauges = api.gauges('plotter')
+        api.play(createPlotGame, { kind, qty, mode: 'load', ...gauges }, () => api.play(createPlotGame, { kind, qty, mode: 'roll', ...gauges }))
+      }
       list.push(['Plano', plot('plano', between(1, 2))], ['Lona', plot('lona', 1)])
     }
     if (model.kind === 'consola') list.push(['Console Admin', () => api.play(createConsolaAdmin, { want: { text: '¿Me alquila el ' + model.name + ' media hora, porfa?' }, model: entry.type })])
@@ -76,6 +82,14 @@ export function createTestMode(screen, api) {
         const levels = Object.fromEntries(papers.map((p) => [p, Math.floor(PAPERS[p].cap * 0.1)]))
         api.play(createPaperFeed, { feeds: papers, levels, model, onLoad: (p) => (levels[p] = PAPERS[p].cap) })
       }])
+    }
+    // Refilling every ink it takes, on made-up nearly empty gauges (no stock used).
+    const inks = inksOf(model)
+    if (inks.length) {
+      list.push(['Cargar tinta', () => {
+        const levels = Object.fromEntries(inks.map((c) => [c, 10]))
+        api.play(createInkFeed, { kind: inkKind(model), colors: inks, levels, model, onLoad: (c) => (levels[c] = 100) })
+      }], ['Vaciar tinta', () => api.drainInk(entry)])
     }
     const tasks = MAINTENANCE_TASKS[model.kind]
     if (tasks) list.push(['Mantenimiento', () => api.play(createMaintenanceGame, { tasks, name: model.name })])

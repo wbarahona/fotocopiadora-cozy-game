@@ -24,6 +24,9 @@ export const MACHINES = {
   },
   computadora: { name: 'Computadora Deyl', kind: 'pc', place: 'table', price: 2400, features: 'Para imprimir' },
   impresora: { name: 'Impresora Epzon', kind: 'printer', place: 'table', price: 1900, color: true, wear: 0.4, features: 'Imprime a color' },
+  // An Epzon with a "sistema continuo" (bottles and tubes, fitted by hand: how shops did it in the
+  // 2000s): costs more, but its ink is very cheap per page (data/ink.js).
+  'impresora-tanque': { name: 'Impresora Epzon continua', brand: 'Epzon', kind: 'printer', place: 'table', price: 3000, color: true, tank: true, wear: 0.4, features: 'Tinta en botella' },
   escaner: { name: 'Escáner Kanon', brand: 'Kanon', kind: 'scanner', place: 'table', price: 1300, wear: 0.3, features: 'Escanea a una USB' },
   encuadernadora: { name: 'Encuadernadora', kind: 'binder', place: 'floor', price: 1100, wear: 0.3, features: 'Espiral' },
   plotter: { name: 'Plotter Epzon', kind: 'plotter', place: 'floor', w: 2, price: 12800, wear: 0.5, features: 'Planos y lonas' },
@@ -90,13 +93,13 @@ export const REPAIR_HOURS = 2 // game hours for the técnico to arrive
 export const repairCost = (type) => (MACHINES[type].price ? Math.max(50, Math.round(MACHINES[type].price * 0.25)) : 100)
 // Maintenance tasks by kind of machine (see minigames/maintenance.js).
 export const MAINTENANCE_TASKS = {
-  copier: ['wipe', 'toner', 'jam'],
-  printer: ['jam', 'toner'],
-  plotter: ['jam', 'toner'],
+  copier: ['wipe', 'rollers', 'jam'],
+  printer: ['jam', 'rollers'],
+  plotter: ['jam', 'rollers'],
   scanner: ['wipe'],
   binder: ['chad'],
   hardcover: ['wipe', 'jam'],
-  multi: ['wipe', 'toner', 'jam'],
+  multi: ['wipe', 'rollers', 'jam'],
 }
 export const PRINT_PRICE = { bn: 3, color: 8 } // per page
 export const PRINT_SECONDS_PER_PAGE = 0.4
