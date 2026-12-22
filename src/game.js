@@ -56,6 +56,7 @@ import { createCiberControl } from './minigames/ciberControl.js'
 import { SCREEN, GLOW, CHAIR_BACK, NOTE } from './art/ciber.js'
 import { createMachines } from './world/machines.js'
 import { createBodega } from './ui/bodega.js'
+import { createMachineSheet } from './ui/machineSheet.js'
 import { createPrintGame } from './minigames/printJob.js'
 import { MACHINES, isDecor, fitsCopy, PRINT_PRICE, PRINT_SECONDS_PER_PAGE, SCAN_PRICE, PLOT_PRICE, bindPrice, hardcoverPrice, WARN_AT, STRIKES_TO_BREAK, MIN_WEAR_TO_SERVICE, REPAIR_HOURS, MAINTENANCE_TASKS, repairCost } from './data/machines.js'
 import { createScanGame } from './minigames/scanJob.js'
@@ -201,7 +202,9 @@ export function createGame(screen, input, options = {}) {
   const lightMap = createLightMap(screen)
   const viewButton = createCornerButton(screen, 'left')
   const menu = createMenu(screen) // ☰: Inventario, Surtir, Bodega, Salvar, Salir
-  const supplyCard = createSupplyCard(screen, { shop, clock })
+  // A machine's fact sheet ("Ficha"), over Surtir → Mejoras or the Bodega.
+  const machineSheet = createMachineSheet(screen)
+  const supplyCard = createSupplyCard(screen, { shop, clock, onInfo: (type) => machineSheet.open(type, { price: MACHINES[type].price }) })
   const inventoryCard = createInventoryCard(screen, { shop })
   // Street view: the shop pauses and the clock stops while you look around the block.
   const street = createStreet(screen, { clock, shopOpen: () => !clock.over, signOut: () => shop.signOut, away: () => lunch !== null, onComedor: () => goEat(), shopName: () => shop.name, carriers: () => Object.keys(shop.phones), nando: () => ({ tent: !story.flags.nandoGone, out: !story.flags.nandoGone && !story.visiting?.who.startsWith('nando') }) })
@@ -223,6 +226,7 @@ export function createGame(screen, input, options = {}) {
     shop,
     api: {
       machines,
+      onInfo: (type) => machineSheet.open(type),
       // Screen point → room tile (and its screen position), or null outside the room.
       toTile(x, y) {
         const cam = camera()
@@ -2168,7 +2172,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // The view button shows unless you're in the middle of serving someone.
-  const canSwitchView = () => !lunch && !settingsCard.visible && !loansCard.visible && !historyCard.visible && !choiceCard.visible && !newspaper.visible && !prologue.visible && !letterCard.visible && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !confirm.visible
+  const canSwitchView = () => !lunch && !settingsCard.visible && !loansCard.visible && !historyCard.visible && !choiceCard.visible && !newspaper.visible && !prologue.visible && !letterCard.visible && !minigame && (!card.visible || test?.on) && !supplyCard.visible && !inventoryCard.visible && !bodega.visible && !machineSheet.visible && !confirm.visible
 
   // ---- Test mode (dev only, press T): see dev/testMode.js ---------------------------
   // T freezes the shop and T again goes on exactly where it was.
@@ -2386,6 +2390,7 @@ export function createGame(screen, input, options = {}) {
       if (id && id !== 'consumed') storyChoice(id)
       return
     }
+    if (machineSheet.visible) return machineSheet.pointer(e)
     if (bodega.visible) return bodega.pointer(e)
     if (inventoryCard.visible) {
       if (e.type === 'down' && inventoryCard.tap(e.x, e.y) === 'surtir') supplyCard.open()
@@ -2559,6 +2564,7 @@ export function createGame(screen, input, options = {}) {
     newspaper.update(dt)
     prologue.update(dt)
     bodega.update(dt)
+    machineSheet.update(dt)
     choiceCard.update(dt)
     // Ordering supplies, arranging the bodega, the menu, a question or a regular's decision stop
     // time: clock, customers and deliveries wait.
@@ -2846,6 +2852,7 @@ export function createGame(screen, input, options = {}) {
     supplyCard.draw(ctx)
     inventoryCard.draw(ctx)
     bodega.draw(ctx)
+    machineSheet.draw(ctx)
     settingsCard.draw(ctx)
     loansCard.draw(ctx)
     historyCard.draw(ctx)
