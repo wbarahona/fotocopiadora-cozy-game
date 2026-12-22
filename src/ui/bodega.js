@@ -24,7 +24,7 @@ const HOLD_TIME = 0.35 // seconds to hold a placed machine before it lifts
 const DRAG_START = 4 // pixels before a press on a cell becomes a drag
 
 // api: toTile(x, y) → { tx, ty, sx, sy } | null, machines (see world/machines.js),
-// onSold(amount), canLift(entry), onInfo(type): its fact sheet (a tap on a stored one, not a drag)
+// onSold(amount), canLift(entry), machineAt(x, y): the placed machine drawn there, onInfo(type): its fact sheet (a tap on a stored one, not a drag)
 export function createBodega(screen, { shop, api }) {
   // The how-to lines decide how tall the card is.
   const tipLines = HOW_TO.flatMap((tip) => wrapText(tip, screen.width - 16))
@@ -124,8 +124,7 @@ export function createBodega(screen, { shop, api }) {
         }
         if (onPanel(e.y)) return
         // On the shop: maybe a placed machine to hold.
-        const t = api.toTile(e.x, e.y)
-        const placed = t && api.machines.at(t.tx, t.ty)
+        const placed = api.machineAt(e.x, e.y)
         press = placed ? { x: e.x, y: e.y, placed, t: 0 } : null
       } else if (e.type === 'move') {
         if (drag) Object.assign(drag, { x: e.x, y: e.y })

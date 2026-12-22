@@ -227,6 +227,23 @@ export function createGame(screen, input, options = {}) {
     api: {
       machines,
       onInfo: (type) => machineSheet.open(type),
+      // The placed machine pressed at this screen point: on its drawing or its floor tiles, like a
+      // tap in the shop (table machines are drawn raised on the counter, mostly over the tile above).
+      // Table machines first: they sit on top of a mueble.
+      machineAt(x, y) {
+        const cam = camera()
+        const wx = x - cam.x, wy = y - cam.y
+        const placed = room.objects.filter((o) => o.machine && shop.machines.includes(o.machine))
+        placed.sort((a, b) => (MACHINES[b.machine.type].place === 'table') - (MACHINES[a.machine.type].place === 'table') || room.sortY(b) - room.sortY(a))
+        for (const o of placed) {
+          const sprite = room.spriteOf(o)
+          const p = room.objectPixel(o, { x: 0, y: 0 })
+          const onSprite = wx >= p.x && wx < p.x + sprite[0].length && wy >= p.y && wy < p.y + sprite.length
+          const onTiles = wx >= o.x * TILE && wx < (o.x + o.w) * TILE && wy >= o.y * TILE && wy < (o.y + o.h) * TILE
+          if (onSprite || onTiles) return o.machine
+        }
+        return null
+      },
       // Screen point → room tile (and its screen position), or null outside the room.
       toTile(x, y) {
         const cam = camera()
