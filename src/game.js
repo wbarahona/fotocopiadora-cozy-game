@@ -1545,9 +1545,10 @@ export function createGame(screen, input, options = {}) {
     ctx.restore()
   }
 
-  // The finished jobs the clerk is carrying, as a stack of sheets in his hands.
-  function drawHeld(ctx, cam) {
-    // Cash in hand: a little bill by the clerk; the register shows a badge to tap.
+  const HOLD_LIFT = 4 // facing up, what he holds is that much farther up (in front of him)
+
+  // Cash in hand: the register shows a badge to tap (and the drawer when depositing).
+  function drawRegisterCash(ctx, cam) {
     if (cashInHand) {
       const { x, y } = room.objectPixel(caja, cam)
       const bob = Math.floor(time * 3) % 2
@@ -1558,18 +1559,21 @@ export function createGame(screen, input, options = {}) {
       drawSprite(ctx, CASH_BILL, x + 13, y - 10 + bob)
     }
     if (drawerOpen > 0) drawDrawer(ctx, room.objectPixel(caja, cam))
-    // In his hands: the finished jobs, and on them the cash not deposited yet, piling up.
-    // With his back to the camera his body hides them.
-    if (clerk.hidden || clerk.facing === 'up') return
+  }
+
+  // In his hands: the finished jobs, and on them the cash not deposited yet, piling up.
+  function drawHeld(ctx, cam) {
     const n = jobs.filter((j) => j.status === 'held').length
     const { px, py } = clerk.pixel()
+    const up = clerk.facing === 'up'
+    const hands = cam.y + py + TILE - (up ? HOLD_LIFT : 0) // facing up, held in front of him (behind his body)
     if (n) {
       const stack = HELD_STACK[Math.min(n, 3) - 1]
-      drawSprite(ctx, stack, cam.x + px + 3, cam.y + py + TILE - 6 - stack.length)
+      drawSprite(ctx, stack, cam.x + px + 3, hands - 6 - stack.length)
     }
     if (cashInHand) {
       const bills = CASH_STACK[cashInHand < 20 ? 0 : cashInHand < 100 ? 1 : 2]
-      drawSprite(ctx, bills, cam.x + px + (n ? 7 : 4), cam.y + py + TILE - 3 - bills.length) // in his hands, in front of the sheets
+      drawSprite(ctx, bills, cam.x + px + (n && !up ? 7 : 4), hands - 3 - bills.length) // in his hands, in front of the sheets
     }
   }
 
@@ -2215,7 +2219,7 @@ export function createGame(screen, input, options = {}) {
   function drawMopHeld(ctx, cam) {
     const { px, py } = clerk.pixel()
     const swing = chore?.kind === 'mop' ? Math.round(Math.sin(time * 16) * 3) : 0
-    drawSprite(ctx, MOP_HELD, cam.x + px + 2 + swing, cam.y + py + TILE - 21)
+    drawSprite(ctx, MOP_HELD, cam.x + px + 2 + swing, cam.y + py + TILE - 21 - (clerk.facing === 'up' ? HOLD_LIFT : 0))
   }
 
   // Is this floor tile mostly hidden by something tall standing in front of it?
@@ -2905,7 +2909,11 @@ export function createGame(screen, input, options = {}) {
       const c = chairOf(s.entry)
       if ((s.state === 'playing' || s.state === 'asking') && back) drawables.push({ y: (c.y + 1) * TILE + 0.5, draw: () => drawSprite(ctx, back, cam.x + c.x * TILE, cam.y + (c.y + 1) * TILE - back.length) })
     }
-    if (mopHeld && (clerk.facing !== 'up' || chore?.kind === 'mop')) drawables.push({ y: clerk.pixel().py + TILE + 0.5, draw: () => drawMopHeld(ctx, cam) })
+    // What the clerk carries goes just in front of him, or just behind when he faces up (his
+    // body hides what's in his hands; the mop's handle and the sign stick out).
+    const carry = (draw) => !clerk.hidden && drawables.push({ y: clerk.pixel().py + TILE + (clerk.facing === 'up' ? -0.5 : 0.5), draw })
+    if (mopHeld) carry(() => drawMopHeld(ctx, cam))
+    if (cashInHand || jobs.some((j) => j.status === 'held')) carry(() => drawHeld(ctx, cam))
     if (lunchBoxShown()) drawables.push({ y: 6 * TILE + 0.5, draw: () => drawLunchBox(ctx, cam) }) // on the display case
     if (lunch?.stage === 'eat') drawables.push({ y: 6 * TILE + 0.5, draw: () => drawLunchFood(ctx, cam) }) // on top of the counter
     // The recargas phones on the register counter, next to the cash box.
@@ -2918,10 +2926,11 @@ export function createGame(screen, input, options = {}) {
           phonesOwned.forEach((c, i) => drawSprite(ctx, SMALL_PHONES[c], x + 19 + i * 6, y - 7 + i))
         },
       })
-    if (signTrip?.carrying && !clerk.hidden && clerk.facing !== 'up') {
-      const { px, py } = clerk.pixel()
-      drawables.push({ y: py + TILE + 0.5, draw: () => drawSprite(ctx, SIGN_CARRIED, cam.x + px + 3, cam.y + py - 2) })
-    }
+    if (signTrip?.carrying)
+      carry(() => {
+        const { px, py } = clerk.pixel()
+        drawSprite(ctx, SIGN_CARRIED, cam.x + px + 3, cam.y + py - 2)
+      })
     drawables.sort((a, b) => a.y - b.y)
     for (const d of drawables) d.draw()
 
@@ -2939,7 +2948,7 @@ export function createGame(screen, input, options = {}) {
     drawCompus(ctx, cam)
     drawConsolas(ctx, cam)
     drawMachineStatus(ctx, cam)
-    drawHeld(ctx, cam)
+    drawRegisterCash(ctx, cam)
     drawChores(ctx, cam)
     if (lunch?.stage === 'happy') drawLunchHearts(ctx, cam)
     drawShopGuide(ctx, cam)
