@@ -29,6 +29,9 @@ export const MACHINES = {
   'impresora-tanque': { name: 'Impresora Epzon continua', brand: 'Epzon', kind: 'printer', place: 'table', price: 3000, color: true, tank: true, wear: 0.4, features: 'Tinta en botella' },
   escaner: { name: 'Escáner Kanon', brand: 'Kanon', kind: 'scanner', place: 'table', price: 1300, wear: 0.3, features: 'Escanea a una USB' },
   encuadernadora: { name: 'Encuadernadora', kind: 'binder', place: 'floor', price: 1100, wear: 0.3, features: 'Espiral' },
+  // Punches and puts the spiral on in one go (auto: the minigame has a red lever to punch and a
+  // blue one to set the spiral; the book comes out bound). Felos: a parody of Fellowes.
+  'encuadernadora-auto': { name: 'Encuadernadora Felos', brand: 'Felos', kind: 'binder', place: 'floor', price: 1300, auto: true, wear: 0.25, features: 'Espiral automático' },
   plotter: { name: 'Plotter Epzon', kind: 'plotter', place: 'floor', w: 2, price: 12800, color: true, wear: 0.5, features: 'Planos y lonas' },
   // The Chinese line (便宜货): what a new shop starts with. Cheap, slow (slow: the PC boots every
   // time, the scanner crawls; speed: printing), B/N only, rattles and wears 4-5 times faster.

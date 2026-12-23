@@ -202,6 +202,25 @@ export const BINDER = paint(16, 24, (g) => {
   g.px(15, 0, 'r')
 })
 
+// The automatic binder (Felos): a bigger body on the work table, its slot, and two levers on
+// the right: red to punch, blue to set the spiral.
+export const BINDER_AUTO = paint(16, 24, (g) => {
+  g.box(0, 10, 16, 6, 'l') // table top
+  g.hline(1, 11, 14, 'u')
+  g.rect(1, 16, 2, 8, 'O') // legs
+  g.rect(13, 16, 2, 8, 'O')
+  g.box(1, 2, 12, 10, 'G') // binder
+  g.hline(2, 3, 10, 'w')
+  g.rect(3, 5, 8, 2, 'k') // slot
+  g.hline(3, 9, 8, 'b') // a blue stripe
+  g.line(12, 5, 14, 1, 'g') // red lever
+  g.px(14, 1, 'r')
+  g.px(15, 0, 'r')
+  g.line(12, 8, 15, 5, 'g') // blue lever
+  g.px(15, 5, 'b')
+  g.px(15, 4, 'b')
+})
+
 // Counter section (mueble): holds one table machine.
 export const MUEBLE = paint(16, 20, (g) => {
   g.rect(0, 0, 16, 20, 'k')
@@ -234,7 +253,7 @@ export const EMPASTADORA = paint(16, 26, (g) => {
 export const SCAN_SEAM = { 'copiadora-basica': 6, 'copiadora-kanon': 6, 'copiadora-rikoh': 6, 'multi-epzon': 7, 'multi-kanon': 7 }
 export const PAGE_OUT = { 'impresora-china': { x: 4, y: 9 }, impresora: { x: 4, y: 9 }, 'impresora-tanque': { x: 2, y: 9 }, 'multi-epzon': { x: 13, y: 11, side: true }, 'multi-kanon': { x: 13, y: 11, side: true } }
 
-const BY_TYPE = { 'compu-china': COMPU_CHINA, 'escaner-chino': SCANNER_CHINA, 'encuadernadora-china': BINDER_CHINA, computadora: PC, escaner: SCANNER, encuadernadora: BINDER, mueble: MUEBLE, empastadora: EMPASTADORA, 'multi-epzon': MULTI_EPZON, 'multi-kanon': MULTI_KANON }
+const BY_TYPE = { 'compu-china': COMPU_CHINA, 'escaner-chino': SCANNER_CHINA, 'encuadernadora-china': BINDER_CHINA, computadora: PC, escaner: SCANNER, encuadernadora: BINDER, 'encuadernadora-auto': BINDER_AUTO, mueble: MUEBLE, empastadora: EMPASTADORA, 'multi-epzon': MULTI_EPZON, 'multi-kanon': MULTI_KANON }
 // entry: optional, for decorations that change (plant days, mop held, the fan spinning).
 export const machineSprite = (type, status = 'idle', entry) => {
   if (MACHINES_DECOR.has(type)) return decorSprite(type, entry)

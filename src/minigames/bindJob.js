@@ -2,6 +2,8 @@
 // and the cardboard back, pick it all up (it turns so the left edge, the spine, faces down)
 // and push that edge down into the binder's slot, pull the lever to punch, pull it out
 // (upright again, holes along the left edge), run the spiral along the holes, close.
+// The automatic one (model.auto, Felos) does both in the machine: red lever to punch, blue lever
+// to set the spiral, and the book comes out bound.
 import { sfx } from '../audio/audio.js'
 import { brandLogo } from '../art/brands.js'
 import { drawSprite } from '../engine/sprite.js'
@@ -20,6 +22,7 @@ const HINTS = {
   close: 'Cierre el espiral.',
   done: '¡Listo!',
 }
+const AUTO_HINTS = { punch: 'Baje la palanca roja para perforar.', bind: 'Baje la palanca azul para el espiral.', remove: 'Saque el libro ya encuadernado.' }
 
 // model: the binder (the Chinese one has its logo on the front and rattles).
 export function createBindGame(screen, { pages, model, onDone }) {
@@ -34,6 +37,8 @@ export function createBindGame(screen, { pages, model, onDone }) {
   const entry = { x: slot.x + 4, y: lip - TURNED.h } // turned pages with the spine right at the slot
   const inSlot = { x: entry.x, y: entry.y + DEPTH } // pushed all the way in
   const lever = { x: machine.x + machine.w - 22, y: machine.y - 26, w: 16, h: 30 }
+  const auto = Boolean(model?.auto)
+  const blue = { ...lever, x: machine.x + 6 } // the automatic one's spiral lever, left of the slot
   const spiralHome = { x: 12, y: oy + 30 } // the spiral waits on the left, upright like the spine
   const coverHome = { front: { x: 96, y: oy + 226, w: 40, h: 40 }, back: { x: 144, y: oy + 226, w: 40, h: 40 } }
 
@@ -41,6 +46,7 @@ export function createBindGame(screen, { pages, model, onDone }) {
   let mess = 3 // taps left to square the stack
   let paper = { ...home }
   let lev = 0 // lever pulled 0..1
+  let blev = 0 // the blue lever (automatic binder)
   let holes = false
   let spiral = { ...spiralHome }
   let spiralOn = false
@@ -87,7 +93,11 @@ export function createBindGame(screen, { pages, model, onDone }) {
         drag = { what: 'paper', ox: e.x - paper.x, oy: Math.min(e.y - paper.y, TURNED.h - 4) }
       }
       else if (step === 'punch' && contains({ ...lever, y: lever.y + lev * 30 - 4, h: lever.h + 4 }, e.x, e.y)) drag = { what: 'lever', y0: e.y }
-      else if (!spiralOn && contains({ ...spiral, w: 12, h: SHEET.h }, e.x, e.y)) {
+      else if (auto && step === 'bind' && contains({ ...blue, y: blue.y + blev * 30 - 4, h: blue.h + 4 }, e.x, e.y)) drag = { what: 'blue', y0: e.y }
+      else if (auto && (step === 'punch' || step === 'bind') && contains({ ...(step === 'punch' ? blue : lever), y: lever.y - 4, h: lever.h + 4 }, e.x, e.y)) {
+        sfx('nope') // the other lever first
+        shake = SHAKE
+      } else if (!auto && !spiralOn && contains({ ...spiral, w: 12, h: SHEET.h }, e.x, e.y)) {
         if (step !== 'spiral') {
           shake = SHAKE
           sfx('nope')
@@ -105,6 +115,7 @@ export function createBindGame(screen, { pages, model, onDone }) {
       }
     } else if (e.type === 'move' && drag) {
       if (drag.what === 'lever') lev = Math.min(1, Math.max(0, (e.y - drag.y0) / 30))
+      else if (drag.what === 'blue') blev = Math.min(1, Math.max(0, (e.y - drag.y0) / 30))
       else if (drag.what === 'paper') movePaper(e.x - drag.ox, e.y - drag.oy)
       else if (drag.what === 'spiral') spiral = { x: e.x - drag.ox, y: e.y - drag.oy }
       else Object.assign(drag, { x: e.x, y: e.y })
@@ -114,18 +125,28 @@ export function createBindGame(screen, { pages, model, onDone }) {
         if (!engaged) {
           paper = { ...home }
           if (step === 'remove') {
-            step = 'spiral'
             sfx('tap')
+            if (auto) {
+              step = 'done' // out it comes, bound
+              t = 0
+            } else step = 'spiral'
           }
         }
       } else if (drag.what === 'lever') {
         if (lev > 0.8) {
           holes = true
-          step = 'remove'
+          step = auto ? 'bind' : 'remove'
           sfx('punch')
           if (model?.rattle) rattle = 0.5
         }
         lev = 0
+      } else if (drag.what === 'blue') {
+        if (blev > 0.8) {
+          spiralOn = true // the machine runs the spiral through the holes and closes it
+          step = 'remove'
+          sfx('punch')
+        }
+        blev = 0
       } else if (drag.what === 'spiral') {
         if (near(spiral, spiralTarget(), 14, 24)) {
           spiral = spiralTarget()
@@ -173,6 +194,7 @@ export function createBindGame(screen, { pages, model, onDone }) {
       for (let i = 0; i < 7; i++) fill(ctx, x + 16 + i * 9, y + 10, 1, TURNED.h - (i % 2 ? 28 : 20), 'G')
       drawFront(ctx)
       if (holes) for (let hx = x + 5; hx < x + TURNED.w - 4; hx += 6) fill(ctx, hx, y + TURNED.h - 5, 2, 2, 'k')
+      if (auto && spiralOn) for (let i = 0; i < TURNED.w; i += 6) fill(ctx, x + i + 2, y + TURNED.h - 8, 3, 9, 'b') // the spiral along the spine
       return
     }
     for (let i = 3; i >= 0; i--) {
@@ -195,7 +217,7 @@ export function createBindGame(screen, { pages, model, onDone }) {
 
   function draw(ctx) {
     fill(ctx, 0, 0, W, screen.height, 'k')
-    const hint = HINTS[step] ?? ''
+    const hint = (auto && AUTO_HINTS[step]) || HINTS[step] || ''
     drawText(ctx, hint, Math.floor((W - textWidth(hint)) / 2), oy + 6, 'w')
     fill(ctx, 0, oy + 140, W, 160, 'O') // table
     fill(ctx, 0, oy + 140, W, 2, 'l')
@@ -205,10 +227,16 @@ export function createBindGame(screen, { pages, model, onDone }) {
     ctx.translate(Math.round(Math.sin(rattle * 60) * 2), 0)
     panel(ctx, machine.x, machine.y + 10, machine.w, machine.h - 10, model?.rattle ? 'd' : 'K')
     if (logo) drawSprite(ctx, logo, machine.x + Math.floor((machine.w - logo[0].length) / 2), machine.y + 28)
+    else if (model?.brand) drawText(ctx, model.brand, machine.x + Math.floor((machine.w - textWidth(model.brand, { bold: true })) / 2), machine.y + 28, 'w', { bold: true })
     fill(ctx, machine.x + 1, machine.y + 4, machine.w - 2, 8, 'g')
     fill(ctx, slot.x, slot.y, slot.w, slot.h, 'k')
     fill(ctx, lever.x + 6, lever.y + lev * 30, 4, 30 - lev * 30 + 6, 'g')
     panel(ctx, lever.x, lever.y + lev * 30 - 4, lever.w, 8, 'r')
+    if (auto) {
+      const sway = shake > 0 && step === 'punch' ? (Math.floor(shake * 20) % 2 ? 1 : -1) : 0
+      fill(ctx, blue.x + 6 + sway, blue.y + blev * 30, 4, 30 - blev * 30 + 6, 'g')
+      panel(ctx, blue.x + sway, blue.y + blev * 30 - 4, blue.w, 8, 'b')
+    }
 
     ctx.restore()
 
@@ -222,9 +250,11 @@ export function createBindGame(screen, { pages, model, onDone }) {
     drawPages(ctx)
     ctx.restore()
 
-    // The spiral (in its spot, in your hand, or on the holes).
+    // The spiral (in its spot, in your hand, or on the holes). The automatic one has it inside:
+    // it shows on the pages once set, along the spine.
     const sway = shake > 0 ? (Math.floor(shake * 20) % 2 ? 2 : -2) : 0
-    drawSpiral(ctx, spiral.x + sway, spiral.y)
+    if (!auto) drawSpiral(ctx, spiral.x + sway, spiral.y)
+    else if (spiralOn && !turned()) drawSpiral(ctx, paper.x - 6, paper.y)
 
     // Covers to drag onto the pages.
     for (const which of ['front', 'back']) {
@@ -258,6 +288,7 @@ export function createBindGame(screen, { pages, model, onDone }) {
       return { touch: left, goal: [pages], dragging, over: dragging && contains(paperRect(), drag.x, drag.y) }
     }
     if (step === 'insert') return { touch: [pages], goal: [slot], dragging, over: engaged, arrow: 'down' }
+    if (step === 'bind') return { touch: [{ ...blue, y: blue.y + blev * 30 - 4, h: 8 }], goal: [{ ...blue, y: blue.y + 26, h: 8 }], dragging, over: blev > 0.8, arrow: 'down' }
     if (step === 'punch') return { touch: [{ ...lever, y: lever.y + lev * 30 - 4, h: 8 }], goal: [{ ...lever, y: lever.y + 26, h: 8 }], dragging, over: lev > 0.8, arrow: 'down' }
     if (step === 'remove') return { touch: [pages], goal: [{ ...home, ...SHEET }], dragging, over: !engaged, arrow: 'up' }
     if (step === 'spiral') return { touch: [{ ...spiral, w: 12, h: SHEET.h }], goal: [{ ...spiralTarget(), w: 12, h: SHEET.h }], dragging, over: near(spiral, spiralTarget(), 14, 24) }
@@ -270,6 +301,6 @@ export function createBindGame(screen, { pages, model, onDone }) {
     update,
     draw,
     guide,
-    inspect: () => ({ step, paper, home, entry, inSlot, lip, engaged, shake, slot, machine, lever, spiral, spiralHome, spiralTarget: spiralTarget(), covers: coverHome, closeBtn }),
+    inspect: () => ({ step, auto, blue, paper, home, entry, inSlot, lip, engaged, shake, slot, machine, lever, spiral, spiralHome, spiralTarget: spiralTarget(), covers: coverHome, closeBtn }),
   }
 }
