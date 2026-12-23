@@ -459,6 +459,21 @@ export const CASH_BILL = paint(8, 5, (g) => {
   g.px(4, 2, 'V')
 })
 
+// The cash the clerk hasn't deposited yet: 1–3 folded bills piled in his hands (more money, more bills).
+export const CASH_STACK = [1, 2, 3].map((n) =>
+  paint(9, 4 + n, (g) => {
+    for (let i = 0; i < n; i++) {
+      const x = (i + 1) % 2
+      const y = n - 1 - i
+      g.box(x, y, 8, 5, 'x', 'V')
+      if (i === n - 1) {
+        g.px(x + 3, y + 2, 'V')
+        g.px(x + 4, y + 2, 'V')
+      }
+    }
+  }),
+)
+
 // A sheet with a folded corner: over a machine whose paper is low or out (7×7).
 export const PAPER_ICON = paint(7, 7, (g) => {
   g.box(0, 0, 7, 7, 'w')
