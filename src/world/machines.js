@@ -123,7 +123,8 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     const seats = shop.machines.filter((e) => isSeated(e.type)).map(chairOf)
     if (newSeat) seats.push(newSeat)
     if (!seats.every((s) => DIRS.some(([dx, dy]) => seen.has(`${s.x + dx},${s.y + dy}`)))) return false
-    return room.objects.filter((o) => o.interactable && o.y >= 6 && !tiles.some((t) => t.x === o.x && t.y === o.y)).every((o) => room.accessTiles(o).some(reach))
+    // (a console station is used from its seat, already checked above: stations can stand side by side)
+    return room.objects.filter((o) => o.interactable && o.y >= 6 && !(o.machine && isSeated(o.machine.type)) && !tiles.some((t) => t.x === o.x && t.y === o.y)).every((o) => room.accessTiles(o).some(reach))
   }
 
   const inArea = (x, y) => {
@@ -136,14 +137,17 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     shop.machines.some((e) => MACHINES[e.type].kind === 'counter' && e.x === x && e.y === y)
   const tableItemAt = (x, y) => shop.machines.find((e) => isTableMachine(e) && e.x === x && e.y === y) ?? null
 
-  // Would a floor machine on these tiles still let the clerk get around? He must reach the
-  // counter gap and at least one usable side of everything he can use.
+  // Would a floor machine on these tiles still let the clerk get around? From the counter gap
+  // (not from wherever he is: out in the customer area the search found nothing and every
+  // spot was red) he must reach at least one usable side of everything he can use, and
+  // himself if he's behind the counter (not walled in).
   function keepsPaths(tiles) {
     const taken = (bx, by) => tiles.some((t) => t.x === bx && t.y === by)
     const blocked = (bx, by) => taken(bx, by) || room.isSolid(bx, by)
-    const start = clerkTile()
-    const seen = new Set([`${start.x},${start.y}`])
-    const queue = [start]
+    const gap = [{ x: 9, y: 5 }, { x: 10, y: 5 }]
+    const queue = gap.filter((t) => !blocked(t.x, t.y))
+    if (!queue.length) return false
+    const seen = new Set(queue.map((t) => `${t.x},${t.y}`))
     while (queue.length) {
       const c = queue.shift()
       for (const [dx, dy] of DIRS) {
@@ -155,8 +159,8 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
       }
     }
     const reach = (t) => seen.has(`${t.x},${t.y}`) && !taken(t.x, t.y)
-    const gap = [{ x: 9, y: 5 }, { x: 10, y: 5 }]
-    if (!gap.some(reach)) return false
+    const clerk = clerkTile()
+    if (inArea(clerk.x, clerk.y) && !reach(clerk)) return false
     return room.objects
       .filter((o) => o.interactable && o.y <= shopDef.backArea.y1 + 1)
       .every((o) => room.accessTiles({ ...o, use: o.use.includes('up') && o.y === shopDef.backArea.y1 + 1 ? ['up'] : o.use }).some(reach))

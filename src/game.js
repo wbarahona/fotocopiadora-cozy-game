@@ -83,7 +83,8 @@ import { createCharacter } from './entities/character.js'
 import { randomLine, CUSTOMER_THANKS, CLERK_THANKS, CLERK_OFFER, CLERK_ACCEPT, CLERK_SORRY, REJECTED, STILL_WAITING, PARTIAL_OK, STUDENT_STILL_WAITING, complaint, BOBALOO_PRICE, BOBALOO_LINES, STUDENT_BOBALOO_LINES, CARD_ASK, CARD_OK, DIRTY_LINES, UNDERCHARGED, CLERK_MAJE } from './data/dialogue.js'
 import { drawSprite, outlineOf } from './engine/sprite.js'
 import { caseGoods, shelfBoxes, SHELF_BOXES, GLASS_TOP, GLASS_TOP_SHINE, GLASS_FRONT, GLASS_FRONT_SHINE } from './art/caseGoods.js'
-import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK, PAPER_ICON, INK_ICON } from './art/items.js'
+import { textSprite } from './engine/text.js'
+import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HELD_STACK, CASH_STACK, PAPER_ICON, INK_ICON } from './art/items.js'
 import { PALETTE } from './art/palette.js'
 import { wallSign, SIGN_RIGHT } from './art/props.js'
 import { createFoodCard } from './ui/foodCard.js'
@@ -359,9 +360,13 @@ export function createGame(screen, input, options = {}) {
     minigame = createConsolaAdmin(screen, {
       want: session ? { text: `Quiere ${session.ask.minutes} minutos más.` } : customer.request,
       model: entry.type,
-      onCancel: () => (minigame = null), // the ticket stays
+      onCancel: () => {
+        minigame = null // the ticket stays
+        leaveSeat()
+      },
       onDone: (minutes) => {
         minigame = null
+        leaveSeat()
         if (session) return consolas.addTime(session, minutes)
         jobs.splice(jobs.indexOf(job), 1)
         consolas.start(customer, entry, minutes)
@@ -372,13 +377,16 @@ export function createGame(screen, input, options = {}) {
   // No paper (or ink) left for their job: the clerk apologizes, nothing is charged, they leave.
   function cancelForPaper(job, reason = 'sinPapel') {
     if (!jobs.includes(job)) return
-    const at = shop.machines.find((e) => e.job === job)
-    if (at) {
-      at.status = 'idle'
+    const at = machineOf(job)
+    if (at?.queue?.includes(job)) at.queue.splice(at.queue.indexOf(job), 1)
+    else if (at?.done?.includes(job)) at.done.splice(at.done.indexOf(job), 1)
+    else if (at) {
       at.stall = null
       at.job = null
       at.feed = null
       at.run = null
+      at.status = 'idle'
+      if (job.kind === 'print') printNext(at) // the queue goes on
     }
     jobs.splice(jobs.indexOf(job), 1)
     const customer = job.customer
@@ -400,10 +408,9 @@ export function createGame(screen, input, options = {}) {
     const able = printersFor(want)
     if (!able.length) return want.color ? 'Ocupa impresora a color.' : 'No hay impresora.'
     const printer = freePrinter(want)
-    if (!printer) return 'La impresora está ocupada.'
+    if (!printer) return printerBusy(want)
     if (shortOf(printer, needOf(printer, want)).length) return 'A la impresora le falta tinta.'
-    const run = printRun(want.pages, printSpeed(printer))
-    startMachine(printer, job, run.total, run)
+    sendToPrinter(printer, job)
     ciber.printSent(ciber.sessionOf(job.customer))
     clerk.say(randomLine(SENT_LINES), 2)
     return null
@@ -862,7 +869,7 @@ export function createGame(screen, input, options = {}) {
     // Copies, prints and plots use paper as they go (see updateMachines).
     const p = paperFor(job.customer.request)
     entry.feed = p && ['copy', 'print', 'plot'].includes(job.kind) ? { paper: p, sheets: sheetsFor(job.customer.request), used: 0, total: seconds } : null
-    if (['copy', 'print', 'plot'].includes(job.kind)) useInk(entry, job.customer.request) // a job's ink goes as it starts
+    if (['copy', 'print', 'plot'].includes(job.kind) && !job.inked) useInk(entry, job.customer.request) // a job's ink goes as it starts (prints: as they're sent)
   }
 
   // ---- Paper (data/paper.js): each machine's trays, feeding them, running out ---------------
@@ -949,7 +956,7 @@ export function createGame(screen, input, options = {}) {
   function paperStuck(job) {
     const p = paperFor(job.customer.request)
     if (!p || stockOf(p).stock > 0) return false
-    const at = shop.machines.find((e) => e.job === job)
+    const at = machineOf(job)
     if (at) return at.status === 'noPaper'
     return job.status === 'todo' && Boolean(noPaperFor(job.customer.request))
   }
@@ -1031,11 +1038,56 @@ export function createGame(screen, input, options = {}) {
   }
   const inkStuck = (job) => job.status === 'todo' && ['copy', 'print', 'plot'].includes(job.kind) && Boolean(noInkFor(job.customer.request))
 
-  // The fastest free printer for this job (one with enough ink first).
+  // ---- Print queue: printers (and all-in-ones) take up to PRINT_QUEUE jobs, printed one after
+  // another; finished prints pile up in the tray (entry.done) until collected. The Chinese
+  // printer has no queue: busy until its prints are collected.
+  const PRINT_QUEUE = 3
+  const printLoad = (e) => (e.job ? 1 : 0) + (e.queue?.length ?? 0)
+  function canQueue(e) {
+    if (e.status === 'broken' || (e.job && e.job.kind !== 'print')) return false // an all-in-one busy copying
+    if (MACHINES[e.type].brand === 'barata') return e.status === 'idle'
+    return printLoad(e) < PRINT_QUEUE
+  }
+  // The printer for this job: the least busy, one with enough ink first, then the fastest.
   const freePrinter = (want) =>
     printersFor(want)
-      .filter((p) => p.status === 'idle')
-      .sort((a, b) => !shortOf(b, needOf(b, want)).length - !shortOf(a, needOf(a, want)).length || printSpeed(b) - printSpeed(a))[0]
+      .filter(canQueue)
+      .sort((a, b) => printLoad(a) - printLoad(b) || !shortOf(b, needOf(b, want)).length - !shortOf(a, needOf(a, want)).length || printSpeed(b) - printSpeed(a))[0]
+  // Why no printer can take it now.
+  const printerBusy = (want) => (printersFor(want).some((e) => printLoad(e) >= PRINT_QUEUE) ? 'La cola de la impresora está llena.' : 'La impresora está ocupada.')
+  // Send a print job: its ink goes now; it prints right away, or waits its turn in the queue.
+  function sendToPrinter(printer, job) {
+    useInk(printer, job.customer.request)
+    job.inked = true
+    printer.queue ??= []
+    printer.done ??= []
+    if (!printer.job) return printNext(printer, job)
+    printer.queue.push(job)
+    job.status = 'queued'
+    clerk.say('Va en cola.', 1.6)
+  }
+  // Start this job (or the next in the queue); with nothing left it waits to be collected (or idles).
+  function printNext(printer, job = printer.queue?.shift()) {
+    if (job) {
+      const run = printRun(job.customer.request.pages, printSpeed(printer))
+      return startMachine(printer, job, run.total, run)
+    }
+    printer.job = null
+    printer.run = null
+    printer.feed = null
+    printer.status = printer.done?.length ? 'ready' : 'idle'
+  }
+  // The machine a job is at: being worked on, waiting in a print queue or finished in a tray.
+  const machineOf = (job) => shop.machines.find((e) => e.job === job || e.queue?.includes(job) || e.done?.includes(job))
+  // A printer broke with work left: its current and queued prints go back to their tickets.
+  function dropPrintQueue(entry) {
+    for (const j of [entry.job, ...(entry.queue ?? [])]) if (j?.kind === 'print' && jobs.includes(j)) Object.assign(j, { status: 'todo', inked: false })
+    entry.queue = []
+    entry.job = null
+    entry.run = null
+    entry.feed = null
+    entry.stall = null
+  }
 
   const pcTime = () => formatTime(clock.hours).split(' ')[0] // on the PC's taskbar
 
@@ -1054,7 +1106,7 @@ export function createGame(screen, input, options = {}) {
   // PC → printer: the printer prints by itself and the prints wait in its tray.
   function startPrinting(job) {
     const printer = freePrinter(job.customer.request)
-    if (!printer) return clerk.say('La impresora está ocupada.', 2)
+    if (!printer) return clerk.say(printerBusy(job.customer.request), 2)
     if (refillFor(printer, job.customer.request, () => startPrinting(job))) return // its ink first
     const { pages, color, file } = job.customer.request
     crumb('abre PrintGame')
@@ -1067,8 +1119,10 @@ export function createGame(screen, input, options = {}) {
       time: pcTime(),
       onDone: () => {
         minigame = null
-        const run = printRun(pages, printSpeed(printer))
-        startMachine(printer, job, run.total, run)
+        if (!jobs.includes(job)) return
+        const to = printer.status !== 'broken' ? printer : freePrinter(job.customer.request)
+        if (to) sendToPrinter(to, job)
+        else clerk.say(printerBusy(job.customer.request), 2)
       },
     })
   }
@@ -1149,6 +1203,7 @@ export function createGame(screen, input, options = {}) {
 
   // Take a finished job out of a machine (the plotter's sheet is rolled up first).
   function collect(entry) {
+    if (entry.done?.length) return collectPrints(entry)
     const job = entry.job
     const done = () => {
       entry.job = null
@@ -1172,6 +1227,18 @@ export function createGame(screen, input, options = {}) {
     })
   }
 
+  // "Ana", "Ana y Beto", "Ana, Beto y Caro"
+  const listNames = (names) => (names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')} y ${names.at(-1)}`)
+  // Take every finished print out of the tray at once (the printer goes on with its queue).
+  function collectPrints(entry) {
+    const done = entry.done.splice(0).filter((j) => jobs.includes(j))
+    for (const j of done) j.status = 'held'
+    if (done.length) clerk.say(`¡Listo! ${done.length === 1 ? 'Es' : 'Son'} de ${listNames(done.map((j) => j.customer.name))}.`, 2.2)
+    if (!entry.job) entry.status = 'idle'
+    for (let i = 0; i < done.length && entry.status !== 'broken'; i++) useMachine(entry) // each print job wears it
+    if (entry.status === 'broken') dropPrintQueue(entry) // what was left goes back to its tickets
+  }
+
   // Machines working by themselves count down; then the job waits to be collected.
   function updateMachines(dt) {
     for (const e of shop.machines) {
@@ -1191,9 +1258,16 @@ export function createGame(screen, input, options = {}) {
       }
       if (e.run) e.run.t = Math.min(e.run.total, e.run.t + dt)
       if ((e.timeLeft -= dt) > 0) continue
-      e.status = 'ready'
       sfx('ready')
       e.job.status = 'ready'
+      if (e.job.kind === 'print') {
+        // Prints pile up in the tray and the next job in the queue starts.
+        ;(e.done ??= []).push(e.job)
+        e.job = null
+        printNext(e)
+        continue
+      }
+      e.status = 'ready'
     }
   }
 
@@ -1247,17 +1321,19 @@ export function createGame(screen, input, options = {}) {
     const model = MACHINES[entry.type]
     if (model.kind === 'consola') {
       const s = consolas.of(entry)
+      const job = !s && jobs.find((j) => j.kind === 'consola' && j.status === 'todo' && consolaFits(entry, j.customer.request))
       if (s?.state === 'asking') startDial(entry, null, s)
-      else if (s) clerk.say('Ahí están jugando.', 1.6)
+      else if (job) startDial(entry, job)
       else {
-        const job = jobs.find((j) => j.kind === 'consola' && j.status === 'todo' && consolaFits(entry, j.customer.request))
-        if (job) startDial(entry, job)
-        else clerk.say('No hay nadie esperando para jugar.', 1.8)
+        clerk.say(s ? 'Ahí están jugando.' : 'No hay nadie esperando para jugar.', 1.8)
+        leaveSeat()
       }
       return true
     }
-    if (entry.status === 'ready') {
-      collect(entry)
+    if (entry.status === 'ready' || entry.done?.length) {
+      collect(entry) // (a printer's finished prints, even while it prints the next ones)
+      // Stopped for paper: the same tap goes on to feeding it (if there's some in stock).
+      if (entry.status === 'noPaper' && stockOf(entry.stall.paper).stock > 0) feedPaper(entry, [entry.stall.paper], () => resumePaper(entry))
       return true
     }
     if (entry.status === 'working' || entry.status === 'printing') {
@@ -1325,7 +1401,7 @@ export function createGame(screen, input, options = {}) {
     for (const j of jobs) {
       if (j.status === 'held') people.push([j.customer, 'x'])
       else if (j.status === 'todo') entries.add(machineFor(j))
-      else if (j.status === 'ready' || j.status === 'queued') entries.add(shop.machines.find((e) => e.job === j))
+      else if (j.status === 'ready' || (j.status === 'queued' && j.kind === 'plot')) entries.add(machineOf(j)) // (not prints waiting their turn)
     }
     for (const e of shop.machines) if (e.status === 'noPaper') entries.add(e)
     entries.delete(undefined)
@@ -1346,12 +1422,40 @@ export function createGame(screen, input, options = {}) {
     for (const [c, color] of people) c.drawOutline(ctx, cam, color)
   }
 
+  // Walk to the nearest side an object is used from, then face it and interact. A console
+  // station is used from its seat (so stations can stand side by side along a wall): the clerk
+  // steps onto it, the one seat he may enter (clerk.seat), and off again when he's done; with
+  // someone playing there, from beside them.
+  function useObject(o) {
+    clerk.seat = null
+    const entry = o.machine
+    if (entry && MACHINES[entry.type].kind === 'consola') {
+      const seat = chairOf(entry)
+      const face = compuFacing(entry)
+      const taken = characters.some((c) => c !== clerk && c.occupies(seat.x, seat.y))
+      if (!taken) {
+        clerk.seat = seat
+        return clerk.goTo([{ ...seat, face }], () => onInteract(clerk, o))
+      }
+      const beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: seat.x + dx, y: seat.y + dy, face })).filter((t) => !room.isSolid(t.x, t.y))
+      return clerk.goTo([...room.accessTiles(o), ...beside], () => onInteract(clerk, o))
+    }
+    clerk.goTo(room.accessTiles(o), () => onInteract(clerk, o))
+  }
+  // Off a station's seat (after setting its time), so whoever plays can sit.
+  function leaveSeat() {
+    const seat = clerk.seat
+    if (!seat || clerk.tile.x !== seat.x || clerk.tile.y !== seat.y) return void (clerk.seat = null)
+    const off = [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([dx, dy]) => ({ x: seat.x + dx, y: seat.y + dy })).filter((t) => !world.isBlocked(t.x, t.y, clerk) && !room.isSolid(t.x, t.y))
+    clerk.goTo(off.length ? off : [seat], () => (clerk.seat = null))
+  }
+
   // Tapping a chip: send the clerk where that job needs him next.
   function goToJob(job) {
     chipJob = job
     if (job.status === 'held') return helpCustomer(job.customer)
-    const at = (entry) => entry && clerk.goTo(room.accessTiles(machines.objectOf(entry)), () => onInteract(clerk, machines.objectOf(entry)))
-    if (job.status !== 'todo') return at(shop.machines.find((e) => e.job === job))
+    const at = (entry) => entry && useObject(machines.objectOf(entry))
+    if (job.status !== 'todo') return at(machineOf(job))
     at(machineFor(job))
   }
 
@@ -1473,12 +1577,11 @@ export function createGame(screen, input, options = {}) {
     ctx.restore()
   }
 
-  // The finished jobs the clerk is carrying, as a stack of sheets in his hands.
-  function drawHeld(ctx, cam) {
-    // Cash in hand: a little bill by the clerk; the register shows a badge to tap.
+  const HOLD_LIFT = 4 // facing up, what he holds is that much farther up (in front of him)
+
+  // Cash in hand: the register shows a badge to tap (and the drawer when depositing).
+  function drawRegisterCash(ctx, cam) {
     if (cashInHand) {
-      const { px, py } = clerk.pixel()
-      drawSprite(ctx, CASH_BILL, cam.x + px + 9, cam.y + py + TILE - 3) // in his hand
       const { x, y } = room.objectPixel(caja, cam)
       const bob = Math.floor(time * 3) % 2
       ctx.fillStyle = PALETTE.k
@@ -1488,11 +1591,22 @@ export function createGame(screen, input, options = {}) {
       drawSprite(ctx, CASH_BILL, x + 13, y - 10 + bob)
     }
     if (drawerOpen > 0) drawDrawer(ctx, room.objectPixel(caja, cam))
+  }
+
+  // In his hands: the finished jobs, and on them the cash not deposited yet, piling up.
+  function drawHeld(ctx, cam) {
     const n = jobs.filter((j) => j.status === 'held').length
-    if (!n) return
     const { px, py } = clerk.pixel()
-    const stack = HELD_STACK[Math.min(n, 3) - 1]
-    drawSprite(ctx, stack, cam.x + px + 3, cam.y + py + TILE - 6 - stack.length)
+    const up = clerk.facing === 'up'
+    const hands = cam.y + py + TILE - (up ? HOLD_LIFT : 0) // facing up, held in front of him (behind his body)
+    if (n) {
+      const stack = HELD_STACK[Math.min(n, 3) - 1]
+      drawSprite(ctx, stack, cam.x + px + 3, hands - 6 - stack.length)
+    }
+    if (cashInHand) {
+      const bills = CASH_STACK[cashInHand < 20 ? 0 : cashInHand < 100 ? 1 : 2]
+      drawSprite(ctx, bills, cam.x + px + (n && !up ? 7 : 4), hands - 3 - bills.length) // in his hands, in front of the sheets
+    }
   }
 
   // Wrench and smoke on worn machines, a sign on broken ones, the boom and the técnico's sparks.
@@ -1536,6 +1650,17 @@ export function createGame(screen, input, options = {}) {
         ctx.fillStyle = PALETTE.w
         if (badge === 'v') ctx.fillRect(bx + 3, by + 1, 4, 5)
         else for (let i = 0; i < 3; i++) if (Math.floor(time * 4) % 3 >= i) ctx.fillRect(bx + 2 + i * 3, by + 3, 2, 2)
+        // Still printing with finished prints in the tray: a green tab with how many are ready.
+        const ready = entry.done?.length ?? 0
+        if (ready && badge !== 'v') {
+          const n = textSprite(String(ready), 'w', { trim: true })
+          const nx = bx + 11, nw = n[0].length + 3
+          ctx.fillStyle = PALETTE.k
+          ctx.fillRect(nx - 1, by - 1, nw + 2, 9)
+          ctx.fillStyle = PALETTE.v
+          ctx.fillRect(nx, by, nw, 7)
+          drawSprite(ctx, n, nx + 2, by + Math.max(0, 7 - n.length) / 2 | 0)
+        }
       }
       // Paper: a yellow icon when a tray is low (20% or less), red when it stopped for lack of it.
       const papers = papersOf(MACHINES[entry.type])
@@ -1748,7 +1873,7 @@ export function createGame(screen, input, options = {}) {
     if (!room.inBounds(tx, ty)) return
     marker.show(tx, ty)
     // Walk to the nearest side it can be used from, then face it and interact.
-    if (hit) return clerk.goTo(room.accessTiles(hit.o), () => onInteract(clerk, hit.o))
+    if (hit) return useObject(hit.o)
     // With the mop, a dirty tile: walk onto it and mop it.
     if (mopHeld && shop.dirt[`${tx},${ty}`]) return clerk.goTo([{ x: tx, y: ty }], () => startChore('mop', tx, ty, MOP_TIME))
     // Free tile, wall or decoration: go there, or as close as possible.
@@ -2126,7 +2251,7 @@ export function createGame(screen, input, options = {}) {
   function drawMopHeld(ctx, cam) {
     const { px, py } = clerk.pixel()
     const swing = chore?.kind === 'mop' ? Math.round(Math.sin(time * 16) * 3) : 0
-    drawSprite(ctx, MOP_HELD, cam.x + px + 2 + swing, cam.y + py + TILE - 21)
+    drawSprite(ctx, MOP_HELD, cam.x + px + 2 + swing, cam.y + py + TILE - 21 - (clerk.facing === 'up' ? HOLD_LIFT : 0))
   }
 
   // Is this floor tile mostly hidden by something tall standing in front of it?
@@ -2256,7 +2381,12 @@ export function createGame(screen, input, options = {}) {
       ...opts,
       onDone: () => {
         minigame = null
+        leaveSeat() // (Console Admin is set from the station's seat)
         onDone ? onDone() : clerk.say('¡Prueba lista!', 1.6)
+      },
+      onCancel: () => {
+        minigame = null
+        leaveSeat()
       },
     })
   }
@@ -2816,7 +2946,11 @@ export function createGame(screen, input, options = {}) {
       const c = chairOf(s.entry)
       if ((s.state === 'playing' || s.state === 'asking') && back) drawables.push({ y: (c.y + 1) * TILE + 0.5, draw: () => drawSprite(ctx, back, cam.x + c.x * TILE, cam.y + (c.y + 1) * TILE - back.length) })
     }
-    if (mopHeld) drawables.push({ y: clerk.pixel().py + TILE + 0.5, draw: () => drawMopHeld(ctx, cam) })
+    // What the clerk carries goes just in front of him, or just behind when he faces up (his
+    // body hides what's in his hands; the mop's handle and the sign stick out).
+    const carry = (draw) => !clerk.hidden && drawables.push({ y: clerk.pixel().py + TILE + (clerk.facing === 'up' ? -0.5 : 0.5), draw })
+    if (mopHeld) carry(() => drawMopHeld(ctx, cam))
+    if (cashInHand || jobs.some((j) => j.status === 'held')) carry(() => drawHeld(ctx, cam))
     if (lunchBoxShown()) drawables.push({ y: 6 * TILE + 0.5, draw: () => drawLunchBox(ctx, cam) }) // on the display case
     if (lunch?.stage === 'eat') drawables.push({ y: 6 * TILE + 0.5, draw: () => drawLunchFood(ctx, cam) }) // on top of the counter
     // The recargas phones on the register counter, next to the cash box.
@@ -2829,10 +2963,11 @@ export function createGame(screen, input, options = {}) {
           phonesOwned.forEach((c, i) => drawSprite(ctx, SMALL_PHONES[c], x + 19 + i * 6, y - 7 + i))
         },
       })
-    if (signTrip?.carrying && !clerk.hidden) {
-      const { px, py } = clerk.pixel()
-      drawables.push({ y: py + TILE + 0.5, draw: () => drawSprite(ctx, SIGN_CARRIED, cam.x + px + 3, cam.y + py - 2) })
-    }
+    if (signTrip?.carrying)
+      carry(() => {
+        const { px, py } = clerk.pixel()
+        drawSprite(ctx, SIGN_CARRIED, cam.x + px + 3, cam.y + py - 2)
+      })
     drawables.sort((a, b) => a.y - b.y)
     for (const d of drawables) d.draw()
 
@@ -2850,7 +2985,7 @@ export function createGame(screen, input, options = {}) {
     drawCompus(ctx, cam)
     drawConsolas(ctx, cam)
     drawMachineStatus(ctx, cam)
-    drawHeld(ctx, cam)
+    drawRegisterCash(ctx, cam)
     drawChores(ctx, cam)
     if (lunch?.stage === 'happy') drawLunchHearts(ctx, cam)
     drawShopGuide(ctx, cam)

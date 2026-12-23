@@ -67,7 +67,7 @@ export function factsOf(type) {
   const prints = kind === 'printer' || kind === 'multi'
 
   if (m.brand) row('Marca', m.brand === 'barata' ? 'China, sin marca' : m.brand)
-  row('Hace', DOES[kind])
+  row('Hace', m.auto ? 'Perfora y pone el espiral de una vez' : DOES[kind])
   if (copies || prints) row('Color', m.color ? 'A color y en blanco y negro' : 'Solo blanco y negro')
   if (kind === 'plotter') row('Color', 'Planos en blanco y negro, lonas a color')
   if (copies) row('Tamaños', m.maxSize === 'carta' ? 'Solo carta (su vidrio no da para oficio)' : 'Carta y oficio')

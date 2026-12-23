@@ -145,7 +145,7 @@ export function createTestMode(screen, api) {
       hits = []
       if (!picker) return
       const rows = [...picker.options, ['Cancelar', () => {}]]
-      const w = 166, step = BUTTON_H + 4, h = 22 + rows.length * step
+      const w = Math.min(screen.width - 4, Math.max(166, textWidth(picker.title, { bold: true }) + 12)), step = BUTTON_H + 4, h = 22 + rows.length * step // wide enough for long names
       const x = Math.floor((screen.width - w) / 2), y = Math.floor((screen.height - h) / 2)
       panel(ctx, x, y, w, h, 'w')
       drawText(ctx, picker.title, x + Math.floor((w - textWidth(picker.title, { bold: true })) / 2), y + 5, 'B', { bold: true })
