@@ -123,7 +123,8 @@ export function createMachines({ room, shop, shopDef, isOccupied, clerkTile }) {
     const seats = shop.machines.filter((e) => isSeated(e.type)).map(chairOf)
     if (newSeat) seats.push(newSeat)
     if (!seats.every((s) => DIRS.some(([dx, dy]) => seen.has(`${s.x + dx},${s.y + dy}`)))) return false
-    return room.objects.filter((o) => o.interactable && o.y >= 6 && !tiles.some((t) => t.x === o.x && t.y === o.y)).every((o) => room.accessTiles(o).some(reach))
+    // (a console station is used from its seat, already checked above: stations can stand side by side)
+    return room.objects.filter((o) => o.interactable && o.y >= 6 && !(o.machine && isSeated(o.machine.type)) && !tiles.some((t) => t.x === o.x && t.y === o.y)).every((o) => room.accessTiles(o).some(reach))
   }
 
   const inArea = (x, y) => {

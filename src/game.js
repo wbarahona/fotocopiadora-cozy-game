@@ -360,9 +360,13 @@ export function createGame(screen, input, options = {}) {
     minigame = createConsolaAdmin(screen, {
       want: session ? { text: `Quiere ${session.ask.minutes} minutos más.` } : customer.request,
       model: entry.type,
-      onCancel: () => (minigame = null), // the ticket stays
+      onCancel: () => {
+        minigame = null // the ticket stays
+        leaveSeat()
+      },
       onDone: (minutes) => {
         minigame = null
+        leaveSeat()
         if (session) return consolas.addTime(session, minutes)
         jobs.splice(jobs.indexOf(job), 1)
         consolas.start(customer, entry, minutes)
@@ -1317,12 +1321,12 @@ export function createGame(screen, input, options = {}) {
     const model = MACHINES[entry.type]
     if (model.kind === 'consola') {
       const s = consolas.of(entry)
+      const job = !s && jobs.find((j) => j.kind === 'consola' && j.status === 'todo' && consolaFits(entry, j.customer.request))
       if (s?.state === 'asking') startDial(entry, null, s)
-      else if (s) clerk.say('Ahí están jugando.', 1.6)
+      else if (job) startDial(entry, job)
       else {
-        const job = jobs.find((j) => j.kind === 'consola' && j.status === 'todo' && consolaFits(entry, j.customer.request))
-        if (job) startDial(entry, job)
-        else clerk.say('No hay nadie esperando para jugar.', 1.8)
+        clerk.say(s ? 'Ahí están jugando.' : 'No hay nadie esperando para jugar.', 1.8)
+        leaveSeat()
       }
       return true
     }
@@ -1418,11 +1422,39 @@ export function createGame(screen, input, options = {}) {
     for (const [c, color] of people) c.drawOutline(ctx, cam, color)
   }
 
+  // Walk to the nearest side an object is used from, then face it and interact. A console
+  // station is used from its seat (so stations can stand side by side along a wall): the clerk
+  // steps onto it, the one seat he may enter (clerk.seat), and off again when he's done; with
+  // someone playing there, from beside them.
+  function useObject(o) {
+    clerk.seat = null
+    const entry = o.machine
+    if (entry && MACHINES[entry.type].kind === 'consola') {
+      const seat = chairOf(entry)
+      const face = compuFacing(entry)
+      const taken = characters.some((c) => c !== clerk && c.occupies(seat.x, seat.y))
+      if (!taken) {
+        clerk.seat = seat
+        return clerk.goTo([{ ...seat, face }], () => onInteract(clerk, o))
+      }
+      const beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: seat.x + dx, y: seat.y + dy, face })).filter((t) => !room.isSolid(t.x, t.y))
+      return clerk.goTo([...room.accessTiles(o), ...beside], () => onInteract(clerk, o))
+    }
+    clerk.goTo(room.accessTiles(o), () => onInteract(clerk, o))
+  }
+  // Off a station's seat (after setting its time), so whoever plays can sit.
+  function leaveSeat() {
+    const seat = clerk.seat
+    if (!seat || clerk.tile.x !== seat.x || clerk.tile.y !== seat.y) return void (clerk.seat = null)
+    const off = [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([dx, dy]) => ({ x: seat.x + dx, y: seat.y + dy })).filter((t) => !world.isBlocked(t.x, t.y, clerk) && !room.isSolid(t.x, t.y))
+    clerk.goTo(off.length ? off : [seat], () => (clerk.seat = null))
+  }
+
   // Tapping a chip: send the clerk where that job needs him next.
   function goToJob(job) {
     chipJob = job
     if (job.status === 'held') return helpCustomer(job.customer)
-    const at = (entry) => entry && clerk.goTo(room.accessTiles(machines.objectOf(entry)), () => onInteract(clerk, machines.objectOf(entry)))
+    const at = (entry) => entry && useObject(machines.objectOf(entry))
     if (job.status !== 'todo') return at(machineOf(job))
     at(machineFor(job))
   }
@@ -1841,7 +1873,7 @@ export function createGame(screen, input, options = {}) {
     if (!room.inBounds(tx, ty)) return
     marker.show(tx, ty)
     // Walk to the nearest side it can be used from, then face it and interact.
-    if (hit) return clerk.goTo(room.accessTiles(hit.o), () => onInteract(clerk, hit.o))
+    if (hit) return useObject(hit.o)
     // With the mop, a dirty tile: walk onto it and mop it.
     if (mopHeld && shop.dirt[`${tx},${ty}`]) return clerk.goTo([{ x: tx, y: ty }], () => startChore('mop', tx, ty, MOP_TIME))
     // Free tile, wall or decoration: go there, or as close as possible.
@@ -2349,7 +2381,12 @@ export function createGame(screen, input, options = {}) {
       ...opts,
       onDone: () => {
         minigame = null
+        leaveSeat() // (Console Admin is set from the station's seat)
         onDone ? onDone() : clerk.say('¡Prueba lista!', 1.6)
+      },
+      onCancel: () => {
+        minigame = null
+        leaveSeat()
       },
     })
   }
