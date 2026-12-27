@@ -78,7 +78,7 @@ export function createVendors({ row, cols, world, hours, hungry, toClerk, testin
   // Where the cart is drawn (its handle at his hands, ahead of him), and its frame.
   function cartAt(v, cam) {
     const { px, py } = v.man.pixel()
-    return { x: cam.x + px + (v.dir > 0 ? 10 : -10), y: cam.y + py - 5, w: 16, h: 21 }
+    return { x: cam.x + px + (v.dir > 0 ? 10 : -10), y: cam.y + py - 6, w: 16, h: 22 }
   }
   const cartSprite = (v) => {
     const frames = (v.dir > 0 ? CARTS : CARTS_LEFT)[v.kind]

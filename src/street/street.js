@@ -15,6 +15,7 @@ import { createCat } from './cat.js'
 import { createNando } from './nando.js'
 import { createMarta } from './marta.js'
 import { createVendors } from './vendors.js'
+import { createDog } from './dog.js'
 import { createBubble } from '../entities/bubble.js'
 import { FOOD_BAG, YA_VENGO, YA_VENGO_X } from '../art/food.js'
 
@@ -216,6 +217,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
   const cat = createCat()
   const nando = createNando({ hours: () => clock.hours })
   const marta = createMarta({ clock, state: martaState })
+  const dog = createDog({ hours: () => clock.hours, walkers: () => people.filter((p) => p.tile.y === ROWS.sidewalkBottom), cat })
   const vendors = createVendors({ row: ROWS.sidewalkTop, cols: COLS, world, hours: () => clock.hours, hungry, toClerk, testing })
 
   // ---- Loop -------------------------------------------------------------------
@@ -239,6 +241,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     cat.update(dt)
     if (nandoState().out) nando.update(dt)
     marta.update(dt)
+    dog.update(dt)
     vendors.update(dt)
     tita.update(dt)
     // On the way to eat (and back), the view follows the clerk.
@@ -261,7 +264,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
         const wx = drag.x - lastCam.x, wy = drag.y - lastCam.y
         const vendor = !luncher && vendors.tap(wx, wy)
         if (vendor) onVendor(vendor)
-        else if (!(nandoState().out && nando.tap(wx, wy)) && !marta.tap(wx, wy) && !cat.tap(wx, wy) && wx >= COMEDOR.x0 && wx < COMEDOR.x1 && wy >= COMEDOR.y0 && wy < COMEDOR.y1) onComedor()
+        else if (!(nandoState().out && nando.tap(wx, wy)) && !marta.tap(wx, wy) && !dog.tap(wx, wy) && !cat.tap(wx, wy) && wx >= COMEDOR.x0 && wx < COMEDOR.x1 && wy >= COMEDOR.y0 && wy < COMEDOR.y1) onComedor()
       }
       drag = null
     }
@@ -421,6 +424,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     if (nandoState().out) items.push({ y: nando.y, draw: () => nando.draw(ctx, cam) })
     items.push({ y: marta.y, draw: () => marta.draw(ctx, cam, light.lampsOn ? A.HOUSES[4].roof.night : A.HOUSES[4].roof.day) }) // her roof drawn again over her
     items.push(...vendors.items(ctx, cam))
+    items.push({ y: dog.y, draw: () => dog.draw(ctx, cam, light.lampsOn ? A.HOUSES[1].roof.night : A.HOUSES[1].roof.day) }) // his roof drawn again over him
     items.sort((a, b) => a.y - b.y)
     for (const it of items) it.draw()
 
@@ -430,6 +434,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     if (nandoState().out) nando.drawBubble(ctx, cam, screen.width)
     marta.drawBubble(ctx, cam, screen.width)
     vendors.drawBubbles(ctx, cam, screen.width)
+    dog.drawBubble(ctx, cam, screen.width)
     tita.draw(ctx, cam.x + LOTS[4].x + 18, cam.y + 80, screen.width)
     for (const p of people) if (!p.hidden) p.drawBubble(ctx, cam, screen.width)
   }
@@ -445,6 +450,6 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     })
   }
 
-  return { update, draw, pointer, deliver, goEat, goToVendor, comeBack, titaSay: (text, s = 2.5) => tita.say(text, s), vendorSay: (kind, text, s) => vendors.say(kind, text, s), inspect: () => ({ people, vehicles, scroll, waitingAtStop, cat: cat.inspect(), marta: marta.inspect(), vendors: vendors.inspect(), luncher }) }
+  return { update, draw, pointer, deliver, goEat, goToVendor, comeBack, titaSay: (text, s = 2.5) => tita.say(text, s), vendorSay: (kind, text, s) => vendors.say(kind, text, s), inspect: () => ({ people, vehicles, scroll, waitingAtStop, cat: cat.inspect(), marta: marta.inspect(), dog: dog.inspect(), vendors: vendors.inspect(), luncher }) }
 }
 
