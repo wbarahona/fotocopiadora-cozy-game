@@ -5,6 +5,7 @@ import { paint } from '../engine/sprite.js'
 import { textSprite } from '../engine/text.js'
 
 import * as DISHES from './foodSprites.js'
+import * as VENDOR from './streetVendors.js'
 
 // The dishes are the user's sprites (art-src/cat/foods.ase → src/art/foodSprites.js, npm run sprites),
 // 12×10, in their own palette: draw them with FOOD_PALETTE.
@@ -84,6 +85,11 @@ const bittenCache = new Map()
 export function bitten(id, bite, total) {
   const key = `${id}:${bite}:${total}`
   if (bittenCache.has(key)) return bittenCache.get(key)
+  if (VENDOR_FOOD[id]) {
+    const grid = vendorBitten(id, bite, total)
+    bittenCache.set(key, grid)
+    return grid
+  }
   const src = FOOD_ICONS[id], h = src.length, w = src[0].length
   const steam = charOf(STEAM)
   let grid
@@ -110,6 +116,68 @@ export function bitten(id, bite, total) {
   bittenCache.set(key, grid)
   return grid
 }
+
+// ---- The street vendors' food (the user's sprites, art-src/misc/street-view-assets → src/art/
+// streetVendors.js, in VENDOR_PALETTE): tiny, life size next to the clerk; the menu card shows them
+// at 2×. White is the plate or the cup (the vanilla cone's white is ice cream: cones go whole), so
+// it stays, like the paletas' and pilones' wooden stick and the nieve's straw. Each bite takes a
+// little of what's eaten, from: 'right' (hot dogs) or 'top'. perPixel: one pixel a bite, then a
+// dry bite for what's inside the cup (pilones, nieves); then the empty cup is thrown away.
+const WHITE = '#ffffff', STICK = '#d9a066', STRAW = '#9badb7'
+const VENDOR_FOOD = {
+  hotdogSencillo: { from: 'right', keep: [WHITE] },
+  hotdogConTodo: { from: 'right', keep: [WHITE] },
+  conoVainilla: { from: 'top' },
+  conoFresa: { from: 'top' },
+  conoUva: { from: 'top' },
+  paletaNaranja: { from: 'top', keep: [STICK] },
+  paletaSandia: { from: 'top', keep: [STICK] },
+  paletaLimon: { from: 'top', keep: [STICK] },
+  pilonTamarindo: { from: 'top', keep: [WHITE, STICK], perPixel: true },
+  pilonMango: { from: 'top', keep: [WHITE, STICK], perPixel: true },
+  pilonMora: { from: 'top', keep: [WHITE, STICK], perPixel: true },
+  nieveSencilla: { from: 'top', keep: [WHITE, STRAW], perPixel: true, straw: true },
+  nieveConTodo: { from: 'top', keep: [WHITE, STRAW], perPixel: true, straw: true },
+}
+const vendorChar = (hex) => Object.keys(VENDOR.VENDOR_PALETTE).find((ch) => VENDOR.VENDOR_PALETTE[ch] === hex)
+// The pixels that get eaten, in the order they go.
+function edible(id) {
+  const src = VENDOR[id]
+  const { from, keep = [] } = VENDOR_FOOD[id]
+  const kept = keep.map(vendorChar)
+  const px = []
+  src.forEach((r, y) => [...r].forEach((ch, x) => ch !== '.' && !kept.includes(ch) && px.push({ x, y })))
+  return px.sort((a, b) => (from === 'right' ? b.x - a.x || a.y - b.y : a.y - b.y || a.x - b.x))
+}
+// How many bites (or sips) a food takes.
+export function bitesOf(id, drink) {
+  if (!VENDOR_FOOD[id]) return drink ? 3 : 4
+  return VENDOR_FOOD[id].perPixel ? edible(id).length + 1 : 4
+}
+function vendorBitten(id, bite, total) {
+  const { perPixel, straw } = VENDOR_FOOD[id]
+  const px = edible(id)
+  const gone = perPixel ? Math.min(bite, px.length) : Math.round((px.length * bite) / total)
+  const grid = VENDOR[id].map((r) => [...r])
+  for (const { x, y } of px.slice(0, gone)) grid[y][x] = '.'
+  // The nieve's straw stays standing in the cup: down from it to the cup, gray where the syrup was.
+  if (straw) {
+    const s = vendorChar(STRAW), w = vendorChar(WHITE)
+    const sx = grid[0].indexOf(s)
+    for (let y = 1; sx >= 0 && y < grid.length && grid[y][sx] !== w; y++) if (grid[y][sx] === '.') grid[y][sx] = s
+  }
+  return grid.map((r) => r.join(''))
+}
+
+// Any food's sprite and palette (doña Tita's dishes, the drinks, the vendors' things).
+export const foodIcon = (id) => (VENDOR_FOOD[id] ? { grid: VENDOR[id], palette: VENDOR.VENDOR_PALETTE } : { grid: FOOD_ICONS[id], palette: FOOD_PALETTE })
+export const foodPalette = (id) => foodIcon(id).palette
+// The vendors' carts, 4 frames each (the umbrella sways while he pushes it), handle on the left.
+export const CARTS = {
+  hotdog: [VENDOR.hotdogCart0, VENDOR.hotdogCart1, VENDOR.hotdogCart2, VENDOR.hotdogCart3],
+  helados: [VENDOR.heladosCart0, VENDOR.heladosCart1, VENDOR.heladosCart2, VENDOR.heladosCart3],
+}
+export const VENDOR_PALETTE = VENDOR.VENDOR_PALETTE
 
 // The bag of food the clerk carries back (white plastic, handles tied on top).
 export const FOOD_BAG = paint(8, 9, (g) => {

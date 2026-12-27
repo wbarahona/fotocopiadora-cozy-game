@@ -1,0 +1,27 @@
+{
+  "out": "src/art/streetVendors.js",
+  "palette": "VENDOR_PALETTE",
+  "sprites": {
+    "hotdogCart0": [0, 5, 16, 21],
+    "hotdogCart1": [16, 5, 16, 21],
+    "hotdogCart2": [32, 5, 16, 21],
+    "hotdogCart3": [48, 5, 16, 21],
+    "heladosCart0": [0, 37, 16, 21],
+    "heladosCart1": [16, 37, 16, 21],
+    "heladosCart2": [32, 37, 16, 21],
+    "heladosCart3": [48, 37, 16, 21],
+    "hotdogSencillo": [132, 2, 7, 3],
+    "hotdogConTodo": [132, 8, 7, 4],
+    "conoVainilla": [130, 16, 3, 6],
+    "conoFresa": [135, 16, 3, 6],
+    "conoUva": [140, 16, 3, 6],
+    "paletaNaranja": [130, 25, 3, 6],
+    "paletaSandia": [135, 25, 3, 6],
+    "paletaLimon": [140, 25, 3, 6],
+    "pilonTamarindo": [130, 35, 3, 5],
+    "pilonMango": [135, 35, 3, 5],
+    "pilonMora": [140, 35, 3, 5],
+    "nieveSencilla": [130, 44, 3, 6],
+    "nieveConTodo": [135, 44, 3, 6]
+  }
+}

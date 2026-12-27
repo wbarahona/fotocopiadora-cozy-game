@@ -1,10 +1,10 @@
-// Baleadas Tita's menu: a card that slides up from the bottom of the street view while the clerk
-// is at the serving window. Tap a dish to add one (− takes one off), then Pedir; Cancelar walks
+// A menu card (Baleadas Tita's, or a street vendor's: see TITA_CARD and VENDORS in data/food.js)
+// that slides up from the bottom of the street view while the clerk is at the window or the cart. Tap a dish to add one (− takes one off), then Pedir; Cancelar walks
 // him back without food. What he can't afford shakes. Time is stopped the whole meal.
 import { panel, fill, button, buttonRect, contains, drawText, textWidth } from './draw.js'
-import { drawSprite } from '../engine/sprite.js'
-import { MENU, MAX_EACH, MAX_ORDER } from '../data/food.js'
-import { FOOD_ICONS, FOOD_PALETTE } from '../art/food.js'
+import { drawSprite, drawSpriteScaled } from '../engine/sprite.js'
+import { TITA_CARD } from '../data/food.js'
+import { foodIcon } from '../art/food.js'
 import { sfx } from '../audio/audio.js'
 
 const ROW_H = 13
@@ -12,13 +12,14 @@ const SLIDE = 0.25 // seconds to slide in or out
 
 export function createFoodCard(screen) {
   let open = null // { money, onOrder, onCancel }
+  let card = TITA_CARD // which menu
   let qty = {}
   let shown = 0 // 0 hidden .. 1 fully up
   let closing = null // what to do once it's down
   let shake = null // { id, t }
   let hits = []
 
-  const total = () => MENU.reduce((sum, m) => sum + (qty[m.id] ?? 0) * m.price, 0)
+  const total = () => card.menu.reduce((sum, m) => sum + (qty[m.id] ?? 0) * m.price, 0)
   const count = () => Object.values(qty).reduce((a, b) => a + b, 0)
   const close = (then) => {
     closing = then
@@ -32,9 +33,10 @@ export function createFoodCard(screen) {
     get visible() {
       return open !== null
     },
-    // money: what he has; onOrder([{ id, n }], total); onCancel().
-    open(money, onOrder, onCancel) {
+    // money: what he has; onOrder([{ id, n }], total); onCancel(); which: TITA_CARD or a vendor's card.
+    open(money, onOrder, onCancel, which = TITA_CARD) {
       open = { money, onOrder, onCancel }
+      card = which
       qty = {}
       shown = 0
       closing = null
@@ -45,14 +47,14 @@ export function createFoodCard(screen) {
       if (!hit) return
       if (hit.kind === 'less') qty[hit.id] = Math.max(0, (qty[hit.id] ?? 0) - 1)
       if (hit.kind === 'dish') {
-        const item = MENU.find((m) => m.id === hit.id)
-        if ((qty[item.id] ?? 0) >= MAX_EACH || count() >= MAX_ORDER || total() + item.price > open.money) return nope(item.id)
+        const item = card.menu.find((m) => m.id === hit.id)
+        if ((qty[item.id] ?? 0) >= card.maxEach || count() >= card.maxOrder || total() + item.price > open.money) return nope(item.id)
         qty[item.id] = (qty[item.id] ?? 0) + 1
         sfx('tap')
       }
       if (hit.kind === 'order') {
         if (!count()) return nope(null)
-        const order = MENU.filter((m) => qty[m.id]).map((m) => ({ id: m.id, n: qty[m.id] }))
+        const order = card.menu.filter((m) => qty[m.id]).map((m) => ({ id: m.id, n: qty[m.id] }))
         const sum = total()
         const { onOrder } = open
         close(() => onOrder(order, sum))
@@ -79,15 +81,15 @@ export function createFoodCard(screen) {
       if (!open) return
       hits = []
       const W = screen.width
-      const h = 30 + MENU.length * ROW_H + 30
+      const h = 30 + card.menu.length * ROW_H + 30
       const ease = 1 - (1 - shown) ** 3
       const x = 4, w = W - 8
       const y = Math.round(screen.height - ease * (h + 4))
       panel(ctx, x, y, w, h, 't') // faded yellow menu paper (the dishes' white edges show on it)
-      // Title board, like the comedor's sign: red, "Baleadas" in white and "Tita" in yellow.
-      panel(ctx, x + 4, y + 4, w - 8, 18, 'r')
-      fill(ctx, x + 5, y + 5, w - 10, 1, 'R')
-      const a = 'Baleadas', b = 'Tita'
+      // Title board, like the comedor's sign: "Baleadas" in white and "Tita" in yellow.
+      panel(ctx, x + 4, y + 4, w - 8, 18, card.board[0])
+      fill(ctx, x + 5, y + 5, w - 10, 1, card.board[1])
+      const [a, b] = card.title
       const tw = textWidth(a) + 4 + textWidth(b, { bold: true })
       const tx = Math.floor((W - tw) / 2)
       drawText(ctx, a, tx, y + 8, 'w')
@@ -96,14 +98,17 @@ export function createFoodCard(screen) {
       const left = `Tiene L${open.money - total()}`
       drawText(ctx, left, x + w - 8 - textWidth(left), y + 24, 'g')
 
-      MENU.forEach((m, i) => {
+      card.menu.forEach((m, i) => {
         const ry = y + 34 + i * ROW_H
         const n = qty[m.id] ?? 0
         const dx = shake?.id === m.id ? Math.round(Math.sin(shake.t * 60) * 2) : 0
         const afford = total() + m.price <= open.money
         const row = { x: x + 4, y: ry - 1, w: w - 30, h: ROW_H }
         if (n) fill(ctx, row.x, row.y, row.w, row.h - 1, 'u') // chosen
-        drawSprite(ctx, FOOD_ICONS[m.id], x + 6 + dx, ry, FOOD_PALETTE)
+        // Doña Tita's 12×10 dishes as they are; the vendors' tiny things at 2×, centered.
+        const { grid, palette } = foodIcon(m.id)
+        if (grid[0].length > 8) drawSprite(ctx, grid, x + 6 + dx, ry, palette)
+        else drawSpriteScaled(ctx, grid, x + 12 - grid[0].length + dx, ry + 6 - grid.length, 2, palette)
         drawText(ctx, m.name, x + 21 + dx, ry + 1, afford || n ? 'k' : 'G')
         const price = `L${m.price}`
         drawText(ctx, price, x + w - 30 - textWidth(price) + dx, ry + 1, afford || n ? 'B' : 'G', { bold: true })

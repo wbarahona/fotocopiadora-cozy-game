@@ -88,8 +88,8 @@ import { JOB_ICONS, CASH_BILL, BOX_STACK, WRENCH_ICON, OUT_OF_ORDER, TOOLBOX, HE
 import { PALETTE } from './art/palette.js'
 import { wallSign, SIGN_RIGHT } from './art/props.js'
 import { createFoodCard } from './ui/foodCard.js'
-import { MENU, HUNGRY_LINES, HOME_LUNCH, HOME_HUNGRY_LINES, TITA_HELLO, TITA_THANKS, TITA_BYE, CLERK_ORDER, CLERK_HAPPY } from './data/food.js'
-import { bitten, HEART, FOOD_PALETTE, LUNCH_BOX, FOOD_BAG } from './art/food.js'
+import { FOODS, VENDORS, SWEET_SPEED, SWEET_HOURS, MAX_SWEET_TURNS, SWEET_ENOUGH, HUNGRY_LINES, HOME_LUNCH, HOME_HUNGRY_LINES, TITA_HELLO, TITA_THANKS, TITA_BYE, CLERK_ORDER, CLERK_HAPPY } from './data/food.js'
+import { bitten, bitesOf, foodPalette, HEART, LUNCH_BOX, FOOD_BAG } from './art/food.js'
 import { drawText as drawLabel, textWidth } from './ui/draw.js'
 
 const BACKGROUND = '#1a1420'
@@ -210,7 +210,7 @@ export function createGame(screen, input, options = {}) {
   const supplyCard = createSupplyCard(screen, { shop, clock, onInfo: (type) => machineSheet.open(type, { price: MACHINES[type].price }) })
   const inventoryCard = createInventoryCard(screen, { shop })
   // Street view: the shop pauses and the clock stops while you look around the block.
-  const street = createStreet(screen, { clock, shopOpen: () => !clock.over, signOut: () => shop.signOut, away: () => lunch !== null, onComedor: () => goEat(), shopName: () => shop.name, carriers: () => Object.keys(shop.phones), nando: () => ({ tent: !story.flags.nandoGone, out: !story.flags.nandoGone && !story.visiting?.who.startsWith('nando') }) })
+  const street = createStreet(screen, { clock, shopOpen: () => !clock.over, signOut: () => shop.signOut, away: () => lunch !== null, onComedor: () => goEat(), shopName: () => shop.name, carriers: () => Object.keys(shop.phones), nando: () => ({ tent: !story.flags.nandoGone, out: !story.flags.nandoGone && !story.visiting?.who.startsWith('nando') }), marta: () => ({ home: story.visiting?.who !== 'donaMarta', tier: story.ctx().tier }), hungry: () => hungry && !lunch, onVendor: (kind) => goVendor(kind), toClerk, testing: () => !!test?.on })
   const foodCard = createFoodCard(screen)
   let view = 'shop' // 'shop' | 'street'
   let moneyAtOpen = shop.money
@@ -1284,6 +1284,8 @@ export function createGame(screen, input, options = {}) {
     thirsty = false
     hungry = false
     ateHome = false
+    sweetTurns = 0
+    sweetUntil = 0
     clerk.setEmote(null)
     scheduleNeeds()
     customerTimer = firstGap()
@@ -2083,8 +2085,6 @@ export function createGame(screen, input, options = {}) {
   // the comedor's door and orders from the menu card, comes out with the bag, comes in and eats at the
   // display case next to the register, then is happy. Only with nobody at the counter.
   const EAT_SPOTS = [3, 4, 2, 1].map((x) => ({ x, y: 4, face: 'down' })) // behind vitrina-1 first, by the register
-  const BITES = 4
-  const SIPS = 3
   const BITE_TIME = 0.55
   const SIP_TIME = 0.7
   const HAPPY_TIME = 2.2
@@ -2095,20 +2095,7 @@ export function createGame(screen, input, options = {}) {
     if (lunch) return
     if (!hungry && !test?.on) return hud.toast('Todavía no tengo hambre.')
     if (storyEvent()?.titaClosed) return hud.toast('Baleadas Tita: cerrado por Semana Santa.')
-    if (customers().some((c) => c.state !== 'leaving')) return hud.toast('Hay clientes esperando.')
-    if (mailman) return hud.toast('Primero atienda al cartero.')
-    if (signTrip) return hud.toast('Primero el rótulo.')
-    // Whoever was already on their way out (served or turned down) is gone by the time he's back.
-    for (const c of customers().filter((c) => c.state === 'leaving')) {
-      if (c.friend && characters.includes(c.friend)) characters.splice(characters.indexOf(c.friend), 1)
-      removeCustomer(c)
-    }
-    chore = null
-    returnMop()
-    marker.hide()
-    clerk.goTo([clerk.tile])
-    clerk.stopTalking()
-    clerk.hidden = true // he's out on the street
+    if (!stepOut()) return
     lunch = { stage: 'out', order: [] }
     street.goEat(clerkLook(), () => {
       lunch.stage = 'menu'
@@ -2120,6 +2107,46 @@ export function createGame(screen, input, options = {}) {
     })
   }
 
+  // A street vendor was tapped: out to his cart, if he can. The hot dog man only when hungry; cold
+  // treats only MAX_SWEET_TURNS times a day.
+  function goVendor(kind) {
+    if (lunch) return
+    if (kind === 'hotdog' && !hungry && !test?.on) return hud.toast('Todavía no tengo hambre.')
+    if (kind === 'helados' && sweetTurns >= MAX_SWEET_TURNS && !test?.on) return hud.toast(toClerk(randomLine(SWEET_ENOUGH)))
+    if (!stepOut()) return
+    const vendor = VENDORS[kind]
+    lunch = { stage: 'out', order: [], vendor: kind }
+    street.goToVendor(clerkLook(), kind, () => {
+      lunch.stage = 'menu'
+      street.vendorSay(kind, randomLine(vendor.hello), 3)
+      foodCard.open(shop.money + cashInHand, orderFood, () => {
+        street.vendorSay(kind, randomLine(vendor.bye), 2)
+        walkBack()
+      }, vendor.card)
+    })
+  }
+
+  // Leaving the shop for food: only with nobody waiting. Returns false (with why) if he can't.
+  function stepOut() {
+    const why = customers().some((c) => c.state !== 'leaving') ? 'Hay clientes esperando.' : mailman ? 'Primero atienda al cartero.' : signTrip ? 'Primero el rótulo.' : null
+    if (why) {
+      hud.toast(why)
+      return false
+    }
+    // Whoever was already on their way out (served or turned down) is gone by the time he's back.
+    for (const c of customers().filter((c) => c.state === 'leaving')) {
+      if (c.friend && characters.includes(c.friend)) characters.splice(characters.indexOf(c.friend), 1)
+      removeCustomer(c)
+    }
+    chore = null
+    returnMop()
+    marker.hide()
+    clerk.goTo([clerk.tile])
+    clerk.stopTalking()
+    clerk.hidden = true // he's out on the street
+    return true
+  }
+
   // Pays from the cash in hand first, then from the register.
   function orderFood(order, total) {
     const fromHand = Math.min(cashInHand, total)
@@ -2127,8 +2154,10 @@ export function createGame(screen, input, options = {}) {
     shop.money -= total - fromHand
     hud.spend(total)
     sfx('coin')
-    street.titaSay(randomLine(TITA_THANKS), 2.5)
+    if (lunch.vendor) street.vendorSay(lunch.vendor, randomLine(VENDORS[lunch.vendor].thanks), 2.5)
+    else street.titaSay(randomLine(TITA_THANKS), 2.5)
     lunch.order = order.flatMap(({ id, n }) => Array(n).fill(id))
+    if (lunch.order.some((id) => FOODS[id].sweet) && !test?.on) sweetTurns++
     walkBack()
   }
 
@@ -2150,7 +2179,12 @@ export function createGame(screen, input, options = {}) {
     })
   }
 
-  const dishOf = (id) => MENU.find((m) => m.id === id)
+  const dishOf = (id) => FOODS[id]
+
+  // Cold treats: today's turns, and until when (game hours) he walks faster after one.
+  let sweetTurns = saved?.sweetTurns ?? 0
+  let sweetUntil = saved?.sweetUntil ?? 0
+  const sugarRush = () => sweetUntil > clock.hours
 
   // ---- Lunch from home (Semana Santa: Baleadas Tita is closed) ----------------------
   // A lunch box waits on the display case by the register all day; tap it when hungry and he
@@ -2201,8 +2235,9 @@ export function createGame(screen, input, options = {}) {
         lunch.t = 0.3
         if (lunch.i >= lunch.order.length) {
           Object.assign(lunch, { stage: 'happy', t: HAPPY_TIME })
-          hungry = false
-          clerk.setEmote(null)
+          if (lunch.order.some((id) => !dishOf(id).sweet)) hungry = false // a cold treat alone doesn't fill him
+          if (lunch.order.some((id) => dishOf(id).sweet)) sweetUntil = clock.hours + SWEET_HOURS
+          clerk.setEmote(hungry ? 'hungry' : null)
           clerk.say(CLERK_HAPPY, HAPPY_TIME)
           sfx('ready')
         }
@@ -2210,7 +2245,7 @@ export function createGame(screen, input, options = {}) {
       }
       lunch.bite++
       sfx(drink ? 'gulp' : 'munch')
-      lunch.done = lunch.bite >= (drink ? SIPS : BITES)
+      lunch.done = lunch.bite >= bitesOf(lunch.order[lunch.i], drink)
       lunch.t = lunch.done ? 0.7 : drink ? SIP_TIME : BITE_TIME
       return
     }
@@ -2230,10 +2265,20 @@ export function createGame(screen, input, options = {}) {
     const { px } = clerk.pixel()
     const counter = room.objectAt(clerk.tile.x, 5)
     const top = counter ? room.objectPixel(counter, cam).y : cam.y + 5 * TILE - 20
+    let x = cam.x + px + 2
     lunch.order.slice(lunch.i, lunch.i + 3).forEach((id, k) => {
       const drink = dishOf(id).drink
-      const grid = k === 0 ? bitten(id, lunch.bite, drink ? SIPS : BITES) : bitten(id, 0, BITES)
-      drawSprite(ctx, grid, cam.x + px + 2 + k * 13, top + 1, FOOD_PALETTE)
+      const grid = bitten(id, k === 0 ? lunch.bite : 0, bitesOf(id, drink))
+      const w = grid[0].length
+      if (w < 12) {
+        // The vendors' little things on a paper napkin, so they show against the goods in the case.
+        ctx.fillStyle = PALETTE.k
+        ctx.fillRect(x, top + 9, w + 4, 3)
+        ctx.fillStyle = PALETTE.w
+        ctx.fillRect(x + 1, top + 9, w + 2, 2)
+        drawSprite(ctx, grid, x + 2, top + 10 - grid.length, foodPalette(id))
+      } else drawSprite(ctx, grid, x, top + 11 - grid.length, foodPalette(id)) // standing on the glass
+      x += (w < 12 ? w + 4 : w) + 1
     })
   }
 
@@ -2737,6 +2782,7 @@ export function createGame(screen, input, options = {}) {
     }
 
     clock.update(dt)
+    clerk.speed = sugarRush() ? SWEET_SPEED : 1
     updateMail()
     // Closing with the cartero still waiting: the clerk remembers him (once).
     if (clock.over && mailman?.state === 'waiting' && !mailman.nagged) {
@@ -3064,6 +3110,8 @@ export function createGame(screen, input, options = {}) {
       phones: Object.fromEntries(Object.entries(shop.phones).map(([c, p]) => [c, { ...p }])),
       hungry: nextMorning ? false : hungry,
       ateHome: nextMorning ? false : ateHome,
+      sweetTurns: nextMorning ? 0 : sweetTurns,
+      sweetUntil: nextMorning ? 0 : sweetUntil,
       loan: shop.loan && { ...shop.loan },
       story: story.snapshot(),
       stats: JSON.parse(JSON.stringify(shop.stats)),
