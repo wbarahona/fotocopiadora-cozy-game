@@ -1,0 +1,378 @@
+{
+  "out": "src/art/streetVendors.js",
+  "palette": "VENDOR_PALETTE",
+  "sprites": {
+    "hotdogCart0": [
+      0,
+      5,
+      16,
+      22
+    ],
+    "hotdogCart1": [
+      16,
+      5,
+      16,
+      22
+    ],
+    "hotdogCart2": [
+      32,
+      5,
+      16,
+      22
+    ],
+    "hotdogCart3": [
+      48,
+      5,
+      16,
+      22
+    ],
+    "heladosCart0": [
+      0,
+      37,
+      16,
+      22
+    ],
+    "heladosCart1": [
+      16,
+      37,
+      16,
+      22
+    ],
+    "heladosCart2": [
+      32,
+      37,
+      16,
+      22
+    ],
+    "heladosCart3": [
+      48,
+      37,
+      16,
+      22
+    ],
+    "hotdogSencillo": [
+      132,
+      2,
+      7,
+      3
+    ],
+    "hotdogConTodo": [
+      132,
+      8,
+      7,
+      4
+    ],
+    "conoVainilla": [
+      130,
+      16,
+      3,
+      6
+    ],
+    "conoFresa": [
+      135,
+      16,
+      3,
+      6
+    ],
+    "conoUva": [
+      140,
+      16,
+      3,
+      6
+    ],
+    "paletaNaranja": [
+      130,
+      25,
+      3,
+      6
+    ],
+    "paletaSandia": [
+      135,
+      25,
+      3,
+      6
+    ],
+    "paletaLimon": [
+      140,
+      25,
+      3,
+      6
+    ],
+    "pilonTamarindo": [
+      130,
+      35,
+      3,
+      5
+    ],
+    "pilonMango": [
+      135,
+      35,
+      3,
+      5
+    ],
+    "pilonMora": [
+      140,
+      35,
+      3,
+      5
+    ],
+    "nieveSencilla": [
+      130,
+      44,
+      3,
+      6
+    ],
+    "nieveConTodo": [
+      135,
+      44,
+      3,
+      6
+    ],
+    "dogUp0": [
+      64,
+      10,
+      16,
+      18
+    ],
+    "dogUp1": [
+      80,
+      10,
+      16,
+      18
+    ],
+    "dogUp2": [
+      96,
+      10,
+      16,
+      18
+    ],
+    "dogUp3": [
+      112,
+      10,
+      16,
+      18
+    ],
+    "dogRight0": [
+      64,
+      45,
+      16,
+      15
+    ],
+    "dogRight1": [
+      80,
+      45,
+      16,
+      15
+    ],
+    "dogRight2": [
+      96,
+      45,
+      16,
+      15
+    ],
+    "dogRight3": [
+      112,
+      45,
+      16,
+      15
+    ],
+    "dogDown0": [
+      64,
+      71,
+      16,
+      20
+    ],
+    "dogDown1": [
+      80,
+      71,
+      16,
+      20
+    ],
+    "dogDown2": [
+      96,
+      71,
+      16,
+      20
+    ],
+    "dogDown3": [
+      112,
+      71,
+      16,
+      20
+    ],
+    "dogLeft0": [
+      64,
+      109,
+      16,
+      15
+    ],
+    "dogLeft1": [
+      80,
+      109,
+      16,
+      15
+    ],
+    "dogLeft2": [
+      96,
+      109,
+      16,
+      15
+    ],
+    "dogLeft3": [
+      112,
+      109,
+      16,
+      15
+    ],
+    "dogBlinkLeft0": [
+      64,
+      141,
+      16,
+      15
+    ],
+    "dogBlinkLeft1": [
+      80,
+      141,
+      16,
+      15
+    ],
+    "dogBlinkLeft2": [
+      96,
+      141,
+      16,
+      15
+    ],
+    "dogBlinkLeft3": [
+      112,
+      141,
+      16,
+      15
+    ],
+    "dogBlinkDown0": [
+      64,
+      167,
+      16,
+      20
+    ],
+    "dogBlinkDown1": [
+      80,
+      167,
+      16,
+      20
+    ],
+    "dogBlinkDown2": [
+      96,
+      167,
+      16,
+      20
+    ],
+    "dogBlinkDown3": [
+      112,
+      167,
+      16,
+      20
+    ],
+    "dogBlinkRight0": [
+      64,
+      205,
+      16,
+      15
+    ],
+    "dogBlinkRight1": [
+      80,
+      205,
+      16,
+      15
+    ],
+    "dogBlinkRight2": [
+      96,
+      205,
+      16,
+      15
+    ],
+    "dogBlinkRight3": [
+      112,
+      205,
+      16,
+      15
+    ],
+    "dogSitLeft0": [
+      0,
+      237,
+      16,
+      15
+    ],
+    "dogSitLeft1": [
+      16,
+      237,
+      16,
+      15
+    ],
+    "dogSitLeft2": [
+      32,
+      237,
+      16,
+      15
+    ],
+    "dogSitLeft3": [
+      48,
+      237,
+      16,
+      15
+    ],
+    "dogSitRight0": [
+      64,
+      237,
+      16,
+      15
+    ],
+    "dogSitRight1": [
+      80,
+      237,
+      16,
+      15
+    ],
+    "dogSitRight2": [
+      96,
+      237,
+      16,
+      15
+    ],
+    "dogSitRight3": [
+      112,
+      237,
+      16,
+      15
+    ],
+    "dogSitDown0": [
+      128,
+      237,
+      16,
+      14
+    ],
+    "dogSitDown1": [
+      144,
+      237,
+      16,
+      14
+    ],
+    "dogSitDown2": [
+      160,
+      237,
+      16,
+      14
+    ],
+    "dogSitDown3": [
+      176,
+      237,
+      16,
+      14
+    ],
+    "dogSitUp": [
+      194,
+      234,
+      16,
+      18
+    ]
+  }
+}

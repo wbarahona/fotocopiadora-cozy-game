@@ -84,6 +84,7 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
   }
 
   const self = {
+    speed: 1, // walking speed multiplier (the clerk after a cold treat)
     get tile() {
       return { x, y }
     },
@@ -171,7 +172,7 @@ export function createCharacter({ look, x, y, facing = 'down', stepTime = 0.25, 
           return
         }
       }
-      move.t += dt / stepTime
+      move.t += (dt * self.speed) / stepTime
       if (move.t < 1) return
       const leftover = move.t - 1
       x = move.tx

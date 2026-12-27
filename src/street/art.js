@@ -312,7 +312,13 @@ const HOUSE_LOOKS = [
   ['E', 'L', 'zinc'],
   ['x', 'X', 'oxidado'],
 ]
-export const HOUSES = HOUSE_LOOKS.map(([w, s, r]) => ({ day: house(w, s, r, false), night: house(w, s, r, true) }))
+// Just the roof and back wall (the yard above them see-through), drawn again over whoever walks in
+// under the roof (Doña Marta going into her house: street/marta.js).
+const roofOnly = (grid, roof) => grid.map((row, y) => [...row].map((c, x) => (y < (roof === 'losa' ? 26 : ROOF_TOP(x)) ? '.' : c)).join(''))
+export const HOUSES = HOUSE_LOOKS.map(([w, s, r]) => {
+  const day = house(w, s, r, false), night = house(w, s, r, true)
+  return { day, night, roof: { day: roofOnly(day, r), night: roofOnly(night, r) } }
+})
 // What grows in each house's garden: [sprite in greenery.js, x, y] inside the house, one list per house.
 export const HOUSE_PLANTS = [
   [['bush', 3, 8]],

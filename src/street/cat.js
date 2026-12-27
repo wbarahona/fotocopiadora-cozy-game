@@ -2,7 +2,7 @@
 // standing at its spots and running between them, and never crosses the street. The houses side:
 // roof ridges, the walls between the houses, the front walls, the sidewalk. The lots side: the
 // shop's door, the fallen mangoes, the stump, the log, the big tree, Baleadas Tita's door.
-// Tap it: "¡Miau!", and it runs off the block by the nearest end of its side and is gone for a
+// The teal house's dog barks it off his roof and walls (scare). Tap it: "¡Miau!", and it runs off the block by the nearest end of its side and is gone for a
 // while; it comes back later from either end of either side.
 // Art: art-src/cat/brown.png at half size (src/art/cat.js, npm run sprites). Frames face right;
 // facing left uses mirrored copies.
@@ -216,6 +216,13 @@ export function createCat() {
   return {
     update,
     tap,
+    // The spot it's resting at, if it's one of `ids` (the dog watches its house).
+    restingAt: (ids) => ((cat.mode === 'sit' || cat.mode === 'stand') && ids.includes(cat.at) ? NODES[cat.at] : null),
+    // Barked at: it runs to a spot somewhere else on its side (it stays on the block).
+    scare(ids) {
+      const choices = SPOTS.filter((s) => !ids.includes(s.id) && route(cat.at, s.id))
+      if (choices.length) goTo(pick(choices).id, 'run', SCARED_SPEED)
+    },
     // For the Y-sorted list: where it touches the ground, and how to draw it.
     get y() {
       return cat.y

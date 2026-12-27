@@ -192,6 +192,18 @@ export function createAudio() {
       tone({ type: 'triangle', freq: 1319, at: t, dur: 0.5, vol: 0.12, release: 0.45, bus: b })
       tone({ type: 'triangle', freq: 1760, at: t + 0.12, dur: 0.6, vol: 0.1, release: 0.55, bus: b })
     },
+    // A dog's bark: two short woofs, falling.
+    bark: (t, b) => {
+      for (const at of [0, 0.2]) {
+        tone({ freq: 380, to: 210, at: t + at, dur: 0.11, vol: 0.09, duty: 0.25, release: 0.06, bus: b })
+        hiss({ at: t + at, dur: 0.07, vol: 0.06, filter: 'bandpass', freq: 900, bus: b })
+      }
+    },
+    // A street vendor's little hand bell: tilín tilín tilín (each a high note and a lower one).
+    handbell: (t, b) => {
+      for (let i = 0; i < 3; i++)
+        for (const [k, f] of [2349, 1976].entries()) tone({ type: 'triangle', freq: f, at: t + i * 0.3 + k * 0.09, dur: 0.14, vol: 0.05, release: 0.12, bus: b })
+    },
     coin: (t, b) => {
       tone({ freq: 988, at: t, dur: 0.06, vol: 0.09, duty: 0.5, bus: b })
       tone({ freq: 1319, at: t + 0.06, dur: 0.22, vol: 0.09, duty: 0.5, release: 0.18, bus: b })

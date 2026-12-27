@@ -13,6 +13,9 @@ import * as A from './art.js'
 import { DEFAULT_SHOP_NAME } from '../shopName.js'
 import { createCat } from './cat.js'
 import { createNando } from './nando.js'
+import { createMarta } from './marta.js'
+import { createVendors } from './vendors.js'
+import { createDog } from './dog.js'
 import { createBubble } from '../entities/bubble.js'
 import { FOOD_BAG, YA_VENGO, YA_VENGO_X } from '../art/food.js'
 
@@ -56,7 +59,9 @@ const between = (a, b) => a + Math.random() * (b - a)
 // onComedor(): Baleadas Tita was tapped.
 // shopName(): the name on the copy shop's sign. carriers(): the recargas stickers on its front.
 // nando(): { tent, out }: Nando's tent is on the lots / he's out roaming (not visiting the shop).
-export function createStreet(screen, { clock, shopOpen, signOut = () => false, away = () => false, onComedor = () => {}, shopName = () => DEFAULT_SHOP_NAME, carriers = () => [], nando: nandoState = () => ({ tent: false, out: false }) }) {
+// hungry(): the clerk could use a hot dog (the hot dog man comes by). onVendor(kind): a vendor was tapped.
+// toClerk(line): resolves a line's { m, f } for the clerk. testing(): T mode (vendors come quickly).
+export function createStreet(screen, { clock, shopOpen, signOut = () => false, away = () => false, onComedor = () => {}, shopName = () => DEFAULT_SHOP_NAME, carriers = () => [], nando: nandoState = () => ({ tent: false, out: false }), marta: martaState = () => ({ home: true, tier: 'normal' }), hungry = () => false, onVendor = () => {}, toClerk = (l) => l, testing = () => false }) {
   const lightMap = createLightMap(screen)
   let scroll = 0
   let drag = null
@@ -66,7 +71,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
   // ---- Pedestrians ------------------------------------------------------------
   const people = []
   const waitingAtStop = []
-  const walkable = (x, y) => (y === ROWS.sidewalkTop || y === ROWS.sidewalkBottom) && x >= -1 && x <= COLS
+  const walkable = (x, y) => (y === ROWS.sidewalkTop || y === ROWS.sidewalkBottom) && x >= -2 && x <= COLS + 1 // a tile past the edges for the vendors' carts
   // The clerk on his way to eat can also step into Baleadas Tita's doorway.
   const world = { isBlocked: (x, y, who) => !walkable(x, y) && !(who && who === luncher && x === TITA_DOOR.x && y === TITA_DOOR.y - 1) }
   let personTimer = 1
@@ -156,8 +161,9 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     }
   }
 
-  // ---- Lunch: the clerk walks to Baleadas Tita's window and back ------------------
+  // ---- Lunch: the clerk walks to Baleadas Tita's window (or a vendor's cart) and back -----
   let luncher = null
+  let buyingFrom = null // the vendor's kind while the clerk is out at a cart
   const tita = createBubble() // doña Tita talks from her serving window
 
   // He walks up into the comedor's doorway, fading as he goes in, and stays inside (out of
@@ -171,13 +177,24 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
       onInside()
     })
   }
+  // Out to a vendor's cart on the sidewalk (he stops for him), to buy there.
+  function goToVendor(look, kind, onThere) {
+    const spot = vendors.stop(kind, SHOP_DOOR)
+    buyingFrom = kind
+    luncher = createCharacter({ look, ...SHOP_DOOR, facing: spot.x < SHOP_DOOR.x ? 'left' : 'right', world, stepTime: 0.3 })
+    people.push(luncher)
+    luncher.goTo([spot], () => {
+      vendors.face(kind)
+      onThere()
+    })
+  }
   // How visible he is: fully on the sidewalk, fading out over the step into the doorway.
   const lunchAlpha = (p) => (p === luncher ? Math.min(1, Math.max(0, (p.pixel().py - DOORWAY.y * T) / T)) : 1)
   // The comedor's door (x 42-55 on its lot) is centered on the line between two tiles: over his
   // last step toward it he eases sideways so he goes in through the middle of the door.
   const DOOR_CENTER = LOTS[4].x + 49
   const lunchShift = (p) => {
-    if (p !== luncher) return 0
+    if (p !== luncher || buyingFrom) return 0
     const near = 1 - Math.min(1, Math.abs(p.pixel().px - DOORWAY.x * T) / T)
     return Math.round((DOOR_CENTER - (DOORWAY.x * T + T / 2)) * near)
   }
@@ -186,6 +203,8 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
   // something), and back to the shop.
   function comeBack(withBag, onDoor) {
     luncher.hidden = false
+    if (buyingFrom) vendors.release(buyingFrom)
+    buyingFrom = null
     if (withBag) withCarriedBox(luncher, FOOD_BAG)
     luncher.goTo([{ ...SHOP_DOOR, face: 'up' }], () => {
       removePerson(luncher)
@@ -197,6 +216,9 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
   // ---- The cat ----------------------------------------------------------------
   const cat = createCat()
   const nando = createNando({ hours: () => clock.hours })
+  const marta = createMarta({ clock, state: martaState })
+  const dog = createDog({ hours: () => clock.hours, walkers: () => people.filter((p) => p.tile.y === ROWS.sidewalkBottom), cat })
+  const vendors = createVendors({ row: ROWS.sidewalkTop, cols: COLS, world, hours: () => clock.hours, hungry, toClerk, testing })
 
   // ---- Loop -------------------------------------------------------------------
   function update(dt) {
@@ -218,6 +240,9 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     for (const p of [...people]) p.update(dt)
     cat.update(dt)
     if (nandoState().out) nando.update(dt)
+    marta.update(dt)
+    dog.update(dt)
+    vendors.update(dt)
     tita.update(dt)
     // On the way to eat (and back), the view follows the clerk.
     if (luncher) {
@@ -237,7 +262,9 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     } else if (e.type === 'up') {
       if (drag && !drag.moved) {
         const wx = drag.x - lastCam.x, wy = drag.y - lastCam.y
-        if (!(nandoState().out && nando.tap(wx, wy)) && !cat.tap(wx, wy) && wx >= COMEDOR.x0 && wx < COMEDOR.x1 && wy >= COMEDOR.y0 && wy < COMEDOR.y1) onComedor()
+        const vendor = !luncher && vendors.tap(wx, wy)
+        if (vendor) onVendor(vendor)
+        else if (!(nandoState().out && nando.tap(wx, wy)) && !marta.tap(wx, wy) && !dog.tap(wx, wy) && !cat.tap(wx, wy) && wx >= COMEDOR.x0 && wx < COMEDOR.x1 && wy >= COMEDOR.y0 && wy < COMEDOR.y1) onComedor()
       }
       drag = null
     }
@@ -395,6 +422,9 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     if (signOut()) items.push({ y: ROWS.sidewalkTop * T + 4, draw: () => drawSprite(ctx, SIGN_OPEN, cam.x + LOTS[0].x + 41, cam.y + ROWS.sidewalkTop * T - 15) })
     items.push({ y: cat.y, draw: () => cat.draw(ctx, cam) })
     if (nandoState().out) items.push({ y: nando.y, draw: () => nando.draw(ctx, cam) })
+    items.push({ y: marta.y, draw: () => marta.draw(ctx, cam, light.lampsOn ? A.HOUSES[4].roof.night : A.HOUSES[4].roof.day) }) // her roof drawn again over her
+    items.push(...vendors.items(ctx, cam))
+    items.push({ y: dog.y, draw: () => dog.draw(ctx, cam, light.lampsOn ? A.HOUSES[1].roof.night : A.HOUSES[1].roof.day) }) // his roof drawn again over him
     items.sort((a, b) => a.y - b.y)
     for (const it of items) it.draw()
 
@@ -402,6 +432,9 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light))
     cat.drawBubble(ctx, cam, screen.width)
     if (nandoState().out) nando.drawBubble(ctx, cam, screen.width)
+    marta.drawBubble(ctx, cam, screen.width)
+    vendors.drawBubbles(ctx, cam, screen.width)
+    dog.drawBubble(ctx, cam, screen.width)
     tita.draw(ctx, cam.x + LOTS[4].x + 18, cam.y + 80, screen.width)
     for (const p of people) if (!p.hidden) p.drawBubble(ctx, cam, screen.width)
   }
@@ -417,6 +450,6 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     })
   }
 
-  return { update, draw, pointer, deliver, goEat, comeBack, titaSay: (text, s = 2.5) => tita.say(text, s), inspect: () => ({ people, vehicles, scroll, waitingAtStop, cat: cat.inspect(), luncher }) }
+  return { update, draw, pointer, deliver, goEat, goToVendor, comeBack, titaSay: (text, s = 2.5) => tita.say(text, s), vendorSay: (kind, text, s) => vendors.say(kind, text, s), inspect: () => ({ people, vehicles, scroll, waitingAtStop, cat: cat.inspect(), marta: marta.inspect(), dog: dog.inspect(), vendors: vendors.inspect(), luncher }) }
 }
 
