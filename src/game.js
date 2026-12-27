@@ -191,7 +191,9 @@ export function createGame(screen, input, options = {}) {
     isBlocked: (x, y, self) =>
       (room.isSolid(x, y) && !(self?.canUseDoor && room.isDoor(x, y)) && !(self?.seat?.x === x && self.seat.y === y)) ||
       // Whoever goes to pay by card gets past the others, so the register can't jam.
-      characters.some((c) => c !== self && !(self?.state === 'paying' && c.request) && c.occupies(x, y) && !(self?.canUseDoor && c.canUseDoor && inDoorway(x, y))),
+      // Whoever rents a console and the friend who came along step through each other: with
+      // stations side by side the friend can stand on the only way onto (or off) the seat.
+      characters.some((c) => c !== self && !(self?.state === 'paying' && c.request) && c.occupies(x, y) && !(self?.canUseDoor && c.canUseDoor && inDoorway(x, y)) && !(self?.friend === c || c.friend === self)),
   }
 
   const clerk = createClerk(SHOP.start, world)
@@ -539,7 +541,7 @@ export function createGame(screen, input, options = {}) {
   const hasPrinting = () => has('pc') && has('printer')
   // Services the shop can offer now (customers ask for those more often).
   const canDo = (type) =>
-    ({ consola: consolas.stations().length > 0, recarga: Object.keys(shop.phones).length > 0, internet: has('ciber') && has('pc') && clock.hours < LAST_INTERNET, impresion: hasPrinting(), escaneo: has('scanner') && has('pc'), encuadernado: has('binder'), empastado: has('hardcover'), ploteo: has('plotter') && has('pc') })[type] ?? false
+    ({ consola: consolas.stations().length > 0 && clock.hours < LAST_INTERNET, recarga: Object.keys(shop.phones).length > 0, internet: has('ciber') && has('pc') && clock.hours < LAST_INTERNET, impresion: hasPrinting(), escaneo: has('scanner') && has('pc'), encuadernado: has('binder'), empastado: has('hardcover'), ploteo: has('plotter') && has('pc') })[type] ?? false
 
   // Printers that can do this job (the Chinese one is B/N only).
   const printersFor = (want) => machines.working('printer').filter((e) => !want.color || MACHINES[e.type].color)
@@ -1446,8 +1448,16 @@ export function createGame(screen, input, options = {}) {
   function leaveSeat() {
     const seat = clerk.seat
     if (!seat || clerk.tile.x !== seat.x || clerk.tile.y !== seat.y) return void (clerk.seat = null)
-    const off = [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([dx, dy]) => ({ x: seat.x + dx, y: seat.y + dy })).filter((t) => !world.isBlocked(t.x, t.y, clerk) && !room.isSolid(t.x, t.y))
-    clerk.goTo(off.length ? off : [seat], () => (clerk.seat = null))
+    // Off the seat and out of the way: a tile next to a seat may be the only way onto it (the
+    // player about to sit there), so he keeps going until he's next to none (and isn't in front of
+    // the glass cases or at the door either).
+    const chairs = shop.machines.filter((e) => MACHINES[e.type].place === 'ciber').map((e) => chairOf(e))
+    const nearChair = (x, y) => chairs.some((c) => Math.abs(c.x - x) + Math.abs(c.y - y) <= 1)
+    const free = (x, y) => !room.isSolid(x, y) && !world.isBlocked(x, y, clerk)
+    const away = []
+    for (let y = 7; y < room.rows - 1; y++) for (let x = 0; x < room.cols; x++) if (free(x, y) && !nearChair(x, y)) away.push({ x, y }) // not the customers' row 6 nor the door's row
+    const off = [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([dx, dy]) => ({ x: seat.x + dx, y: seat.y + dy })).filter((t) => free(t.x, t.y))
+    clerk.goTo(away.length ? away : off.length ? off : [seat], () => (clerk.seat = null))
   }
 
   // Tapping a chip: send the clerk where that job needs him next.

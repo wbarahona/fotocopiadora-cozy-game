@@ -9,7 +9,6 @@ import { sfx } from '../audio/audio.js'
 import { fill, panel, contains, drawText, textWidth, button, buttonRect } from '../ui/draw.js'
 import { wrapText } from '../engine/text.js'
 import { drawSprite } from '../engine/sprite.js'
-import { CONSOLAS } from '../data/consolas.js'
 import { JOB_ICONS } from '../art/items.js'
 
 const MAX_DIGITS = 3
@@ -123,7 +122,7 @@ export function createConsolaAdmin(screen, { want, model, onDone, onCancel = () 
     fill(ctx, dlg.x + dx + 1, dlg.y + 1, dlg.w - 2, 13, 'B')
     drawSprite(ctx, JOB_ICONS.consola, dlg.x + dx + 4, dlg.y + 3)
     drawText(ctx, 'Console Admin 1.2', dlg.x + dx + 15, dlg.y + 2, 'w', { bold: true })
-    drawText(ctx, `Minutos de juego${model ? ` (${CONSOLAS[model].name})` : ''}:`, dlg.x + dx + 10, dlg.y + 18, 'k')
+    drawText(ctx, 'Minutos de juego:', dlg.x + dx + 10, dlg.y + 18, 'k')
     panel(ctx, box.x + dx, box.y, box.w, box.h, 'w', 'K')
     const cursor = Math.floor(time * 2) % 2 ? '_' : ''
     const shown = (typed || '') + cursor
