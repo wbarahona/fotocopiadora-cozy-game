@@ -89,7 +89,7 @@ import { PALETTE } from './art/palette.js'
 import { wallSign, SIGN_RIGHT } from './art/props.js'
 import { createFoodCard } from './ui/foodCard.js'
 import { MENU, HUNGRY_LINES, HOME_LUNCH, HOME_HUNGRY_LINES, TITA_HELLO, TITA_THANKS, TITA_BYE, CLERK_ORDER, CLERK_HAPPY } from './data/food.js'
-import { bitten, HEART, FOOD_PALETTE, LUNCH_BOX } from './art/food.js'
+import { bitten, HEART, FOOD_PALETTE, LUNCH_BOX, FOOD_BAG } from './art/food.js'
 import { drawText as drawLabel, textWidth } from './ui/draw.js'
 
 const BACKGROUND = '#1a1420'
@@ -2972,6 +2972,12 @@ export function createGame(screen, input, options = {}) {
           const { x, y } = room.objectPixel(caja, cam)
           phonesOwned.forEach((c, i) => drawSprite(ctx, SMALL_PHONES[c], x + 19 + i * 6, y - 7 + i))
         },
+      })
+    // Back from Baleadas Tita: the bag in his hands from the door to where he eats (like on the street).
+    if (lunch?.stage === 'walkIn' && !lunch.home)
+      carry(() => {
+        const { px, py } = clerk.pixel()
+        drawSprite(ctx, FOOD_BAG, cam.x + px + 3, cam.y + py + TILE - 12 - (clerk.facing === 'up' ? HOLD_LIFT : 0))
       })
     if (signTrip?.carrying)
       carry(() => {
