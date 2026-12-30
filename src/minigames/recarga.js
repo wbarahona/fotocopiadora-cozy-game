@@ -6,7 +6,7 @@
 // want: the request ({ carrier, number, amount, paquete }); phones: { carrier: { saldo } } owned.
 // onDone({ carrier, number, amount, paquete }) once it's sent.
 import { sfx } from '../audio/audio.js'
-import { fill, panel, contains, drawText, textWidth } from '../ui/draw.js'
+import { fill, panel, contains, drawText, textWidth, button, buttonRect, BUTTON_H } from '../ui/draw.js'
 import { drawSprite, drawSpriteScaled } from '../engine/sprite.js'
 import { wrapText } from '../engine/text.js'
 import { CARRIERS, PAQUETES, showNumber } from '../data/recargas.js'
@@ -51,6 +51,13 @@ export function createRecargaGame(screen, { want, phones, register = 'usted', on
   const pad = { x: keys[0].x, y: keys[0].y, w: keys[2].x + keys[2].w - keys[0].x, h: keys[11].y + keys[11].h - keys[0].y }
   // Picking a phone (with both): two big phones side by side.
   const pickRects = owned.map((c, i) => ({ carrier: c, x: Math.floor(W / 2) - 70 + i * 76, y: top + 70, w: 64, h: 104 }))
+  // With both phones, "< Volver" under the phone goes back to the picker (easy to grab the wrong one).
+  const backRect = (() => {
+    const r = buttonRect('< Volver', 0, 0)
+    const below = screen.height - (py + PH)
+    return { ...r, x: Math.floor((W - r.w) / 2), y: py + PH + Math.max(1, Math.min(8, below - BUTTON_H - 2)) }
+  })()
+  const canGoBack = () => owned.length > 1 && ['dial', 'menu', 'amount', 'paquete', 'confirm', 'error'].includes(step)
 
   let carrier = owned.length === 1 ? owned[0] : null
   let step = carrier ? 'dial' : 'pick' // pick → dial → menu → amount | paquete → confirm → sending → done; error
@@ -132,6 +139,12 @@ export function createRecargaGame(screen, { want, phones, register = 'usted', on
       return reset()
     }
     if (step === 'sending' || step === 'done') return
+    if (canGoBack() && contains(backRect, e.x, e.y)) {
+      reset()
+      carrier = null
+      step = 'pick'
+      return
+    }
     const k = [...keys, send, end].find((r) => contains(r, e.x, e.y))
     if (k) press(k.key)
   }
@@ -257,17 +270,19 @@ export function createRecargaGame(screen, { want, phones, register = 'usted', on
     }
     const logo = LOGOS[carrier]
     drawSprite(ctx, logo, px + PW - logo[0].length, py + 8) // whose phone this is, beside its top
+    if (canGoBack()) button(ctx, backRect, 'B')
   }
 
   // What to touch now (see guide.js): the phones, the keypad, Send or End. Never which digits.
   function guide() {
     if (step === 'pick') return { touch: pickRects }
-    if (step === 'error') return { touch: [end] }
+    // A number of the other carrier: maybe the wrong phone, so Volver too (never says which one).
+    if (step === 'error') return { touch: canGoBack() && error.startsWith('Número no es') ? [end, backRect] : [end] }
     if (step === 'confirm') return { touch: [send] }
     if (step === 'sending' || step === 'done' || step === 'finished') return { busy: true }
     const done = step === 'dial' ? /^\*123#\d{8}#$/.test(typed) : typed.length > 0
     return { touch: done ? [send] : [pad] }
   }
 
-  return { pointer, update, draw, guide, inspect: () => ({ step, carrier, typed, number, amount, paquete, error, keys, send, end, pickRects }) }
+  return { pointer, update, draw, guide, inspect: () => ({ step, carrier, typed, number, amount, paquete, error, keys, send, end, pickRects, backRect }) }
 }
