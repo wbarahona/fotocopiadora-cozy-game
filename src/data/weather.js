@@ -31,6 +31,8 @@ export const SPELLS = {
   tormenta: { start: [13, 17.5], hours: [0.75, 2] },
 }
 export const RAMP = 0.25 // game hours for rain (and its clouds) to come in or clear up
+// "Se fue la luz": some storms cut the power once, for a while, during the storm (game hours).
+export const CUT = { chance: 0.4, hours: [1 / 3, 2 / 3] }
 
 const weighted = (odds, rand) => {
   const total = Object.values(odds).reduce((a, b) => a + b, 0)
@@ -40,23 +42,30 @@ const weighted = (odds, rand) => {
 }
 const between = (rand, [a, b]) => a + rand() * (b - a)
 
-// A day's weather: { month, sky, spell: { kind, from, to } | null }.
+// A day's weather: { month, sky, spell: { kind, from, to } | null, cut: { from, to } | null }.
 export function rollDay(month, rand = Math.random) {
   const m = MONTHS[month]
   const sky = weighted(m.sky, rand)
-  let spell = null
+  let spell = null, cut = null
   if (rand() < m.rain) {
     const kind = weighted(m.kinds, rand)
     const from = between(rand, SPELLS[kind].start)
     spell = { kind, from, to: Math.min(20.5, from + between(rand, SPELLS[kind].hours)) }
+    if (kind === 'tormenta' && rand() < CUT.chance) {
+      const at = spell.from + RAMP + rand() * Math.max(0, spell.to - spell.from - 2 * RAMP)
+      cut = { from: at, to: at + between(rand, CUT.hours) }
+    }
   }
-  return { month, sky, spell }
+  return { month, sky, spell, cut }
 }
 
-// A forced day (dev ?weather=, the W key): that sky, or that rain all day.
-export function forcedDay(month, kind) {
-  if (RAINS.includes(kind)) return { month, sky: 'nublado', spell: { kind, from: 0, to: 24 } }
-  return { month, sky: kind, spell: null }
+// A forced day (dev ?weather=, the W key): that sky, or that rain all day. 'apagon': a storm
+// with the power going out a moment after `hours` (to try the cut).
+export const FORCED = [...KINDS, 'apagon']
+export function forcedDay(month, kind, hours = 8) {
+  if (kind === 'apagon') return { month, sky: 'nublado', spell: { kind: 'tormenta', from: 0, to: 24 }, cut: { from: hours + 0.05, to: hours + 0.05 + CUT.hours[0] } }
+  if (RAINS.includes(kind)) return { month, sky: 'nublado', spell: { kind, from: 0, to: 24 }, cut: null }
+  return { month, sky: kind, spell: null, cut: null }
 }
 
 // The temperature at an hour: coolest at opening, hottest around 3 p. m.; hotter on a caluroso
@@ -70,3 +79,16 @@ export function temperature(day, hours, rain = 0) {
   t -= rain * (day.spell?.kind === 'llovizna' ? 2 : 4)
   return Math.round(t)
 }
+
+// ---- Lines (Honduran Spanish; neutral: no usted or vos, no gender) ----
+// A customer's remark after greeting, now and then: in the rain, on a scorching afternoon.
+export const RAIN_REMARKS = ['¡Qué aguacero, vaya!', 'Uf, me agarró la lluvia.', 'Está lloviendo bien feo.', 'Vengo hecho sopa... digo, mojadito.', 'Ese aguacero no para.']
+export const DRIZZLE_REMARKS = ['Está chispeando.', 'Esa llovizna moja más de lo que parece.', 'Uy, vengo mojadito sin darme cuenta.']
+export const HEAT_REMARKS = ['¡Uf, qué calor hace!', 'Afuera está que arde.', 'Qué sol más fuerte, vaya.', '¡Este calor está bárbaro!']
+// The clerk on a scorching afternoon (less often with a fan).
+export const HEAT_LINES = ['¡Qué calor!', 'Me estoy derritiendo...', 'Este calor no se aguanta.', 'Un fresco de algo me caería bien.']
+// "Se fue la luz".
+export const POWER_OUT_LINES = ['¡Ay no, se fue la luz!', '¡Se fue la luz! Ni modo...', '¡Otra vez se fue la luz!']
+export const POWER_OUT_CUSTOMER = ['¡Ay, se fue la luz!', 'Ni modo, a esperar que vuelva.', 'Siempre que llueve así...', 'Bueno, aquí espero.']
+export const POWER_BACK_LINES = ['¡Volvió la luz!', '¡Ya hay luz! A trabajar.', '¡Por fin volvió la luz!']
+export const NO_POWER = 'No hay luz...'

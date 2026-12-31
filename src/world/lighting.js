@@ -33,7 +33,7 @@ const WARM_AIR = [255, 212, 158]
 const FLASH = [232, 238, 255]
 const lum = (c) => (c[0] + c[1] + c[2]) / 3
 
-function applyWeather(out, { overcast: o = 0, rain = 0, heat = 0, flash = 0, storm = false }) {
+function applyWeather(out, { overcast: o = 0, rain = 0, heat = 0, flash = 0, storm = false, powerOut = false }) {
   if (o > 0) {
     // Clouds: greyer and dimmer (more in a storm); the sun fades; the sky turns grey, keeping its brightness.
     const l = lum(out.ambient)
@@ -45,10 +45,18 @@ function applyWeather(out, { overcast: o = 0, rain = 0, heat = 0, flash = 0, sto
     if (o >= 0.8) out.tubesOn = true
   }
   if (heat > 0) {
-    out.ambient = mix(out.ambient, WARM_AIR, heat * 0.16)
-    out.sun = mix(out.sun, [255, 196, 120], heat * 0.45)
-    out.sunPower += 0.12 * heat
-    out.skyBottom = mix(out.skyBottom, [255, 214, 150], heat * 0.35)
+    // A heatwave: warm, golden air; a hazy, pale sky; a stronger, orange sun.
+    out.ambient = mix(out.ambient, WARM_AIR, heat * 0.3)
+    out.sun = mix(out.sun, [255, 186, 104], heat * 0.55)
+    out.sunPower += 0.15 * heat
+    out.skyTop = mix(out.skyTop, [196, 196, 210], heat * 0.3)
+    out.skyBottom = mix(out.skyBottom, [255, 204, 136], heat * 0.5)
+    out.trees = mix(out.trees, [150, 150, 70], heat * 0.2)
+  }
+  // No power: the shop's tubes and the street's lamps, windows and signs stay dark.
+  if (powerOut) {
+    out.tubesOn = false
+    out.blackout = true
   }
   if (flash > 0) {
     out.ambient = mix(out.ambient, FLASH, flash * 0.75)

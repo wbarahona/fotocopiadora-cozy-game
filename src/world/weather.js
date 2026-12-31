@@ -1,7 +1,7 @@
 // Today's weather (data/weather.js), following the clock: how cloudy, how much rain, how hot,
 // lightning and thunder in a tormenta. Rolled each morning from the month's odds; saved with the
 // day. Everything reads now() (lighting, rain, the HUD, the street).
-import { rollDay, forcedDay, temperature, RAMP, KINDS } from '../data/weather.js'
+import { rollDay, forcedDay, temperature, RAMP, FORCED } from '../data/weather.js'
 import { monthOf } from '../data/story/calendar.js'
 import { sfx } from '../audio/audio.js'
 
@@ -19,8 +19,13 @@ const between = (a, b) => a + Math.random() * (b - a)
 // storyDay(): the story's day (its month). saved: the saved day's weather. forced: a kind (dev).
 export function createWeather({ clock, storyDay, saved = null, forced = null }) {
   let rolled = saved?.storyDay === storyDay() ? saved : { ...rollDay(monthOf(storyDay())), storyDay: storyDay() }
-  let force = KINDS.includes(forced) ? forced : null
-  const day = () => (force ? forcedDay(rolled.month, force) : rolled)
+  let force = null, forcedAt = clock.hours
+  const setForce = (kind) => {
+    force = FORCED.includes(kind) ? kind : null
+    forcedAt = clock.hours
+  }
+  setForce(forced)
+  const day = () => (force ? forcedDay(rolled.month, force, forcedAt) : rolled)
 
   let flash = 0 // 0..1, the lightning's light
   let boltIn = between(3, 8) // seconds to the next lightning
@@ -42,17 +47,20 @@ export function createWeather({ clock, storyDay, saved = null, forced = null }) 
       clouds = clamp01((hours - (s.from - CLOUDS_EARLY)) / CLOUDS_EARLY) * clamp01((s.to + CLOUDS_EARLY - hours) / CLOUDS_EARLY)
     }
     const overcast = Math.max(OVERCAST[d.sky] ?? 0, clouds * (s ? OVERCAST[s.kind] : 0))
-    // Very hot afternoons: from 1 p. m., strongest 3 to 5:30, gone by sunset; clouds cool it.
-    const heat = d.sky === 'caluroso' ? clamp01((hours - 13) / 2) * clamp01((18 - hours) / 0.75) * (1 - overcast) : 0
-    return { rain, overcast, heat, wet }
+    // A caluroso day: warm from the morning, scorching from 2 to 5:30, gone by nightfall; clouds cool it.
+    const heat = d.sky === 'caluroso' ? (0.4 + 0.6 * clamp01((hours - 11) / 3)) * clamp01((18.75 - hours) / 1) * (1 - overcast) : 0
+    // Heat shimmer over the asphalt on a caluroso day: from 10 a. m. to 6 p. m. (fading in and out).
+    const shimmer = d.sky === 'caluroso' ? clamp01((hours - 10) / 0.5) * clamp01((18 - hours) / 0.5) * (1 - overcast) : 0
+    return { rain, overcast, heat, wet, shimmer }
   }
 
   function now() {
     const d = day()
-    const { rain, overcast, heat, wet } = levels(clock.hours)
+    const { rain, overcast, heat, wet, shimmer } = levels(clock.hours)
     const raining = rain > 0.15 ? d.spell.kind : null
     const kind = raining ?? (overcast > 0.45 ? 'nublado' : d.sky)
-    return { kind, raining, rain, overcast, heat, wet, flash, time, storm: raining === 'tormenta' }
+    const cut = d.cut && clock.hours >= d.cut.from && clock.hours < d.cut.to
+    return { kind, raining, rain, overcast, heat, wet, shimmer, flash, time, storm: raining === 'tormenta', powerOut: !!cut }
   }
 
   function update(dt) {
@@ -91,12 +99,18 @@ export function createWeather({ clock, storyDay, saved = null, forced = null }) 
       rolled = { ...rollDay(monthOf(storyDay())), storyDay: storyDay() }
       boltIn = between(3, 8)
     },
+    // The power's out right now (a storm's cut).
+    powerOut: () => {
+      const c = day().cut
+      return !!c && clock.hours >= c.from && clock.hours < c.to
+    },
     // Dev: force a kind for the whole day (null: back to the rolled one). Returns what's on.
     cycle() {
-      const i = force ? KINDS.indexOf(force) : -1
-      force = i + 1 < KINDS.length ? KINDS[i + 1] : null
+      const i = force ? FORCED.indexOf(force) : -1
+      setForce(i + 1 < FORCED.length ? FORCED[i + 1] : null)
       return force
     },
+    day,
     snapshot: () => ({ ...rolled }),
     inspect: () => ({ day: day(), ...now(), temp: temperature(day(), clock.hours, levels(clock.hours).rain), force }),
   }

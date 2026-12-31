@@ -11,6 +11,28 @@ const SPLASH = 'rgba(214,226,244,0.7)'
 const PUDDLE = '#4f607c'
 const RIPPLE = 'rgba(200,214,236,0.6)'
 
+// Heat shimmer: each pixel row of a band { x, y, w, h } slides sideways by a pixel or two, in
+// waves that drift upward (hot air over asphalt). strength 0..1; time: the weather's time.
+let shimmerCopy = null
+export function drawShimmer(ctx, band, strength, time) {
+  if (strength <= 0.05) return
+  const w = Math.round(band.w), h = Math.round(band.h), y0 = Math.round(band.y)
+  if (w <= 0 || h <= 0) return
+  shimmerCopy ??= document.createElement('canvas')
+  if (shimmerCopy.width !== w || shimmerCopy.height !== h) {
+    shimmerCopy.width = w
+    shimmerCopy.height = h
+  }
+  const copy = shimmerCopy.getContext('2d')
+  copy.clearRect(0, 0, w, h)
+  copy.drawImage(ctx.canvas, band.x, y0, w, h, 0, 0, w, h)
+  const amp = 1.1 * strength // most rows wobble by a pixel now and then; at the peak a few by two
+  for (let r = 0; r < h; r++) {
+    const dx = Math.round(Math.sin(r * 0.9 + time * 4) * amp * 0.7 + Math.sin(r * 0.31 + time * 2) * amp * 0.5)
+    if (dx) ctx.drawImage(shimmerCopy, 0, r, w, 1, band.x + dx, y0 + r, w, 1)
+  }
+}
+
 const hash = (n) => {
   const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453
   return s - Math.floor(s)

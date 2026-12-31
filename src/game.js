@@ -37,9 +37,11 @@ import { BAR_H } from './ui/hud.js'
 import { createClock, formatTime, LAST_CUSTOMER, SHIFT_START } from './world/clock.js'
 import { sampleLighting, createLightMap, lightCone, rgb } from './world/lighting.js'
 import { createWeather } from './world/weather.js'
+import { RAIN_REMARKS, DRIZZLE_REMARKS, HEAT_REMARKS, HEAT_LINES, POWER_OUT_LINES, POWER_OUT_CUSTOMER, POWER_BACK_LINES, NO_POWER } from './data/weather.js'
+import { setPowerOff } from './art/decor.js'
 import { drawRain } from './world/rain.js'
 import { TUBE, WINDOW_GLASS } from './art/props.js'
-import { MOP_HELD, DIRT, DROP_BUBBLE, WATERING_CAN, CUP, SPARKLE, SIGN_FOLDED, SIGN_SPOT, SIGN_BUBBLE, SIGN_CARRIED } from './art/chores.js'
+import { MOP_HELD, DIRT, MUD, DROP_BUBBLE, WATERING_CAN, CUP, SPARKLE, SIGN_FOLDED, SIGN_SPOT, SIGN_BUBBLE, SIGN_CARRIED } from './art/chores.js'
 import { createHelpCard } from './ui/helpCard.js'
 import { createCopierGame } from './minigames/copier.js'
 import { copyJobPrice, SUPPLIERS, ITEM } from './data/catalog.js'
@@ -204,6 +206,25 @@ export function createGame(screen, input, options = {}) {
   const clock = createClock(saved ? { ...options.clock, startHour: saved.hours, startDay: saved.day } : options.clock)
   // Today's weather (world/weather.js), rolled each morning from the month's odds.
   const weather = createWeather({ clock, storyDay: () => story.day, saved: saved?.weather, forced: options.clock?.weather })
+  // What the weather does in the shop (phase B):
+  const RAIN_GAP = { lluvia: 1.4, tormenta: 1.8 } // fewer customers in real rain
+  const RUSH = { count: 3, gap: 0.4 } // after the rain: the next few come quickly (they waited it out)
+  const HEAT_PATIENCE = 1.25 // a scorching afternoon with no fan: customers lose patience faster
+  const POWER_SLOW = 3 // a power cut: the clock runs this many times slower
+  const MUD_CHANCE = { llovizna: 0.4, lluvia: 0.9, tormenta: 0.9, wet: 0.6 } // a customer brings mud in
+  let rushLeft = 0
+  let wasPouring = false
+  let powerWasOut = false
+  let fanTime = 0 // the ceiling fan turns only with power
+  let heatTalkIn = 40
+  const pouringNow = (w = weather.now()) => w.raining === 'lluvia' || w.raining === 'tormenta'
+  const scorching = (w = weather.now()) => w.heat > 0.6
+  const hasFan = () => shop.machines.some((m) => m.type === 'ventilador')
+  // Machines that need power: all but decorations, the mueble and the hand binders (a lever).
+  const needsPower = (entry) => {
+    const m = MACHINES[entry.type]
+    return !(m.kind === 'deco' || m.kind === 'counter' || (m.kind === 'binder' && !m.auto))
+  }
   const hud = createHud(screen, shop, clock, weather)
   const closedCard = createClosedCard(screen)
   const lightMap = createLightMap(screen)
@@ -307,6 +328,12 @@ export function createGame(screen, input, options = {}) {
     const theme = event?.theme && Math.random() < THEME_CHANCE ? event.theme : null
     const customer = createCustomer({ ...SHOP.entrance, world, room, counters, canDo, speak: speech.say, student, theme, story: storyPreset, onReach: onInteract, onGiveUp, onGone: removeCustomer })
     characters.push(customer)
+    // The weather: a remark after the greeting now and then, and mud on their shoes on wet days.
+    const w = weather.now()
+    const remarks = pouringNow(w) ? RAIN_REMARKS : w.raining === 'llovizna' ? DRIZZLE_REMARKS : scorching(w) ? HEAT_REMARKS : null
+    if (remarks && !chapter && Math.random() < 0.35) speech.say(customer, randomLine(remarks), 2.2, { optional: true })
+    const mud = MUD_CHANCE[w.raining] ?? (w.wet > 0.3 ? MUD_CHANCE.wet : 0)
+    if (Math.random() < mud) customer.mud = 1 + Math.floor(Math.random() * 3) // footprints left on the way in
     crumb(`entra ${customer.name}${student ? ' (estudiante)' : ''}${chapter ? ` capítulo ${chapter.id}` : ''}: ${customer.request.type}${customer.request.item ? ' ' + customer.request.item : ''} x${customer.request.qty ?? 1}`)
     // Two kids renting a console together: the friend comes in right behind.
     if (customer.request.pair) later(1.2, () => characters.push(createFriend(customer, { world, entrance: SHOP.entrance, leaderGone: () => !characters.includes(customer), onGone: (f) => characters.splice(characters.indexOf(f), 1) })))
@@ -1320,6 +1347,8 @@ export function createGame(screen, input, options = {}) {
     const entry = machines.entryOf(object)
     if (!entry) return
     if (entry.status === 'broken') return askRepair(entry)
+    // A power cut: only finished work can be picked up.
+    if (weather.powerOut() && needsPower(entry) && !(entry.status === 'ready' || entry.done?.length)) return clerk.say(NO_POWER, 1.8)
     if (jobStep(entry)) return
     if (feedIfLow(entry)) return
     offerMaintenance(entry)
@@ -1902,7 +1931,7 @@ export function createGame(screen, input, options = {}) {
   const MOP_TIME = 1.4
   const WATER_TIME = 1.6
   const DRINK_TIME = 1.6
-  const DIRT_CHANCE = 0.55 // a customer leaving dirties a tile
+  const DIRT_CHANCE = 0.4 // a customer leaving dirties a tile (lower since rainy days bring mud)
   const DIRTY_COMPLAIN = 6 // dirty tiles before the clerk complains
   let mopHeld = null // the mop (decoration entry) the clerk is carrying
   let chore = null // { kind: 'mop' | 'water' | 'drink', x, y, t, total, entry }
@@ -1968,7 +1997,8 @@ export function createGame(screen, input, options = {}) {
   // the lunch rush, then maybe thirst again and a snack before closing.
   function scheduleNeeds() {
     thirstAt = [10 + Math.random() * 1.5]
-    if (Math.random() < 0.6) thirstAt.push(15.5 + Math.random())
+    if (Math.random() < 0.6 || weather.day().sky === 'caluroso') thirstAt.push(15.5 + Math.random())
+    if (weather.day().sky === 'caluroso') thirstAt.push(17.25 + Math.random() * 0.5) // a hot day: once more
     hungerAt = [13.5 + Math.random()] // once a day: after eating he's fine till closing
     thirstAt = thirstAt.filter((h) => h > clock.hours)
     hungerAt = hungerAt.filter((h) => h > clock.hours)
@@ -1989,6 +2019,22 @@ export function createGame(screen, input, options = {}) {
       for (let x = 1; x <= 10; x++) if (!room.isSolid(x, y) && !room.objectAt(x, y) && !(y === 12 && x >= 4 && x <= 6)) free.push(`${x},${y}`)
     const key = free[Math.floor(Math.random() * free.length)]
     if (key) shop.dirt[key] = Math.min(3, (shop.dirt[key] ?? 0) + 1)
+  }
+
+  // Muddy shoes: a footprint on the tiles a customer steps on coming in (not the doorway or the
+  // mat), until their mud runs out. Drawn as footprints; mopped like any dirt.
+  function trackMud() {
+    for (const c of customers()) {
+      if (!c.mud) continue
+      const { x, y } = c.tile
+      const key = `${x},${y}`
+      if (key === c.lastMudTile) continue
+      c.lastMudTile = key
+      if (y < 6 || y > 11 || room.isSolid(x, y) || room.objectAt(x, y) || Math.random() > 0.7) continue
+      shop.dirt[key] = Math.min(3, (shop.dirt[key] ?? 0) + 1)
+      shop.mud[key] = (x + y) % 2
+      c.mud--
+    }
   }
 
   function returnMop() {
@@ -2016,6 +2062,7 @@ export function createGame(screen, input, options = {}) {
     chore = null
     if (c.kind === 'mop') {
       delete shop.dirt[`${c.x},${c.y}`]
+      delete shop.mud[`${c.x},${c.y}`]
       sparkle(c.x * TILE + 8, c.y * TILE + 6)
     } else if (c.kind === 'water') {
       c.entry.days = 0
@@ -2302,9 +2349,10 @@ export function createGame(screen, input, options = {}) {
 
   // Dirt under everything, on the floor.
   function drawDirt(ctx, cam) {
+    for (const key of Object.keys(shop.mud)) if (!shop.dirt[key]) delete shop.mud[key] // mopped or swept away
     for (const [key, level] of Object.entries(shop.dirt)) {
       const [x, y] = key.split(',').map(Number)
-      drawSprite(ctx, DIRT[(x * 7 + y * 3) % 3][level - 1], cam.x + x * TILE, cam.y + y * TILE)
+      drawSprite(ctx, key in shop.mud ? MUD[shop.mud[key]] : DIRT[(x * 7 + y * 3) % 3][level - 1], cam.x + x * TILE, cam.y + y * TILE)
     }
   }
 
@@ -2380,7 +2428,7 @@ export function createGame(screen, input, options = {}) {
   // ---- Test mode (dev only, press T): see dev/testMode.js ---------------------------
   // T freezes the shop and T again goes on exactly where it was.
   function enterTest() {
-    const real = { minigame, dirt: { ...shop.dirt }, signOut: shop.signOut, thirsty, hungry, days: new Map([...shop.machines, ...shop.bodega].map((m) => [m, m.days])) }
+    const real = { minigame, dirt: { ...shop.dirt }, mud: { ...shop.mud }, signOut: shop.signOut, thirsty, hungry, days: new Map([...shop.machines, ...shop.bodega].map((m) => [m, m.days])) }
     const stopClerk = () => {
       returnMop()
       chore = null
@@ -2408,6 +2456,7 @@ export function createGame(screen, input, options = {}) {
       }
       minigame = real.minigame
       shop.dirt = real.dirt
+      shop.mud = real.mud
       for (const m of shop.machines) machines.sweepUnder(m) // what was placed during the test
       shop.signOut = real.signOut
       placeSignObject()
@@ -2761,6 +2810,43 @@ export function createGame(screen, input, options = {}) {
     watch('modo prueba', test?.on ? 'sí' : '')
   }
 
+  // The weather in the shop: the power going and coming back, the rush after the rain, the heat.
+  function updateWeatherEffects(dt) {
+    const w = weather.now()
+    if (!w.powerOut) fanTime += dt
+    if (w.powerOut !== powerWasOut) {
+      powerWasOut = w.powerOut
+      setPowerOff(w.powerOut)
+      sfx(w.powerOut ? 'boom' : 'ready')
+      hud.toast(w.powerOut ? '¡Se fue la luz!' : '¡Volvió la luz!')
+      if (view === 'shop') {
+        clerk.say(randomLine(w.powerOut ? POWER_OUT_LINES : POWER_BACK_LINES), 2.5)
+        const waiting = customers().filter((c) => c.state === 'waiting')
+        if (w.powerOut && waiting.length) later(2.8, () => waiting[0].state === 'waiting' && speech.say(waiting[0], randomLine(POWER_OUT_CUSTOMER), 2.4, { optional: true }))
+      }
+    }
+    // The rain stops: people who waited it out come quickly.
+    const pouring = pouringNow(w)
+    if (wasPouring && !pouring) {
+      rushLeft = RUSH.count
+      customerTimer = Math.min(customerTimer, 2 + Math.random() * 3)
+    }
+    wasPouring = pouring
+    // A scorching afternoon: the clerk complains now and then (half as often with a fan).
+    if (view === 'shop' && scorching(w) && !clock.over && (heatTalkIn -= dt) <= 0 && !clerk.busy && !clerk.talking) {
+      heatTalkIn = (60 + Math.random() * 60) * (hasFan() ? 2 : 1)
+      clerk.say(randomLine(HEAT_LINES), 2.2)
+    }
+  }
+  // The gap to the next customer, by the weather: longer in real rain, shorter in the rush after.
+  function weatherGap() {
+    if (rushLeft > 0) {
+      rushLeft--
+      return RUSH.gap
+    }
+    return RAIN_GAP[weather.now().raining] ?? 1
+  }
+
   function update(dt) {
     time += dt
     watchState()
@@ -2782,6 +2868,7 @@ export function createGame(screen, input, options = {}) {
     // Eating: the whole shop waits (the clock too).
     if (lunch && view === 'shop') return updateLunch(dt)
     weather.update(dt)
+    updateWeatherEffects(dt)
     if (test?.on) return updateTest(dt)
     updateDelivery(dt)
     updateRepair(dt)
@@ -2790,7 +2877,8 @@ export function createGame(screen, input, options = {}) {
       return
     }
 
-    clock.update(dt)
+    const powerOut = weather.powerOut()
+    clock.update(powerOut ? dt / POWER_SLOW : dt) // a power cut feels long
     clerk.speed = sugarRush() ? SWEET_SPEED : 1
     updateMail()
     // Closing with the cartero still waiting: the clerk remembers him (once).
@@ -2802,9 +2890,9 @@ export function createGame(screen, input, options = {}) {
     // waiting to be attended (the others are being served).
     const doorFree = !characters.some((c) => c.occupies(SHOP.entrance.x, SHOP.entrance.y))
     const unattended = customers().filter((c) => c.state === 'entering' || (c.state === 'waiting' && !c.patiencePaused)).length
-    if ((customerTimer -= dt) <= 0 && doorFree && customers().length < maxCustomers(clock.hours) && unattended < MAX_WAITING && clock.hours < LAST_CUSTOMER) {
+    if ((customerTimer -= dt) <= 0 && doorFree && !powerOut && customers().length < maxCustomers(clock.hours) && unattended < MAX_WAITING && clock.hours < LAST_CUSTOMER) {
       spawnCustomer(story.due(clock.hours)) // a regular from the story, when one is due
-      customerTimer = nextGap(clock.hours) * (shop.signOut ? SIGN_GAP : 1) * karmaGap() * (storyEvent()?.quiet ?? 1) // the next one: less of a wait with the sign out and a good fame, more on a quiet holiday
+      customerTimer = nextGap(clock.hours) * (shop.signOut ? SIGN_GAP : 1) * karmaGap() * (storyEvent()?.quiet ?? 1) * weatherGap() // the next one: less of a wait with the sign out and a good fame, more on a quiet holiday or in the rain
     }
     // Closing time: once the last customer is gone, show the day's summary.
     if (clock.over && !closedCard.visible && !transaction && !jobs.length && characters.length === 1) {
@@ -2822,11 +2910,17 @@ export function createGame(screen, input, options = {}) {
     }
     runTimers(timers, dt)
 
-    updateMachines(dt)
-    ciber.update(dt)
-    consolas.update(dt)
-    const rate = ciber.noisy() ? NOISE_PATIENCE : 1
+    // A power cut: machines stop where they are and the ciber's and consoles' time waits.
+    if (!powerOut) {
+      updateMachines(dt)
+      ciber.update(dt)
+      consolas.update(dt)
+    }
+    // Patience: noise wears them out, so does a scorching afternoon with no fan; in a power cut
+    // they wait it out.
+    const rate = powerOut ? 0 : (ciber.noisy() ? NOISE_PATIENCE : 1) * (scorching() && !hasFan() ? HEAT_PATIENCE : 1)
     for (const c of customers()) c.patienceRate = rate
+    trackMud()
     // Paying by card and something cut them off: they try the register again.
     const payer = cardPayment?.customer
     if (payer && !payer.busy && cardPayment.walking && !atRegister(payer, 'down')) walkToRegister(payer)
@@ -2897,7 +2991,10 @@ export function createGame(screen, input, options = {}) {
       const facing = compuFacing(e)
       const glass = TV_GLASS[facing]
       const r = { x: x + glass.x, y: y + glass.y, w: glass.w, h: glass.h }
-      if (s?.state === 'playing') {
+      if (weather.powerOut()) {
+        ctx.fillStyle = PALETTE.N // no power: the TV is off
+        ctx.fillRect(r.x, r.y, r.w, r.h)
+      } else if (s?.state === 'playing') {
         if (facing === 'up') drawGame(ctx, r, s.game, time)
         else {
           ctx.fillStyle = PALETTE[Math.floor(time * 4) % 2 ? 'x' : 'c']
@@ -2930,7 +3027,7 @@ export function createGame(screen, input, options = {}) {
       const s = ciber.of(e)
       const on = s?.state === 'active'
       const owes = s?.state === 'toPay'
-      ctx.fillStyle = PALETTE[on ? GLOW[s.activity] : owes ? (Math.floor(time * 3) % 2 ? 'r' : 'R') : asking ? (Math.floor(time * 3) % 2 ? 'y' : 'Y') : 'B']
+      ctx.fillStyle = PALETTE[weather.powerOut() ? 'N' : on ? GLOW[s.activity] : owes ? (Math.floor(time * 3) % 2 ? 'r' : 'R') : asking ? (Math.floor(time * 3) % 2 ? 'y' : 'Y') : 'B']
       const facing = compuFacing(e)
       const glass = SCREEN[facing]
       ctx.fillRect(x + glass.x, y + glass.y, glass.w, glass.h)
@@ -3045,7 +3142,7 @@ export function createGame(screen, input, options = {}) {
     for (const d of drawables) d.draw()
 
     for (const o of SHOP.lights.outside) drawRain(ctx, { x: cam.x + o.x, y: cam.y + o.y, w: o.w, h: o.h }, wx, 4) // outside the door and the front windows (over their bars)
-    room.drawCeiling(ctx, cam, time)
+    room.drawCeiling(ctx, cam, fanTime)
     // Ceiling tubes are see-through, like the fan.
     ctx.globalAlpha = TUBE_ALPHA
     for (const t of SHOP.lights.tubes) drawSprite(ctx, light.tubesOn ? TUBE.on : TUBE.off, cam.x + t.x - 11, cam.y + t.y - 2)
@@ -3118,6 +3215,7 @@ export function createGame(screen, input, options = {}) {
       bodega: shop.bodega.map((b) => ({ ...b })),
       delivery: shop.delivery && { supplier: shop.delivery.supplier.id, suppliers: (shop.delivery.suppliers ?? [shop.delivery.supplier]).map((s) => s.id), items: shop.delivery.items, hoursLeft: Math.max(0, shop.delivery.hoursLeft), arrived: ['inShop', 'dropped'].includes(shop.delivery.state) },
       dirt: { ...shop.dirt },
+      mud: { ...shop.mud },
       signOut: nextMorning ? false : shop.signOut,
       phones: Object.fromEntries(Object.entries(shop.phones).map(([c, p]) => [c, { ...p }])),
       hungry: nextMorning ? false : hungry,
@@ -3222,6 +3320,7 @@ export function createGame(screen, input, options = {}) {
       // He mops the whole shop.
       later(3.5, () => {
         shop.dirt = {}
+        shop.mud = {}
         sfx('ready')
         hud.toast('Brayan dejó la tienda rechinando de limpia.')
       })
@@ -3419,6 +3518,7 @@ function applySave(shop, data) {
   if (data.stats) shop.stats = JSON.parse(JSON.stringify(data.stats))
   shop.history = [...(data.history ?? [])]
   shop.dirt = { ...(data.dirt ?? {}) }
+  shop.mud = { ...(data.mud ?? {}) }
   shop.signOut = Boolean(data.signOut)
   // Saves from before decorations: give them the shop's day-one decorations (the plant keeps its days).
   if (!data.decor) {

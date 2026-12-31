@@ -60,6 +60,28 @@ export const DIRT = [0, 1, 2].map((v) => [
   }),
 ])
 
+// Muddy footprints (rainy days): a left and a right shoe walking in, with a few splashes.
+// Two variants so a trail doesn't look stamped.
+const shoe = (g, x, y) => {
+  g.rect(x + 1, y, 2, 1, 'O')
+  g.rect(x, y + 1, 4, 2, 'O')
+  g.rect(x + 1, y + 3, 2, 1, 'O')
+  g.px(x + 1, y + 1, 'D') // wet sheen
+  g.rect(x + 1, y + 5, 2, 2, 'O') // heel
+}
+export const MUD = [
+  paint(16, 16, (g) => {
+    shoe(g, 3, 1)
+    shoe(g, 9, 8)
+    for (const [x, y] of [[8, 3], [2, 11], [13, 4], [6, 14]]) g.px(x, y, 'D')
+  }),
+  paint(16, 16, (g) => {
+    shoe(g, 9, 0)
+    shoe(g, 3, 7)
+    for (const [x, y] of [[2, 3], [12, 12], [7, 5], [14, 9]]) g.px(x, y, 'D')
+  }),
+]
+
 // Attention bubble with a water drop (thirsty clerk, plant that needs water).
 export const DROP_BUBBLE = paint(11, 12, (g) => {
   g.box(0, 0, 11, 10, 'w')

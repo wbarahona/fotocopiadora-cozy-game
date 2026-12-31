@@ -22,7 +22,7 @@ import { createVendors } from './vendors.js'
 import { createDog } from './dog.js'
 import { createBubble } from '../entities/bubble.js'
 import { FOOD_BAG, YA_VENGO, YA_VENGO_X } from '../art/food.js'
-import { drawRain, drawSplashes, drawPuddles } from '../world/rain.js'
+import { drawRain, drawSplashes, drawPuddles, drawShimmer } from '../world/rain.js'
 import { UMBRELLAS, UMBRELLA_W } from '../art/weather.js'
 
 const T = 16
@@ -341,10 +341,10 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     for (const lot of LOTS) {
       let art = lot.art
       if (art === 'shop') {
-        const state = !shopOpen() ? 'closed' : light.lampsOn ? 'night' : 'day'
+        const state = !shopOpen() ? 'closed' : light.lampsOn && !light.blackout ? 'night' : 'day'
         art = A.shopFrontArt(state, state === 'closed' || away(), shopName(), carriers())
       }
-      if (art === 'restaurant') art = light.lampsOn ? A.RESTAURANT.night : A.RESTAURANT.day
+      if (art === 'restaurant') art = light.lampsOn && !light.blackout ? A.RESTAURANT.night : A.RESTAURANT.day
       drawSprite(ctx, art, cam.x + lot.x, cam.y)
       for (const [name, x, y] of lot.plants ?? []) drawSprite(ctx, G[name], cam.x + lot.x + x, cam.y + y, G.GREENERY_PALETTE)
       if (lot.art === 'shop' && shopOpen() && away()) drawSprite(ctx, YA_VENGO, cam.x + lot.x + YA_VENGO_X, cam.y + 74)
@@ -354,7 +354,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     for (const lot of LOTS) if (lot.front) drawSprite(ctx, lot.front[0], cam.x + lot.x + lot.front[1], cam.y + lot.front[2])
     A.HOUSES.forEach((h, i) => {
       const x = cam.x + LOTS[i].x, y = cam.y + ROWS.houses * T
-      drawSprite(ctx, light.lampsOn ? h.night : h.day, x, y)
+      drawSprite(ctx, light.lampsOn && !light.blackout ? h.night : h.day, x, y) // (a power cut: no lit windows)
       for (const [name, px, py] of A.HOUSE_PLANTS[i]) drawSprite(ctx, G[name], x + px, y + py, G.GREENERY_PALETTE)
     })
   }
@@ -394,6 +394,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
   function drawLights(lctx, cam, light) {
     const bounds = { x0: 0, y0: cam.y, x1: screen.width, y1: cam.y + MAP_H }
     if (!light.lampsOn) return
+    if (light.blackout) return drawMovingLights(lctx, cam, bounds) // a power cut: only the cars' lights (and the cat's eyes)
     for (const l of LAMPS) {
       lightCone(lctx, { cx: cam.x + l.bulb, cy: cam.y + ROAD_Y - 40, w0: 4, w1: 40, length: 52, dir: 'down' }, SODIUM, 0.8, bounds)
       lightPool(lctx, cam.x + l.bulb, cam.y + ROAD_Y + 14, 30, 14, SODIUM, 0.7, bounds)
@@ -426,6 +427,10 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
       const board = A.streetBoard(shopName())
       lctx.fillRect(s + board.x + 1, cam.y + board.y + 1, board.w - 2, board.h - 2) // sign
     }
+    drawMovingLights(lctx, cam, bounds)
+  }
+
+  function drawMovingLights(lctx, cam, bounds) {
     cat.drawEyes(lctx, cam) // they catch the light at night
     // Headlights ahead, taillights behind.
     for (const v of vehicles) {
@@ -448,6 +453,9 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     drawGround(ctx, cam)
     drawLots(ctx, cam, light)
     drawWet(ctx, cam, w)
+    // A heatwave: the air over the hot street shimmers: the road, its sidewalks and a strip above.
+    // Drawn before cars, people, animals, poles and cables, so they stay crisp.
+    drawShimmer(ctx, { x: 0, y: cam.y + ROWS.sidewalkTop * T - 6, w: screen.width, h: (ROWS.sidewalkBottom - ROWS.sidewalkTop + 1) * T + 6 }, w.shimmer, w.time)
 
     // Everything standing on the ground, sorted by where it touches it.
     const items = []
@@ -473,7 +481,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
       items.push({ y: gy, draw: () => drawSprite(ctx, sprite, cam.x + v.x, cam.y + gy - v.h + 2 - bob) })
     }
     for (const l of LAMPS) {
-      const sprite = (light.lampsOn ? A.STREET_LAMP_LIT : A.STREET_LAMP_UNLIT)[l.flip ? 'left' : 'right']
+      const sprite = (light.lampsOn && !light.blackout ? A.STREET_LAMP_LIT : A.STREET_LAMP_UNLIT)[l.flip ? 'left' : 'right']
       items.push({ y: ROAD_Y, draw: () => drawSprite(ctx, sprite, cam.x + l.x, cam.y + ROAD_Y - 44) })
     }
     items.push({ y: ROAD_Y - 1, draw: () => drawSprite(ctx, A.BUS_SIGN, cam.x + BUS_SIGN_X, cam.y + ROAD_Y - 27) })
@@ -481,9 +489,9 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     if (signOut()) items.push({ y: ROWS.sidewalkTop * T + 4, draw: () => drawSprite(ctx, SIGN_OPEN, cam.x + LOTS[0].x + 41, cam.y + ROWS.sidewalkTop * T - 15) })
     items.push({ y: cat.y, draw: () => cat.draw(ctx, cam) })
     if (nandoState().out) items.push({ y: nando.y, draw: () => nando.draw(ctx, cam) })
-    items.push({ y: marta.y, draw: () => marta.draw(ctx, cam, light.lampsOn ? A.HOUSES[4].roof.night : A.HOUSES[4].roof.day) }) // her roof drawn again over her
+    items.push({ y: marta.y, draw: () => marta.draw(ctx, cam, light.lampsOn && !light.blackout ? A.HOUSES[4].roof.night : A.HOUSES[4].roof.day) }) // her roof drawn again over her
     items.push(...vendors.items(ctx, cam))
-    items.push({ y: dog.y, draw: () => dog.draw(ctx, cam, light.lampsOn ? A.HOUSES[1].roof.night : A.HOUSES[1].roof.day) }) // his roof drawn again over him
+    items.push({ y: dog.y, draw: () => dog.draw(ctx, cam, light.lampsOn && !light.blackout ? A.HOUSES[1].roof.night : A.HOUSES[1].roof.day) }) // his roof drawn again over him
     items.sort((a, b) => a.y - b.y)
     for (const it of items) it.draw()
 
