@@ -1,7 +1,9 @@
 // Close-up copier minigame.
 // One-sided:  drag original to the glass corner → close lid → green button → all copies → open lid → done.
-// Two-sided:  for each copy: corner → close → button → (front) → open → tap to flip → close → button →
-//             (back) → open → one copy done; the original comes back for the next copy.
+// Two-sided, no dúplex (manual duplex, how shops did it): corner → close → button → all the fronts →
+//             open → drag the copies from the output tray to the bandeja manual → tap to flip the
+//             original → close → button → all the backs, on those same sheets → open → done.
+// Two-sided with dúplex: like one-sided (the machine does both sides by itself).
 import { sfx } from '../audio/audio.js'
 import { fill, panel, contains, drawText, textWidth } from '../ui/draw.js'
 import { drawLidBrand } from '../art/brands.js'
@@ -24,7 +26,7 @@ const HINTS = {
   scan: 'Sacando copias...',
   open: 'Suba la tapa.',
   flip: 'Toque el papel para darle vuelta.',
-  flipNext: 'Otra copia: déle vuelta al papel.',
+  stack: 'Pase las copias a la bandeja.',
   remove: '¡Listo!',
 }
 
@@ -47,6 +49,14 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
   const paperSize = doc === 'identidad' ? PAPER.card : PAPER[size]
   const home = { x: Math.floor((screen.width - paperSize.w) / 2), y: oy + 236 }
   const corner = { x: glass.x + 2, y: glass.y + 2 } // originals line up in the top-left corner
+  // Manual duplex: the bandeja manual (left) and the output tray (right) side by side, where the
+  // one output tray is otherwise.
+  const manualDuplex = twoSided && !model.duplex
+  const manual = { x: 16, y: tray.y, w: 76, h: tray.h }
+  const out = manualDuplex ? { x: 100, y: tray.y, w: 76, h: tray.h } : tray
+  const sheetH = COPY_SHEET[size]
+  const STACK_DX = manualDuplex ? 40 : 34 // where the sheets sit in a tray
+  const stackIn = (t) => ({ x: t.x + STACK_DX, y: t.y + t.h - sheetH - 6, w: 33, h: sheetH + 3 })
 
   let step = 'place'
   let side = 'front' // side of the original facing up for the player
@@ -60,6 +70,11 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
   let endT = 0
   let flipT = 0
   let move = null // paper sliding { from, to, t, then }
+  let fronts = 0 // manual duplex: fronts copied
+  let moved = false // manual duplex: the copies went to the bandeja manual
+  let inManual = 0 // sheets waiting there for their back
+  let stackAt = null // the copies while dragged { x, y }
+  let sheetTaken = false // manual duplex: the copy being made took its sheet
 
   const scanTime = (twoSided ? SCAN_TIME.side : color ? SCAN_TIME.color : SCAN_TIME.bn) / model.speed
   const lidHandle = () => ({ x: 72, y: hingeY + Math.round(LID_MAX * lid) - 8, w: 48, h: 16 })
@@ -71,18 +86,10 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
 
   function lidOpened() {
     if (step !== 'open') return
-    if (twoSided && !model.duplex) {
-      // Front copied: flip to copy the back.
-      if (side === 'front') {
-        step = 'flip'
-        return
-      }
-      // Back copied: one copy done. The original stays on the glass; flip it again for the next one.
-      copies++
-      if (copies < qty) {
-        step = 'flip'
-        return
-      }
+    if (manualDuplex && !moved) {
+      // Fronts done: the copies go to the bandeja manual, then flip the original for the backs.
+      step = 'stack'
+      return
     }
     // All copies done: the original comes off the glass.
     step = 'remove'
@@ -92,13 +99,16 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
   function pointer(e) {
     if (e.type === 'down') {
       const onPaper = contains({ ...paper, ...paperSize }, e.x, e.y)
+      const st = stackIn(out)
       if (step === 'place' && onPaper && !move) drag = { what: 'paper', ox: e.x - paper.x, oy: e.y - paper.y }
+      else if (step === 'stack' && contains(st, e.x, e.y)) {
+        drag = { what: 'stack', ox: e.x - st.x, oy: e.y - st.y }
+        stackAt = { x: st.x, y: st.y }
+      }
       else if (step === 'flip' && onPaper && !flipT) flipT = FLIP_TIME
       else if ((step === 'close' || step === 'open') && contains(lidHandle(), e.x, e.y))
         drag = { what: 'lid', oy: e.y, startLid: lid }
       else if (step === 'press' && contains(button, e.x, e.y)) {
-        // Hands-on: each copy takes its sheet as its front is copied.
-        if (!autoRun && side === 'front' && !takeSheet()) return onNoPaper?.()
         pressed = 0.15
         step = 'scan'
         sfx('copier')
@@ -110,6 +120,7 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
       }
     } else if (e.type === 'move' && drag) {
       if (drag.what === 'paper') paper = { x: e.x - drag.ox, y: e.y - drag.oy }
+      else if (drag.what === 'stack') stackAt = { x: e.x - drag.ox, y: e.y - drag.oy }
       else lid = Math.min(1, Math.max(0, drag.startLid + (e.y - drag.oy) / LID_MAX))
     } else if (e.type === 'up' && drag) {
       if (drag.what === 'paper') {
@@ -118,6 +129,15 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
           slide({ ...corner }) // snaps into the corner
           step = 'close'
         } else slide({ ...home })
+      } else if (drag.what === 'stack') {
+        const st = stackIn(out)
+        if (contains(manual, stackAt.x + st.w / 2, stackAt.y + st.h / 2)) {
+          inManual = fronts
+          moved = true
+          step = 'flip'
+          sfx('tap')
+        }
+        stackAt = null // dropped elsewhere: back to the output tray
       } else {
         lid = lid > 0.6 ? 1 : 0
         if (lid === 1) lidClosed()
@@ -143,6 +163,11 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
       if (!flipT) step = 'close'
     }
     if (step === 'scan') {
+      // Manual duplex: each front takes its sheet as it starts (none left: feeding, then back here).
+      if (manualDuplex && !moved && !sheetTaken) {
+        if (!takeSheet()) return onNoPaper?.()
+        sheetTaken = true
+      }
       scanT += dt
       if (scanT >= scanTime) {
         scanT -= scanTime
@@ -153,8 +178,13 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
             side = 'front'
             if (++copies >= qty) step = 'open'
           }
-        } else if (twoSided) step = 'open'
-        else if (++copies >= qty) step = 'open'
+        } else if (manualDuplex && !moved) {
+          sheetTaken = false
+          if (++fronts >= qty) step = 'open'
+        } else if (manualDuplex) {
+          inManual--
+          if (++copies >= qty) step = 'open'
+        } else if (++copies >= qty) step = 'open'
       }
     }
     if (step === 'remove' && !move && (endT += dt) > 0.4) {
@@ -231,7 +261,7 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
   function draw(ctx) {
     const W = screen.width
     fill(ctx, 0, 0, W, screen.height, 'k')
-    const hintKey = step === 'scan' ? (twoSided ? (side === 'front' ? 'scanFront' : 'scanBack') : 'scan') : step === 'flip' && side === 'back' ? 'flipNext' : step
+    const hintKey = step === 'scan' ? (twoSided ? (side === 'front' ? 'scanFront' : 'scanBack') : 'scan') : step
     const hint = HINTS[hintKey] ?? ''
     drawText(ctx, hint, Math.floor((W - textWidth(hint)) / 2), oy + 6, 'w')
 
@@ -289,7 +319,7 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
 
     // Control panel: counter, mode, scan lamp and the green button.
     panel(ctx, bx + 10, oy + 155, 86, 22, 'k')
-    drawText(ctx, `${copies} de ${qty}`, bx + 15, oy + 155, 'v', { bold: true })
+    drawText(ctx, `${manualDuplex && !moved ? fronts : copies} de ${qty}`, bx + 15, oy + 155, 'v', { bold: true })
     drawText(ctx, `${color ? 'COLOR' : 'NEGRO'}${twoSided ? ' 2 CARAS' : ''}`, bx + 15, oy + 165, color ? 'y' : 'G')
     panel(ctx, bx + 102, oy + 157, 6, 6, scanning && Math.floor(time * 10) % 2 ? 'y' : 'g')
     const down = pressed > 0 ? 1 : 0
@@ -309,11 +339,26 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
       })
     }
 
-    // Output tray with the copies.
-    panel(ctx, tray.x, tray.y, tray.w, tray.h, 'K')
-    const sheetH = COPY_SHEET[size]
-    for (let i = 0; i < copies; i++) {
-      const sx = tray.x + 34 + i, sy = tray.y + tray.h - sheetH - 3 - Math.min(i, 3)
+    // Output tray with the copies (manual duplex: the bandeja manual beside it).
+    panel(ctx, out.x, out.y, out.w, out.h, 'K')
+    const outCount = manualDuplex && !moved ? (stackAt ? 0 : fronts) : copies
+    drawStack(ctx, out.x + STACK_DX, out.y, outCount)
+    if (outCount) drawText(ctx, `x${outCount}`, out.x + 6, out.y + 9, 'w', { bold: true })
+    if (manualDuplex) {
+      panel(ctx, manual.x, manual.y, manual.w, manual.h, 'K')
+      drawText(ctx, 'Manual', manual.x + 3, manual.y + 3, 'G')
+      drawStack(ctx, manual.x + STACK_DX, manual.y, inManual)
+      if (inManual) drawText(ctx, `x${inManual}`, manual.x + 3, manual.y + 15, 'w', { bold: true })
+    }
+
+    if (dragging) drawOriginal(ctx, paper.x, paper.y, 'front')
+    if (stackAt) drawStack(ctx, stackAt.x, stackAt.y + sheetH + 6 - out.h, fronts)
+  }
+
+  // A pile of n copies in a tray at (x, ty) (the tray's top).
+  function drawStack(ctx, x, ty, n) {
+    for (let i = 0; i < n; i++) {
+      const sx = x + i, sy = ty + out.h - sheetH - 3 - Math.min(i, 3)
       panel(ctx, sx, sy, 30, sheetH, 'w')
       fill(ctx, sx + 4, sy + 3, 8, 4, color ? 'r' : 'g')
       for (let ly = sy + 9; ly < sy + sheetH - 3; ly += 4) fill(ctx, sx + 4, ly, 20, 1, 'G')
@@ -322,9 +367,6 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
         fill(ctx, sx + 21, sy + 1, 2, sheetH - 2, 'G')
       }
     }
-    if (copies) drawText(ctx, `x${copies}`, tray.x + 6, tray.y + 9, 'w', { bold: true })
-
-    if (dragging) drawOriginal(ctx, paper.x, paper.y, 'front')
   }
 
   // What to touch now and where it goes (see guide.js).
@@ -334,6 +376,10 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
     const onPaper = { ...paper, ...paperSize }
     if (step === 'place') return { touch: [onPaper], goal: [{ ...corner, ...paperSize }], dragging, over: contains(glass, paper.x + paperSize.w / 2, paper.y + paperSize.h / 2) }
     if (step === 'flip') return { touch: [onPaper] }
+    if (step === 'stack') {
+      const st = stackAt ? { ...stackIn(out), ...stackAt } : stackIn(out)
+      return { touch: [st], goal: [manual], dragging, over: contains(manual, st.x + st.w / 2, st.y + st.h / 2) }
+    }
     if (step === 'press') return { touch: [button] }
     if (step === 'close' || step === 'open') {
       const hd = lidHandle()
@@ -343,5 +389,5 @@ export function createCopierGame(screen, { qty, color, twoSided = false, doc = '
     return { busy: true }
   }
 
-  return { pointer, update, draw, guide, inspect: () => ({ step, paper, paperSize, corner, button, lid, lidHandle: lidHandle() }) }
+  return { pointer, update, draw, guide, inspect: () => ({ step, paper, paperSize, corner, button, lid, lidHandle: lidHandle(), fronts, copies, inManual, moved, stack: stackIn(out), manual }) }
 }
