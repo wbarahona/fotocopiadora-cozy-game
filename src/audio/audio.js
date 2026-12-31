@@ -33,6 +33,7 @@ export function createAudio() {
   let timer = null // schedules the music; only while a song plays
   let heard = false // the sound has run at least once (a tap unlocked it)
   let sleepTimer = null
+  let soundEnd = 0 // when the last effect scheduled ends (ctx time): the sound doesn't sleep before
   let canWakeAlone = true // false on devices that only wake the sound inside a tap: then it doesn't sleep on silence
 
   const save = () => {
@@ -67,12 +68,16 @@ export function createAudio() {
     osc.connect(g).connect(bus)
     osc.start(at)
     osc.stop(at + dur + 0.02)
+    soundEnd = Math.max(soundEnd, at + dur)
   }
 
   // A burst of white noise, optionally low-passed (thumps) or high-passed (hats, sparks).
-  function hiss({ at, dur, vol = 0.2, filter, freq = 1000, to, bus }) {
+  // attack/release (optional): fade in and out evenly (steady sounds like rain) instead of the
+  // usual burst that dies away.
+  function hiss({ at, dur, vol = 0.2, filter, freq = 1000, to, attack, release, bus }) {
     const src = ctx.createBufferSource()
     src.buffer = noise
+    src.loop = true // the noise buffer is a second long; longer hisses loop it
     let node = src
     if (filter) {
       const f = ctx.createBiquadFilter()
@@ -82,11 +87,21 @@ export function createAudio() {
       node = node.connect(f)
     }
     const g = ctx.createGain()
-    g.gain.setValueAtTime(vol, at)
-    g.gain.exponentialRampToValueAtTime(0.001, at + dur)
+    if (attack || release) {
+      // Equal-power fades (sine curves), so two overlapping hisses (the rain's loop) cross-fade
+      // without a dip in loudness.
+      const a = attack ?? 0.01, r = release ?? 0.01
+      const curve = (up) => Float32Array.from({ length: 32 }, (_, i) => vol * Math.sin(((up ? i : 31 - i) / 31) * (Math.PI / 2)))
+      g.gain.setValueCurveAtTime(curve(true), at, a) // (starts at 0; no other event may overlap a curve)
+      g.gain.setValueCurveAtTime(curve(false), at + dur - r, r)
+    } else {
+      g.gain.setValueAtTime(vol, at)
+      g.gain.exponentialRampToValueAtTime(0.001, at + dur)
+    }
     node.connect(g).connect(bus)
     src.start(at, Math.random() * 0.5)
     src.stop(at + dur + 0.02)
+    soundEnd = Math.max(soundEnd, at + dur)
   }
 
   // ---- Music ---------------------------------------------------------------------
@@ -143,13 +158,15 @@ export function createAudio() {
 
   const hidden = () => globalThis.document?.hidden === true
 
-  // No music and no effect for a moment: the sound sleeps (effects wake it up).
+  // No music and no effect for a moment: the sound sleeps (effects wake it up). It waits for the
+  // last effect to finish first (long ones like thunder or the rain were being cut short).
   function sleepSoon() {
     clearTimeout(sleepTimer)
     if (!canWakeAlone) return
+    const left = ctx ? Math.max(0, soundEnd - ctx.currentTime) : 0
     sleepTimer = setTimeout(() => {
       if (ctx && !current && ctx.state === 'running') ctx.suspend()
-    }, SLEEP_AFTER * 1000)
+    }, (left + SLEEP_AFTER) * 1000)
   }
 
   // Hidden (another app, screen locked): sleep. Back: wake if there's music to play.
@@ -241,6 +258,21 @@ export function createAudio() {
       tone({ type: 'triangle', freq: 2500, at: t, dur: 0.12, vol: 0.08, release: 0.1, bus: b })
       tone({ type: 'triangle', freq: 3100, at: t + 0.14, dur: 0.16, vol: 0.08, release: 0.14, bus: b })
     },
+    // Thunder close by: a crack, then a long rolling rumble.
+    thunder: (t, b) => {
+      hiss({ at: t, dur: 0.25, vol: 0.28, filter: 'highpass', freq: 1800, to: 400, bus: b })
+      hiss({ at: t + 0.05, dur: 2.6, vol: 0.34, filter: 'lowpass', freq: 600, to: 60, bus: b })
+      for (let i = 0; i < 4; i++) hiss({ at: t + 0.4 + i * 0.45 + Math.random() * 0.2, dur: 0.7, vol: 0.16, filter: 'lowpass', freq: 220, to: 70, bus: b })
+      tone({ type: 'sine', freq: 60, to: 32, at: t + 0.05, dur: 1.6, vol: 0.18, release: 1, bus: b })
+    },
+    // Thunder far away: only a soft, low rumble.
+    rumble: (t, b) => {
+      hiss({ at: t, dur: 2.4, vol: 0.18, filter: 'lowpass', freq: 260, to: 70, attack: 0.4, release: 1.4, bus: b })
+      for (let i = 0; i < 3; i++) hiss({ at: t + 0.3 + i * 0.5 + Math.random() * 0.2, dur: 0.8, vol: 0.08, filter: 'lowpass', freq: 160, bus: b })
+    },
+    // Rain: a soft hiss, replayed overlapping while it rains (world/weather.js).
+    rain: (t, b) => hiss({ at: t, dur: 2.2, vol: 0.045, filter: 'bandpass', freq: 2400, attack: 0.3, release: 0.3, bus: b }),
+    drizzle: (t, b) => hiss({ at: t, dur: 2.2, vol: 0.02, filter: 'highpass', freq: 3500, attack: 0.3, release: 0.3, bus: b }),
     boom: (t, b) => {
       hiss({ at: t, dur: 0.7, vol: 0.35, filter: 'lowpass', freq: 1500, to: 120, bus: b })
       tone({ type: 'sine', freq: 90, to: 35, at: t, dur: 0.5, vol: 0.25, bus: b })

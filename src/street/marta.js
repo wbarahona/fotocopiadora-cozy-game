@@ -45,7 +45,8 @@ const ANY = [
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 // clock: the game's clock (hours, day). state(): { home, tier }: home false while she's in the shop.
-export function createMarta({ clock, state }) {
+// rainy(): raining or the ground still wet: the rain watered her plant, she stays in.
+export function createMarta({ clock, state, rainy = () => false }) {
   const world = {
     isBlocked: (x, y) => !(x === COL && y >= BY_BUSH.y && y <= INSIDE.y),
   };
@@ -74,7 +75,7 @@ export function createMarta({ clock, state }) {
     if (stage === "in") {
       const w = windowNow();
       const key = `${clock.day}-${w}`;
-      if (w < 0 || done === key || !state().home || (wait -= dt) > 0) return;
+      if (w < 0 || done === key || !state().home || rainy() || (wait -= dt) > 0) return;
       done = key;
       stage = "out";
       marta.goTo([BY_BUSH], () => {

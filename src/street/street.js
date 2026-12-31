@@ -1,6 +1,10 @@
 // Street view: the shop's block on "27 Calle", seen from above like the shop.
 // Lots on top (shop, three vacant lots, Baleadas Tita), the street in the middle, houses below.
 // Drag sideways to look around. Taxis, cars, pickups and the bus drive by; people walk and take the bus.
+// Weather (world/weather.js): rain falls with splashes and puddles. In a lluvia or a tormenta at
+// most two people run by (or walk under umbrellas), traffic thins out, no vendors come, and the
+// dog, the cat and Nando get out of the rain. A llovizna (a fine mist) changes nothing but a few
+// umbrellas.
 import { SIGN_OPEN } from '../art/chores.js'
 import { drawSprite } from '../engine/sprite.js'
 import * as G from '../art/greenery.js'
@@ -18,6 +22,8 @@ import { createVendors } from './vendors.js'
 import { createDog } from './dog.js'
 import { createBubble } from '../entities/bubble.js'
 import { FOOD_BAG, YA_VENGO, YA_VENGO_X } from '../art/food.js'
+import { drawRain, drawSplashes, drawPuddles } from '../world/rain.js'
+import { UMBRELLAS, UMBRELLA_W } from '../art/weather.js'
 
 const T = 16
 const COLS = 22 // 1 margin + 5 lots × 4 + 1 margin
@@ -32,6 +38,22 @@ const BUS_SIGN_X = 9 * T + 2 // the queue forms to its right
 const SHOP_DOOR = { x: 3, y: 6 } // sidewalk tile in front of the copy shop's door
 const TITA_DOOR = { x: 20, y: 6 } // sidewalk tile in front of Baleadas Tita's door
 const COMEDOR = { x0: 17 * T, x1: 21 * T, y0: 56, y1: ROWS.road * T } // tap here to go eat
+// The weather's effect on the street: most walkers at once, seconds between them and between
+// cars, and how many walk under an umbrella (the rest run, speed ×RUN).
+const CLEAR = { raining: null, rain: 0, overcast: 0, heat: 0, wet: 0, flash: 0, time: 0, storm: false }
+const STREET_LIFE = {
+  none: { walkers: 7, walkerGap: [2, 5], carGap: [1.5, 4.5] },
+  llovizna: { walkers: 7, walkerGap: [2, 5], carGap: [1.5, 4.5], umbrella: 0.2, run: 0 },
+  lluvia: { walkers: 2, walkerGap: [5, 10], carGap: [4, 9], umbrella: 0.35, run: 1 },
+  tormenta: { walkers: 2, walkerGap: [5, 10], carGap: [5, 11], umbrella: 0.25, run: 1 },
+}
+const RUN = 2
+// Where puddles form (world pixels: center x, y, full width).
+const PUDDLES = [
+  { x: 3 * T + 8, y: ROAD_Y + 30, w: 16 }, { x: 9 * T, y: ROAD_Y + 12, w: 12 }, { x: 13 * T + 6, y: ROAD_Y + 38, w: 18 }, { x: 19 * T, y: ROAD_Y + 20, w: 14 },
+  { x: 7 * T + 4, y: ROWS.sidewalkTop * T + 12, w: 10 }, { x: 15 * T + 8, y: ROWS.sidewalkTop * T + 11, w: 12 },
+  { x: 5 * T, y: ROWS.sidewalkBottom * T + 10, w: 12 }, { x: 12 * T + 8, y: ROWS.sidewalkBottom * T + 11, w: 10 }, { x: 18 * T, y: ROWS.sidewalkBottom * T + 9, w: 12 },
+]
 // Street lamps right beside the copy shop and Baleadas Tita; the right one points left
 // so it doesn't cover the comedor's sign. pole: x of the pole's center, bulb: x of the light.
 const LAMPS = [
@@ -61,8 +83,11 @@ const between = (a, b) => a + Math.random() * (b - a)
 // nando(): { tent, out }: Nando's tent is on the lots / he's out roaming (not visiting the shop).
 // hungry(): the clerk could use a hot dog (the hot dog man comes by). onVendor(kind): a vendor was tapped.
 // toClerk(line): resolves a line's { m, f } for the clerk. testing(): T mode (vendors come quickly).
-export function createStreet(screen, { clock, shopOpen, signOut = () => false, away = () => false, onComedor = () => {}, shopName = () => DEFAULT_SHOP_NAME, carriers = () => [], nando: nandoState = () => ({ tent: false, out: false }), marta: martaState = () => ({ home: true, tier: 'normal' }), hungry = () => false, onVendor = () => {}, toClerk = (l) => l, testing = () => false }) {
+export function createStreet(screen, { clock, shopOpen, signOut = () => false, away = () => false, onComedor = () => {}, shopName = () => DEFAULT_SHOP_NAME, carriers = () => [], nando: nandoState = () => ({ tent: false, out: false }), marta: martaState = () => ({ home: true, tier: 'normal' }), hungry = () => false, onVendor = () => {}, toClerk = (l) => l, testing = () => false, weather = null }) {
   const lightMap = createLightMap(screen)
+  const wx = () => weather?.now() ?? CLEAR
+  const life = () => STREET_LIFE[wx().raining ?? 'none']
+  const pouring = () => wx().raining === 'lluvia' || wx().raining === 'tormenta' // the animals and Nando take cover
   let scroll = 0
   let drag = null
   let time = 0
@@ -78,22 +103,34 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
 
   function spawnPerson(at, goal, then) {
     const p = createCharacter({ look: randomLook(), ...at, facing: goal.x < at.x ? 'left' : 'right', world, stepTime: 0.4 })
+    dressForRain(p)
     people.push(p)
     p.goTo([goal], () => then(p))
     return p
   }
   const removePerson = (p) => people.splice(people.indexOf(p), 1)
 
+  // Each passer-by deals with the rain once per kind of rain: an umbrella, running, or neither.
+  function dressForRain(p) {
+    const kind = wx().raining
+    if (p.rainKind === kind || p.noRain) return
+    p.rainKind = kind
+    const l = life()
+    p.umbrella = kind && Math.random() < l.umbrella ? Math.floor(Math.random() * UMBRELLAS.length) : null
+    p.baseSpeed = kind && p.umbrella === null && l.run ? RUN : 1
+    p.speed = p.baseSpeed
+  }
+
   function spawnWalker() {
     const top = Math.random() < 0.5
     const y = top ? ROWS.sidewalkTop : ROWS.sidewalkBottom
     const fromLeft = Math.random() < 0.5
     const start = { x: fromLeft ? -1 : COLS, y }
-    // Some people on the shop side walk to the bus stop and wait.
-    if (top && waitingAtStop.length < 3 && Math.random() < 0.35) {
+    // Some people on the shop side walk to the bus stop and wait (not in a downpour).
+    if (top && waitingAtStop.length < 3 && Math.random() < 0.35 && !life().run) {
       const spot = { x: STOP_X / T - 1 + waitingAtStop.length, y, face: 'down' }
       spawnPerson(start, spot, (p) => waitingAtStop.push(p))
-    } else spawnPerson(start, { x: fromLeft ? COLS : -1, y }, removePerson)
+    } else spawnPerson(start, { x: fromLeft ? COLS : -1, y }, removePerson).walker = true
   }
 
   // ---- Vehicles ---------------------------------------------------------------
@@ -171,6 +208,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
   const DOORWAY = { x: TITA_DOOR.x, y: TITA_DOOR.y - 1 }
   function goEat(look, onInside) {
     luncher = createCharacter({ look, ...SHOP_DOOR, facing: 'right', world, stepTime: 0.3 })
+    luncher.noRain = true // the clerk: just a few steps
     people.push(luncher)
     luncher.goTo([{ ...DOORWAY, face: 'up' }], () => {
       luncher.hidden = true
@@ -182,6 +220,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     const spot = vendors.stop(kind, SHOP_DOOR)
     buyingFrom = kind
     luncher = createCharacter({ look, ...SHOP_DOOR, facing: spot.x < SHOP_DOOR.x ? 'left' : 'right', world, stepTime: 0.3 })
+    luncher.noRain = true // the clerk: just a few steps
     people.push(luncher)
     luncher.goTo([spot], () => {
       vendors.face(kind)
@@ -214,21 +253,22 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
   }
 
   // ---- The cat ----------------------------------------------------------------
-  const cat = createCat()
-  const nando = createNando({ hours: () => clock.hours })
-  const marta = createMarta({ clock, state: martaState })
-  const dog = createDog({ hours: () => clock.hours, walkers: () => people.filter((p) => p.tile.y === ROWS.sidewalkBottom), cat })
-  const vendors = createVendors({ row: ROWS.sidewalkTop, cols: COLS, world, hours: () => clock.hours, hungry, toClerk, testing })
+  const cat = createCat({ rainy: pouring })
+  const nando = createNando({ hours: () => clock.hours, storm: pouring })
+  const marta = createMarta({ clock, state: martaState, rainy: () => !!wx().raining || wx().wet > 0.3 })
+  const dog = createDog({ hours: () => clock.hours, walkers: () => people.filter((p) => p.tile.y === ROWS.sidewalkBottom), cat, storm: pouring })
+  const vendors = createVendors({ row: ROWS.sidewalkTop, cols: COLS, world, hours: () => clock.hours, hungry, toClerk, testing, rainy: pouring })
 
   // ---- Loop -------------------------------------------------------------------
   function update(dt) {
     time += dt
+    const l = life()
     if ((personTimer -= dt) <= 0) {
-      personTimer = between(2, 5)
-      if (people.length < 7) spawnWalker()
+      personTimer = between(...l.walkerGap)
+      if (people.length < 7 && people.filter((p) => p.walker).length < l.walkers) spawnWalker()
     }
     if ((carTimer -= dt) <= 0) {
-      carTimer = between(1.5, 4.5)
+      carTimer = between(...l.carGap)
       const kind = pick(['taxi', 'taxi', 'carRed', 'carBlue', 'pickup'])
       spawnVehicle(kind, Math.random() < 0.5 ? 'top' : 'bottom')
     }
@@ -237,7 +277,10 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
       spawnVehicle('bus', 'top')
     }
     updateVehicles(dt)
-    for (const p of [...people]) p.update(dt)
+    for (const p of [...people]) {
+      dressForRain(p) // the rain started (or changed) while they were out
+      p.update(dt)
+    }
     cat.update(dt)
     if (nandoState().out) nando.update(dt)
     marta.update(dt)
@@ -316,6 +359,16 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     })
   }
 
+  // The road and sidewalks darker while wet, puddles, and splashes while it rains.
+  function drawWet(ctx, cam, w) {
+    if (w.wet > 0.05) {
+      ctx.fillStyle = `rgba(24,32,52,${(0.18 * w.wet).toFixed(3)})`
+      ctx.fillRect(0, cam.y + ROWS.sidewalkTop * T, screen.width, (ROWS.sidewalkBottom - ROWS.sidewalkTop + 1) * T)
+    }
+    drawPuddles(ctx, PUDDLES.map((p) => ({ ...p, x: cam.x + p.x, y: cam.y + p.y })), w.wet, w)
+    drawSplashes(ctx, { x: 0, y: cam.y + ROWS.sidewalkTop * T + 2, w: screen.width, h: (ROWS.sidewalkBottom - ROWS.sidewalkTop + 1) * T - 4 }, w)
+  }
+
   function drawCables(ctx, cam) {
     ctx.fillStyle = PALETTE.k
     const line = (x0, y0, x1, y1, sag) => {
@@ -386,13 +439,15 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
   }
 
   function draw(ctx, { topMin = 0 } = {}) {
-    const light = sampleLighting(clock.hours)
+    const w = wx()
+    const light = sampleLighting(clock.hours, w)
     const cam = camera(topMin)
     lastCam = cam
     ctx.fillStyle = '#1a1420'
     ctx.fillRect(0, 0, screen.width, screen.height)
     drawGround(ctx, cam)
     drawLots(ctx, cam, light)
+    drawWet(ctx, cam, w)
 
     // Everything standing on the ground, sorted by where it touches it.
     const items = []
@@ -404,6 +459,10 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
             ctx.globalAlpha = lunchAlpha(p)
             p.shiftX = lunchShift(p)
             p.draw(ctx, cam)
+            if (p.umbrella !== null && p.umbrella !== undefined) {
+              const { px, py } = p.pixel()
+              drawSprite(ctx, UMBRELLAS[p.umbrella], Math.round(cam.x + px + (T - UMBRELLA_W) / 2 + p.shiftX), Math.round(cam.y + py) - 11) // the canopy resting on the head (its top is 5 to 9 px above the tile)
+            }
             ctx.globalAlpha = 1
           },
         })
@@ -429,7 +488,9 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     for (const it of items) it.draw()
 
     drawCables(ctx, cam)
+    drawRain(ctx, { x: 0, y: cam.y, w: screen.width, h: MAP_H }, w)
     lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light))
+    if (nandoState().tent) nando.drawEyes(ctx, cam) // Nando in his tent in a storm: after the lighting, so they shine
     cat.drawBubble(ctx, cam, screen.width)
     if (nandoState().out) nando.drawBubble(ctx, cam, screen.width)
     marta.drawBubble(ctx, cam, screen.width)
@@ -443,6 +504,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
   function deliver(look, onEntered, carrySprite) {
     const fromRight = Math.random() < 0.6
     const man = withCarriedBox(createCharacter({ look, x: fromRight ? COLS : -1, y: ROWS.sidewalkTop, facing: fromRight ? 'left' : 'right', world, stepTime: 0.4 }), carrySprite)
+    man.noRain = true // on the job, rain or not
     people.push(man)
     man.goTo([{ ...SHOP_DOOR, face: 'up' }], () => {
       removePerson(man)

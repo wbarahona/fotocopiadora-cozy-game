@@ -43,7 +43,8 @@ const between = (a, b) => a + Math.random() * (b - a)
 const pick = (list) => list[Math.floor(Math.random() * list.length)]
 
 // hours(): game time. walkers(): the people on the bottom sidewalk. cat: the street cat (restingAt, scare).
-export function createDog({ hours, walkers, cat }) {
+// storm(): pouring rain (a lluvia or a tormenta): he stays inside, like at night.
+export function createDog({ hours, walkers, cat, storm = () => false }) {
   const dog = { x: DOOR_X, y: INSIDE_Y, dir: 'up', mode: 'inside', timer: between(2, 6), anim: 0, path: [], speed: SPEED, then: null, cooldown: 0, look: 0, blinkIn: 3, blink: 0 }
   const bubble = createBubble()
   const seen = new WeakSet() // walkers he already decided about
@@ -113,10 +114,10 @@ export function createDog({ hours, walkers, cat }) {
     }
     for (let i = scared.length - 1; i >= 0; i--)
       if ((scared[i].t -= dt) <= 0) {
-        scared[i].p.speed = 1
+        scared[i].p.speed = scared[i].p.baseSpeed ?? 1 // back to walking (or running from the rain)
         scared.splice(i, 1)
       }
-    const night = hours() >= NIGHT
+    const night = hours() >= NIGHT || storm()
     if (dog.path.length) {
       const to = dog.path[0]
       const dx = to.x - dog.x, dy = to.y - dog.y, d = Math.hypot(dx, dy)

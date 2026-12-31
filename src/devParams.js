@@ -2,6 +2,7 @@
 //   speed: how many times faster the clock runs (only the clock; walking and patience stay normal)
 //   hour:  time the first day starts at (8 to 20, decimals allowed: 17.5 = 5:30 p. m.)
 //   karma: the story's hidden karma (-100 to 100); storyday: start the story on that day
+//   weather: the whole day's weather (soleado, caluroso, nublado, llovizna, lluvia, tormenta)
 // Missing or invalid values are ignored.
 import { SHIFT_START, SHIFT_END } from './world/clock.js'
 
@@ -16,5 +17,6 @@ export function readDevParams(search = window.location.search) {
     startHour: number('hour', SHIFT_START, SHIFT_END),
     karma: number('karma', -100, 100), // the story's hidden karma
     storyDay: number('storyday', 1, 200), // start the story on this day (new games)
+    weather: params.get('weather') ?? undefined, // checked by world/weather.js
   }
 }

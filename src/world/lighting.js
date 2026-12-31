@@ -18,8 +18,45 @@ const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t))
 const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`
 const scale = (c, k) => c.map((v) => Math.round(v * k))
 
-// Lighting values for an hour, blended between keyframes.
-export function sampleLighting(hours) {
+// Lighting values for an hour, blended between keyframes, and the weather on top (world/weather.js
+// now(): overcast 0..1, rain 0..1, heat 0..1, flash 0..1). tubesOn: the shop's ceiling lights,
+// on at night and on dark rainy afternoons.
+export function sampleLighting(hours, weather = null) {
+  const out = sampleClear(hours)
+  out.tubesOn = out.lampsOn
+  if (weather) applyWeather(out, weather)
+  return out
+}
+
+const GREY_SKY = [146, 152, 166]
+const WARM_AIR = [255, 212, 158]
+const FLASH = [232, 238, 255]
+const lum = (c) => (c[0] + c[1] + c[2]) / 3
+
+function applyWeather(out, { overcast: o = 0, rain = 0, heat = 0, flash = 0, storm = false }) {
+  if (o > 0) {
+    // Clouds: greyer and dimmer (more in a storm); the sun fades; the sky turns grey, keeping its brightness.
+    const l = lum(out.ambient)
+    out.ambient = scale(mix(out.ambient, [l, l, l * 1.04], o * 0.5), 1 - 0.18 * o - (storm ? 0.12 : 0.05) * rain)
+    for (const key of ['skyTop', 'skyBottom']) out[key] = mix(out[key], scale(GREY_SKY, Math.min(1.1, lum(out[key]) / 170)), o * 0.85)
+    out.trees = scale(out.trees, 1 - 0.25 * o)
+    out.sunPower *= 1 - 0.85 * o
+    out.stars *= 1 - o
+    if (o >= 0.8) out.tubesOn = true
+  }
+  if (heat > 0) {
+    out.ambient = mix(out.ambient, WARM_AIR, heat * 0.16)
+    out.sun = mix(out.sun, [255, 196, 120], heat * 0.45)
+    out.sunPower += 0.12 * heat
+    out.skyBottom = mix(out.skyBottom, [255, 214, 150], heat * 0.35)
+  }
+  if (flash > 0) {
+    out.ambient = mix(out.ambient, FLASH, flash * 0.75)
+    for (const key of ['skyTop', 'skyBottom']) out[key] = mix(out[key], FLASH, flash * 0.85)
+  }
+}
+
+function sampleClear(hours) {
   let i = KEYFRAMES.findIndex((k) => k.h > hours)
   if (i === -1) i = KEYFRAMES.length - 1
   const a = KEYFRAMES[Math.max(0, i - 1)], b = KEYFRAMES[i]

@@ -3,7 +3,8 @@
 // roof ridges, the walls between the houses, the front walls, the sidewalk. The lots side: the
 // shop's door, the fallen mangoes, the stump, the log, the big tree, Baleadas Tita's door.
 // The teal house's dog barks it off his roof and walls (scare). Tap it: "¡Miau!", and it runs off the block by the nearest end of its side and is gone for a
-// while; it comes back later from either end of either side.
+// while; it comes back later from either end of either side. In pouring rain (a lluvia or a
+// tormenta) it runs off the block the same way and only comes back once it stops.
 // Art: art-src/cat/brown.png at half size (src/art/cat.js, npm run sprites). Frames face right;
 // facing left uses mirrored copies.
 import * as C from '../art/cat.js'
@@ -117,7 +118,8 @@ function route(from, to) {
   return { path, length: best[to] }
 }
 
-export function createCat() {
+// rainy(): pouring rain: it takes cover off the block.
+export function createCat({ rainy = () => false } = {}) {
   const start = pick(SPOTS)
   const cat = { x: start.x, y: start.y, at: start.id, path: [], mode: 'sit', timer: between(4, 12), anim: 0, facing: pick([1, -1]), speed: SPEED }
   const bubble = createBubble()
@@ -165,9 +167,11 @@ export function createCat() {
     bubble.update(dt)
     cat.anim += dt
     if (cat.mode === 'gone') {
-      if ((cat.timer -= dt) <= 0) comeBack()
+      if (rainy()) cat.timer = Math.max(cat.timer, between(5, 15)) // back a little after it stops
+      else if ((cat.timer -= dt) <= 0) comeBack()
       return
     }
+    if (rainy() && cat.mode !== 'flee') return leave()
     if (cat.mode === 'run' || cat.mode === 'flee') {
       const next = NODES[cat.path[0]]
       const dx = next.x - cat.x, dy = next.y - cat.y, d = Math.hypot(dx, dy)
@@ -203,14 +207,17 @@ export function createCat() {
     if (wx < b.x - 3 || wx > b.x + b.w + 3 || wy < b.y - 3 || wy > b.y + b.h + 3) return false
     bubble.say('¡Miau!', 1.5)
     sfx('miau')
-    if (cat.mode === 'flee') return true
-    // Off the block by the nearest end of its side (from where it's headed if it's running).
+    if (cat.mode !== 'flee') leave()
+    return true
+  }
+
+  // Off the block by the nearest end of its side (from where it's headed if it's running).
+  function leave() {
     const from = cat.mode === 'run' ? cat.path[0] : cat.at
     const out = EXITS.map((e) => route(from, e.id)).filter(Boolean).sort((a, b) => a.length - b.length)[0]
     cat.path = cat.mode === 'run' ? [from, ...out.path] : out.path
     cat.mode = 'flee'
     cat.speed = SCARED_SPEED
-    return true
   }
 
   return {

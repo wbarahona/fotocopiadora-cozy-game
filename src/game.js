@@ -36,6 +36,8 @@ import { createStreet } from './street/street.js'
 import { BAR_H } from './ui/hud.js'
 import { createClock, formatTime, LAST_CUSTOMER, SHIFT_START } from './world/clock.js'
 import { sampleLighting, createLightMap, lightCone, rgb } from './world/lighting.js'
+import { createWeather } from './world/weather.js'
+import { drawRain } from './world/rain.js'
 import { TUBE, WINDOW_GLASS } from './art/props.js'
 import { MOP_HELD, DIRT, DROP_BUBBLE, WATERING_CAN, CUP, SPARKLE, SIGN_FOLDED, SIGN_SPOT, SIGN_BUBBLE, SIGN_CARRIED } from './art/chores.js'
 import { createHelpCard } from './ui/helpCard.js'
@@ -200,7 +202,9 @@ export function createGame(screen, input, options = {}) {
   characters.push(clerk)
   const marker = createMarker()
   const clock = createClock(saved ? { ...options.clock, startHour: saved.hours, startDay: saved.day } : options.clock)
-  const hud = createHud(screen, shop, clock)
+  // Today's weather (world/weather.js), rolled each morning from the month's odds.
+  const weather = createWeather({ clock, storyDay: () => story.day, saved: saved?.weather, forced: options.clock?.weather })
+  const hud = createHud(screen, shop, clock, weather)
   const closedCard = createClosedCard(screen)
   const lightMap = createLightMap(screen)
   const viewButton = createCornerButton(screen, 'left')
@@ -210,7 +214,7 @@ export function createGame(screen, input, options = {}) {
   const supplyCard = createSupplyCard(screen, { shop, clock, onInfo: (type) => machineSheet.open(type, { price: MACHINES[type].price }) })
   const inventoryCard = createInventoryCard(screen, { shop })
   // Street view: the shop pauses and the clock stops while you look around the block.
-  const street = createStreet(screen, { clock, shopOpen: () => !clock.over, signOut: () => shop.signOut, away: () => lunch !== null, onComedor: () => goEat(), shopName: () => shop.name, carriers: () => Object.keys(shop.phones), nando: () => ({ tent: !story.flags.nandoGone, out: !story.flags.nandoGone && !story.visiting?.who.startsWith('nando') }), marta: () => ({ home: story.visiting?.who !== 'donaMarta', tier: story.ctx().tier }), hungry: () => hungry && !lunch, onVendor: (kind) => goVendor(kind), toClerk, testing: () => !!test?.on })
+  const street = createStreet(screen, { clock, shopOpen: () => !clock.over, signOut: () => shop.signOut, away: () => lunch !== null, onComedor: () => goEat(), shopName: () => shop.name, carriers: () => Object.keys(shop.phones), nando: () => ({ tent: !story.flags.nandoGone, out: !story.flags.nandoGone && !story.visiting?.who.startsWith('nando') }), marta: () => ({ home: story.visiting?.who !== 'donaMarta', tier: story.ctx().tier }), hungry: () => hungry && !lunch, onVendor: (kind) => goVendor(kind), toClerk, testing: () => !!test?.on, weather })
   const foodCard = createFoodCard(screen)
   let view = 'shop' // 'shop' | 'street'
   let moneyAtOpen = shop.money
@@ -1281,6 +1285,7 @@ export function createGame(screen, input, options = {}) {
     equipment = 0
     customersToday = 0
     story.nextDay()
+    weather.newDay()
     for (const p of [...shop.machines, ...shop.bodega]) if (p.type === 'planta') p.days = (p.days ?? 0) + 1 // a day without water
     thirsty = false
     hungry = false
@@ -2558,6 +2563,8 @@ export function createGame(screen, input, options = {}) {
         hud.gain(CHEAT_MONEY)
       }
       if (e.key === 't' && import.meta.env.DEV) test.toggle()
+      // W: the next weather for the whole day (then back to the day's own).
+      if (e.key === 'w' && import.meta.env.DEV) hud.toast(`Clima: ${weather.cycle() ?? 'el del día'}`)
       return
     }
     if (minigame) return minigame.pointer(e)
@@ -2774,6 +2781,7 @@ export function createGame(screen, input, options = {}) {
     if (choiceCard.visible || supplyCard.visible || inventoryCard.visible || bodega.visible || menu.open || confirm.visible || settingsCard.visible || loansCard.visible || historyCard.visible || newspaper.visible || prologue.visible || letterCard.visible) return
     // Eating: the whole shop waits (the clock too).
     if (lunch && view === 'shop') return updateLunch(dt)
+    weather.update(dt)
     if (test?.on) return updateTest(dt)
     updateDelivery(dt)
     updateRepair(dt)
@@ -2835,7 +2843,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Sky behind the window glass, by time of day (stars at night).
-  function drawSky(ctx, cam, light) {
+  function drawSky(ctx, cam, light, wx) {
     const win = SHOP.decals.find((d) => d.window)
     const gx = cam.x + win.x + WINDOW_GLASS.dx, gy = cam.y + win.y + WINDOW_GLASS.dy
     const { w, h, treesFrom } = WINDOW_GLASS
@@ -2852,6 +2860,7 @@ export function createGame(screen, input, options = {}) {
     ctx.fillRect(gx, gy + treesFrom, w, h - treesFrom)
     ctx.fillStyle = rgb(light.trees.map((v) => Math.round(v * 0.75)))
     for (let x = 0; x < w; x += 4) ctx.fillRect(gx + x, gy + treesFrom - 1 - ((x / 4) % 2), 3, 2)
+    drawRain(ctx, { x: gx, y: gy, w, h }, wx, 3) // rain outside the back window
   }
 
   // Light map: ambient + daylight from the door and window; at night the ceiling lights
@@ -2862,7 +2871,7 @@ export function createGame(screen, input, options = {}) {
     const at = (l) => ({ ...l, cx: cam.x + l.cx, cy: cam.y + l.cy })
     // Light stays inside the room (walls included).
     const bounds = { x0: cam.x, y0: cam.y, x1: cam.x + room.pixelWidth, y1: cam.y + room.pixelHeight }
-    if (light.lampsOn) {
+    if (light.tubesOn) {
       lctx.fillStyle = rgb(INDOOR_LIGHT)
       lctx.fillRect(cam.x, cam.y, room.pixelWidth, room.pixelHeight)
       lctx.fillStyle = rgb(light.ambient)
@@ -2876,7 +2885,7 @@ export function createGame(screen, input, options = {}) {
     // Emissive: the sky keeps its own colors; lit tubes stay bright.
     lctx.fillStyle = '#ffffff'
     lctx.fillRect(cam.x + win.x + WINDOW_GLASS.dx, cam.y + win.y + WINDOW_GLASS.dy, WINDOW_GLASS.w, WINDOW_GLASS.h)
-    if (light.lampsOn) for (const t of L.tubes) lctx.fillRect(cam.x + t.x - 11, cam.y + t.y - 2, 22, 5)
+    if (light.tubesOn) for (const t of L.tubes) lctx.fillRect(cam.x + t.x - 11, cam.y + t.y - 2, 22, 5)
   }
 
   // The console stations' TVs (after lighting: they glow): the game when it faces us, a flicker
@@ -2980,12 +2989,13 @@ export function createGame(screen, input, options = {}) {
       return
     }
     const cam = camera()
-    const light = sampleLighting(clock.hours)
+    const wx = weather.now()
+    const light = sampleLighting(clock.hours, wx)
 
     ctx.fillStyle = BACKGROUND
     ctx.fillRect(0, 0, width, height)
 
-    room.drawBase(ctx, cam, (c) => drawSky(c, cam, light))
+    room.drawBase(ctx, cam, (c) => drawSky(c, cam, light, wx))
     drawDirt(ctx, cam)
 
     // Y-sort furniture and characters (by the bottom of their tile) so they overlap correctly.
@@ -3034,15 +3044,16 @@ export function createGame(screen, input, options = {}) {
     drawables.sort((a, b) => a.y - b.y)
     for (const d of drawables) d.draw()
 
+    for (const o of SHOP.lights.outside) drawRain(ctx, { x: cam.x + o.x, y: cam.y + o.y, w: o.w, h: o.h }, wx, 4) // outside the door and the front windows (over their bars)
     room.drawCeiling(ctx, cam, time)
     // Ceiling tubes are see-through, like the fan.
     ctx.globalAlpha = TUBE_ALPHA
-    for (const t of SHOP.lights.tubes) drawSprite(ctx, light.lampsOn ? TUBE.on : TUBE.off, cam.x + t.x - 11, cam.y + t.y - 2)
+    for (const t of SHOP.lights.tubes) drawSprite(ctx, light.tubesOn ? TUBE.on : TUBE.off, cam.x + t.x - 11, cam.y + t.y - 2)
     ctx.globalAlpha = 1
 
     // Lighting covers the world only; UI below stays readable.
     // The shop's lights only change with the game minute (and the camera): rebuilt once a real second.
-    const lightKey = `${Math.floor(clock.hours * 60)}|${cam.x}|${cam.y}|${room.pixelWidth}`
+    const lightKey = `${Math.floor(clock.hours * 60)}|${cam.x}|${cam.y}|${room.pixelWidth}|${wx.flash.toFixed(2)}|${wx.overcast.toFixed(2)}|${wx.heat.toFixed(2)}`
     lightMap.apply(ctx, light.ambient, (lctx) => drawLights(lctx, cam, light), lightKey)
 
     drawCompus(ctx, cam)
@@ -3087,7 +3098,7 @@ export function createGame(screen, input, options = {}) {
   }
 
   // Read-only peek at the game state (for dev tools and tests).
-  const inspect = () => ({ guideTargets, ciber, consolas, room, world, test, pick: (x, y) => pickAt(x, y), recarga: () => recarga, chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, loansCard, historyCard, choiceCard, newspaper, prologue, letterCard, mail: () => ({ mailman, mailAt, due: letterDue() }), story, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
+  const inspect = () => ({ guideTargets, weather, ciber, consolas, room, world, test, pick: (x, y) => pickAt(x, y), recarga: () => recarga, chores: () => ({ signTrip, signOut: shop.signOut, mopHeld, chore, thirsty, thirstAt, hungry, hungerAt, lunch, plants: placedOf('planta').map((p) => plantStage(p)) }), cash: () => cashInHand, cardPayment: () => cardPayment, menu, inventoryCard, snapshot, shop, characters, clerk, transaction, jobs, card, minigame, clock, closedCard, street, view, supplyCard, foodCard, settingsCard, loansCard, historyCard, choiceCard, newspaper, prologue, letterCard, mail: () => ({ mailman, mailAt, due: letterDue() }), story, bodega, machines, confirm, boxes: () => boxes, camera: camera() })
 
   // ---- Saving -----------------------------------------------------------------
 
@@ -3115,6 +3126,7 @@ export function createGame(screen, input, options = {}) {
       sweetUntil: nextMorning ? 0 : sweetUntil,
       loan: shop.loan && { ...shop.loan },
       story: story.snapshot(),
+      weather: nextMorning ? null : weather.snapshot(), // the next morning rolls its own
       stats: JSON.parse(JSON.stringify(shop.stats)),
       history: [...shop.history],
       repair: shop.repair && { uid: shop.repair.uid, hoursLeft: shop.repair.state === 'onTheWay' ? Math.max(0, shop.repair.hoursLeft) : 0 },
