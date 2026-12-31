@@ -803,7 +803,8 @@ export function createGame(screen, input, options = {}) {
   const nextJob = (kind, fits = () => true) => jobs.find((j) => j.kind === kind && j.status === 'todo' && fits(j))
 
   // Copier: set it up (minigame). It then copies by itself; two-sided on a copier without
-  // dúplex stays hands-on (you flip each copy), so it ends with the copies in your hands.
+  // dúplex stays hands-on (all the fronts, the copies back in by hand, all the backs), so it ends
+  // with the copies in your hands.
   function startCopying(job, entry) {
     const model = MACHINES[entry.type]
     const { qty, color, twoSided, doc } = job.customer.request
@@ -822,7 +823,7 @@ export function createGame(screen, input, options = {}) {
       autoRun: !handsOn,
       paper: paperOf(entry),
       ink: inkGauges(entry),
-      // Hands-on: a sheet per copy; out of paper, it stops there and switches to feeding.
+      // Hands-on: a sheet per front; out of paper, it stops there and switches to feeding.
       takeSheet: () => (paperLeft(entry, p) > 0 ? (entry.paper[p]--, true) : false),
       onNoPaper: () => {
         const game = minigame
