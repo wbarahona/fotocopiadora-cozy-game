@@ -17,3 +17,5 @@ export function dateOf(storyDay) {
 export const trimesterOf = (storyDay) => Math.min(4, Math.ceil(Math.min(storyDay, STORY_DAYS) / DAYS_PER_TRIMESTER))
 export const trimesterName = (t) => `${ORDINAL[t - 1]} trimestre`
 export const yearDone = (storyDay) => storyDay > STORY_DAYS
+// The month (0 = enero) a day falls in; after the year (free play) the months keep cycling.
+export const monthOf = (storyDay) => MONTHS.indexOf(dateOf(((Math.max(1, storyDay) - 1) % STORY_DAYS) + 1).month)

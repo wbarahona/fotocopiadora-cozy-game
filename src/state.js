@@ -10,6 +10,7 @@ export function createShopState() {
     bodega: [], // stored: { uid, type, paid, wear, strikes }
     repair: null, // técnico on the way: { uid, hoursLeft, state }
     dirt: {}, // dirty floor tiles: { 'x,y': level 1-3 }
+    mud: {}, // which of them are muddy footprints (rainy days): { 'x,y': variant }
     signOut: false, // the sidewalk sign is out (brought in at closing)
     phones: {}, // recargas: { tigro | clarito: { saldo } } for each carrier's phone bought
   }

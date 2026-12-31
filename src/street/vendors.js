@@ -23,7 +23,8 @@ const CARTS_LEFT = Object.fromEntries(Object.entries(CARTS).map(([k, frames]) =>
 // row: the sidewalk they walk on; cols: tiles across the map; world: the street's walkable tiles.
 // hours(): the game time; hungry(): the clerk wants a hot dog; toClerk(line): resolves { m, f }.
 // testing(): T mode: a vendor comes TEST_GAP seconds after the street is clear, at any hour, taking turns.
-export function createVendors({ row, cols, world, hours, hungry, toClerk, testing = () => false }) {
+// rainy(): a lluvia or tormenta: nobody pushes a cart out in that (a llovizna is fine).
+export function createVendors({ row, cols, world, hours, hungry, toClerk, testing = () => false, rainy = () => false }) {
   const list = [] // { kind, man, dir, stopped, callIn }
   let timer = between(20, 45)
   let hungryIn = between(2, 4) // the hot dog man's sure visit while the clerk is hungry
@@ -51,7 +52,7 @@ export function createVendors({ row, cols, world, hours, hungry, toClerk, testin
         const kinds = Object.keys(VENDORS)
         spawn(kinds[testNext++ % kinds.length])
       }
-    } else if (daytime()) {
+    } else if (daytime() && !rainy()) {
       if ((timer -= dt) <= 0) {
         timer = between(35, 70)
         if (!list.length) spawn(pick(Object.keys(VENDORS)))

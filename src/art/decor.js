@@ -203,14 +203,18 @@ export const FLAG = paint(18, 32, (g) => {
 export const DECOR_SPRITES = { garrafon: COOLER, banca: BENCH, basurero: TRASH_CAN, palmera: PALM, revistero: MAGAZINE_RACK, sabila: ALOE, bobaloos: GUM_JAR, bandera: FLAG }
 
 // The plant changes with its days without water; the mop leaves only its bucket when held;
-// the fan spins.
+// the fan spins (not in a power cut: setPowerOff).
 export function decorSprite(type, entry) {
   if (type === 'planta') {
     const d = entry?.days ?? 0
     return PLANT_STAGES[d >= 7 ? 'dead' : d >= 4 ? 'brown' : d >= 2 ? 'yellow' : 'green']
   }
   if (type === 'trapeador') return entry?.held ? BUCKET : MOP_IN_BUCKET
-  if (type === 'ventilador') return FAN[Math.floor(globalThis.performance?.now?.() / 70) % 3 || 0]
+  if (type === 'ventilador') return FAN[powerOff ? 0 : Math.floor(globalThis.performance?.now?.() / 70) % 3 || 0]
   if (type === 'pecera') return FISH_TANK[Math.floor(globalThis.performance?.now?.() / 600) % 2 || 0] // the fish swim
   return DECOR_SPRITES[type]
 }
+
+// A power cut: the standing fan stops (game.js sets it).
+let powerOff = false
+export const setPowerOff = (off) => (powerOff = off)
