@@ -111,10 +111,15 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
   const removePerson = (p) => people.splice(people.indexOf(p), 1)
 
   // Each passer-by deals with the rain once per kind of rain: an umbrella, running, or neither.
+  const CLERK_UMBRELLA = 0 // the shop's umbrella (the first color)
   function dressForRain(p) {
     const kind = wx().raining
     if (p.rainKind === kind || p.noRain) return
     p.rainKind = kind
+    if (p.clerk) {
+      p.umbrella = kind ? CLERK_UMBRELLA : null // the clerk takes the shop's umbrella in any rain, and walks
+      return
+    }
     const l = life()
     p.umbrella = kind && Math.random() < l.umbrella ? Math.floor(Math.random() * UMBRELLAS.length) : null
     p.baseSpeed = kind && p.umbrella === null && l.run ? RUN : 1
@@ -208,7 +213,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
   const DOORWAY = { x: TITA_DOOR.x, y: TITA_DOOR.y - 1 }
   function goEat(look, onInside) {
     luncher = createCharacter({ look, ...SHOP_DOOR, facing: 'right', world, stepTime: 0.3 })
-    luncher.noRain = true // the clerk: just a few steps
+    luncher.clerk = true // under the shop's umbrella if it rains
     people.push(luncher)
     luncher.goTo([{ ...DOORWAY, face: 'up' }], () => {
       luncher.hidden = true
@@ -220,7 +225,7 @@ export function createStreet(screen, { clock, shopOpen, signOut = () => false, a
     const spot = vendors.stop(kind, SHOP_DOOR)
     buyingFrom = kind
     luncher = createCharacter({ look, ...SHOP_DOOR, facing: spot.x < SHOP_DOOR.x ? 'left' : 'right', world, stepTime: 0.3 })
-    luncher.noRain = true // the clerk: just a few steps
+    luncher.clerk = true // under the shop's umbrella if it rains
     people.push(luncher)
     luncher.goTo([spot], () => {
       vendors.face(kind)
